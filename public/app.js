@@ -92,6 +92,19 @@ function game(type,x,y) {
   const title = {tile:t('game.tile'),market:t('game.market'),rally:t('game.rally')}[type];
   return url ? `<a class="btn small game-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(t('game.opens',{host:S.gameHost,xy:xy(x,y)}))}">${title} ↗</a>` : '';
 }
+// Opent de verzamelplaats van de speler zelf, met vertrekdorp, doel, soort beweging en de
+// vastgelegde troepen ingevuld. Versturen gebeurt in het spel, door de speler.
+function sendBtn(p, x, y, move) {
+  const m = doc('members', p.memberId || p.by);
+  const own = S.idx?.byXY.get(p.fx + '|' + p.fy);
+  const did = own && m?.uid && Number(own.uid) === Number(m.uid) ? Number(own.vid) : 0;
+  const units = C.plannedUnits(p);
+  const url = C.sendLink(S.gameHost, { x, y, move, units: units || [], hero: p.hero, did });
+  if (!url) return '';
+  const hint = t(units ? 'game.sendExact' : 'game.sendPlain', { from: p.fromName || xy(p.fx, p.fy) });
+  return `<a class="btn small primary game-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(hint)}" aria-label="${esc(t('game.openSend') + ' · ' + hint)}">${t('game.openSend')} ↗</a> `;
+}
+const unitFields = (counts, hero) => ({ ...Object.fromEntries(counts.map((n, i) => ['u' + (i + 1), n]).filter(([, n]) => n > 0)), ...(hero ? { hero: 1 } : {}) });
 const initials = n => String(n || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 const hue = n => { let h = 0; for (const ch of String(n)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
 const avatar = n => `<span class="av" style="background:hsl(${hue(n)} 42% 38%)">${esc(initials(n))}</span>`;
@@ -471,9 +484,9 @@ function callHTML(d) {
     const ok = diff >= 0;
     const st = ok ? `<span class="tag ally">${t('def.onTime', { dur: C.fmtDuration(diff) })}</span>` : `<span class="tag alarm">${t('def.lateBy', { dur: C.fmtDuration(-diff) })}</span>`;
     const mine = (r.memberId || r.by) === S.me || canEdit('defense_resp',r);
-    return `<tr class="${mine ? 'mine' : ''}"><td><div class="who">${avatar(mname(r.memberId || r.by))}${esc(mname(r.memberId || r.by))}</div></td><td>${unitLabel(r.unit, r.memberId || r.by, r.troops || r.unit)}<br>${r.units || r.crop ? t('def.defendersCrop', { n: N(r.units || 0), crop: N(r.crop || 0) })+'<br>' : ''}${(p => p.defInf || p.defCav ? `<span class="small">${t('def.ptsLine', { inf: N(p.defInf), cav: N(p.defCav) })}</span><br>` : '')(C.helpPoints(r, tribeOfMember(r.memberId || r.by)))}<span class="muted small">${t('def.from', { place: esc(r.fromName || ''), xy: xy(r.fx, r.fy) })}</span></td>
+    return `<tr class="${mine ? 'mine' : ''}"><td><div class="who">${avatar(mname(r.memberId || r.by))}${esc(mname(r.memberId || r.by))}</div></td><td>${unitLabel(r.unit, r.memberId || r.by, troopText(r) || unitName(r.unit, r.memberId || r.by))}<br>${r.units || r.crop ? t('def.defendersCrop', { n: N(r.units || 0), crop: N(r.crop || 0) })+'<br>' : ''}${(p => p.defInf || p.defCav ? `<span class="small">${t('def.ptsLine', { inf: N(p.defInf), cav: N(p.defCav) })}</span><br>` : '')(C.helpPoints(r, tribeOfMember(r.memberId || r.by)))}<span class="muted small">${t('def.from', { place: esc(r.fromName || ''), xy: xy(r.fx, r.fy) })}</span></td>
       <td>${r.sent ? t('def.eta', { clock: esc(C.fmtClock(r.eta, tz())) }) : t('def.sendsAt', { clock: esc(C.fmtClock(r.sendAt, tz())) })}<br>${st}</td>
-      <td class="r">${mine && !r.sent ? `<button class="btn small" type="button" data-act="resp-sent" data-id="${r.id}">${t('action.sent')}</button>` : r.sent ? `<span class="tag dim">${t('common.sent')}</span>` : ''}${canEdit('defense_resp', r) ? ` <button class="btn small quiet" type="button" data-act="resp-del" data-id="${r.id}">${t('action.remove')}</button>` : ''}</td></tr>`;
+      <td class="r">${(r.memberId || r.by) === S.me && !r.sent && !done ? sendBtn(r, d.x, d.y, 'reinforce') : ''}${mine && !r.sent ? `<button class="btn small" type="button" data-act="resp-sent" data-id="${r.id}">${t('action.sent')}</button>` : r.sent ? `<span class="tag dim">${t('common.sent')}</span>` : ''}${canEdit('defense_resp', r) ? ` <button class="btn small quiet" type="button" data-act="resp-del" data-id="${r.id}">${t('action.remove')}</button>` : ''}</td></tr>`;
   }).join('');
   const vs = d.vs || 'mix', timely = resp.filter(r => r.eta <= d.arrival && (r.sent || r.sendAt >= now));
   const targets = [d.needDef > 0 ? [defLabel(vs),d.needDef,r => helpValue(r,vs)] : d.needUnits > 0 ? [t('common.defenders'),d.needUnits,r => r.units || 0] : null,
@@ -513,7 +526,20 @@ V.aanvallen = () => {
 };
 
 // Klein portret naast een opgeslagen eenheidsnaam, zoals bij golven en hulp.
-function unitLabel(name, memberId, text = name) {
+// Opgeslagen eenheidsnamen en troepenlijsten in de taal van wie kijkt, niet van wie ze invoerde.
+const OWN_SPEED = ['Eigen snelheid', 'Custom speed', 'Eigene Geschwindigkeit', 'Velocità propria', 'Velocidad propia'];
+function unitName(name, memberId) {
+  const s = String(name || '');
+  if (OWN_SPEED.includes(s)) return t('common.ownSpeed');
+  if (s === 'Handelaren') return t('def.merchants');
+  const u = C.findUnit(s, Number(members().find(m => m.id === memberId)?.tribe) || 0);
+  return u ? C.unitSpec(u.tribe, u.i).name : s;
+}
+function troopText(p) {
+  const id = p.memberId || p.by, tribe = Number(members().find(m => m.id === id)?.tribe) || 0, u = C.plannedUnits(p);
+  return u && C.PLAYABLE.includes(tribe) ? C.describeTroops(tribe, u, p.hero) : p.troops || '';
+}
+function unitLabel(name, memberId, text = unitName(name, memberId)) {
   const u = C.findUnit(name, Number(members().find(m => m.id === memberId)?.tribe) || 0);
   return u ? `<span class="unit-inline">${unitArt(u.tribe, u.i, 'unit-art unit-art-xs')}<span>${esc(text || '')}</span></span>` : esc(text || '');
 }
@@ -529,15 +555,15 @@ function opHTML(o) {
   const parts = list('ops_part').filter(p => p.opId === o.id).map(p => ({ ...p, ...partTimes(o, p) })).sort((a, b) => a.send - b.send);
   const mine = parts.find(p => p.memberId === S.me && !p.sent);
   const rows = parts.map(p => `<tr class="${p.memberId === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(p.memberId))}${esc(mname(p.memberId))}</div></td>
-    <td>${esc(p.fromName || '')} ${xy(p.fx, p.fy)}</td><td>${unitLabel(p.unit, p.memberId)}${p.troops ? `<br><span class="muted small">${esc(p.troops)}</span>` : ''}</td><td>${esc(WAVES[p.wave] || '')} +${Number(p.offset || 0)}s<br><small>${esc(when(p.landing))}</small></td>
+    <td>${esc(p.fromName || '')} ${xy(p.fx, p.fy)}</td><td>${unitLabel(p.unit, p.memberId)}${troopText(p) ? `<br><span class="muted small">${esc(troopText(p))}</span>` : ''}</td><td>${esc(WAVES[p.wave] || '')} +${Number(p.offset || 0)}s<br><small>${esc(when(p.landing))}</small></td>
     <td class="r num">${C.fmtDuration(p.sec)}</td><td class="r num"><b>${esc(when(p.send))}</b><br><span class="muted small">${p.sent ? t('common.sent') : cd(p.send, t('common.late'))}</span></td>
-    <td class="r">${canEdit('ops_part',p) && !p.sent && !done ? `<button class="btn small" type="button" data-act="part-sent" data-id="${p.id}">${t('action.sent')}</button>` : ''}${canEdit('ops_part', p) ? ` <button class="btn small quiet" type="button" data-act="part-del" data-id="${p.id}">${t('action.remove')}</button>` : ''}</td></tr>`).join('');
+    <td class="r">${p.memberId === S.me && !p.sent && !done ? sendBtn(p, o.tx, o.ty, 'attack') : ''}${canEdit('ops_part',p) && !p.sent && !done ? `<button class="btn small" type="button" data-act="part-sent" data-id="${p.id}">${t('action.sent')}</button>` : ''}${canEdit('ops_part', p) ? ` <button class="btn small quiet" type="button" data-act="part-del" data-id="${p.id}">${t('action.remove')}</button>` : ''}</td></tr>`).join('');
   return `<article class="call">
     <div class="call-head ${done ? 'calm' : 'op'}"><div><h3>${esc(o.name)}</h3><p>${t('op.targetLine', { target: esc(o.target || ''), xy: xy(o.tx, o.ty), kind: t('op.kind.' + (o.kind === 'nep' || o.kind === 'mix' ? o.kind : 'echt')) })}</p></div>
     <div class="big">${done ? t('common.finished') : cd(o.landing, t('common.landed'))}<small>${t('op.landing', { when: esc(when(o.landing)) })}</small></div></div>
     <div class="call-body">
       ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
-      ${mine && !done ? `<div class="calc ${mine.send < Date.now() && !mine.sent ? 'late' : ''}">${t('op.yourDepart', { when: `<b>${esc(when(mine.send))}</b>`, status: mine.sent ? t('common.sent') : t('op.overCd', { cd: cd(mine.send, t('common.late')) }), unit: esc(mine.unit), place: esc(mine.fromName || xy(mine.fx, mine.fy)) })}</div>` : ''}
+      ${mine && !done ? `<div class="calc ${mine.send < Date.now() && !mine.sent ? 'late' : ''}">${t('op.yourDepart', { when: `<b>${esc(when(mine.send))}</b>`, status: mine.sent ? t('common.sent') : t('op.overCd', { cd: cd(mine.send, t('common.late')) }), unit: esc(unitName(mine.unit, mine.memberId)), place: esc(mine.fromName || xy(mine.fx, mine.fy)) })}</div>` : ''}
       ${parts.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th>${t('common.from')}</th><th>${t('def.slowest')}</th><th>${t('form.wave')}</th><th class="r">${t('common.travel')}</th><th class="r">${t('common.depart')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="muted">${t('op.noParts')}</p>`}
       <div class="row" style="margin-top:12px">${!done ? `<button class="btn primary" type="button" data-act="op-join" data-id="${o.id}">${parts.some(p => p.memberId===S.me) ? t('action.extraWave') : t('action.iJoin')}</button>` : ''}
       ${parts.length ? `<button class="btn" type="button" data-act="op-copy" data-id="${o.id}">${icon('kopie')}${t('action.copySched')}</button>` : ''}
@@ -1134,7 +1160,7 @@ function unitOf(fd) {
   const own = Number(String(fd.speed || '').replace(',', '.'));
   const exact = fd.exact?.trim() ? C.parseDuration(fd.exact) : 0;
   const valid = (!fd.exact?.trim() || exact>0) && (!fd.speed?.trim() || own>0);
-  return {unit:own>0?t('common.ownSpeed'):n || t('common.ownSpeed'),speed:valid ? (own>0 ? own : Number(sp)) : NaN,
+  return {unit:own>0||!n?'Eigen snelheid':n,speed:valid ? (own>0 ? own : Number(sp)) : NaN,
     exact,boots:Number(fd.boots)||0,standard:Number(fd.standard)||0,artefact:Number(fd.artefact)||1};
 }
 const tsInput = v => `<input id="f-ts" name="ts" type="number" min="0" max="20" inputmode="numeric" value="${Number(v) || 0}">`;
@@ -1266,7 +1292,7 @@ function helpForm(d, memberId=S.me, suggestion) {
       const troops = fd.troops.trim() || (pick?.units ? C.describeTroops(tribe, pick.counts) : '');
       if (!(units>0 || Number(fd.crop)>0 || troops)) throw new Error(t('err.needCounts'));
       const pts = pick || C.helpPoints({ unit: r.unit, units }, tribe);
-      await add('defense_resp', { units, crop:Number(fd.crop)||0, defInf:pts.defInf, defCav:pts.defCav, callId: d.id, memberId, fromName: r.from.name || '', fx: r.from.x, fy: r.from.y, unit: r.unit, speed:r.speed, exact:r.exact, boots:r.boots, standard:r.standard, artefact:r.artefact, ts: Number(fx.ts) || 0, troops, sendAt: r.sendAt, eta: r.eta, sent: fd.mode === 'now' }, null, true);
+      await add('defense_resp', { ...(pick ? unitFields(pick.counts, 0) : {}), units, crop:Number(fd.crop)||0, defInf:pts.defInf, defCav:pts.defCav, callId: d.id, memberId, fromName: r.from.name || '', fx: r.from.x, fy: r.from.y, unit: r.unit, speed:r.speed, exact:r.exact, boots:r.boots, standard:r.standard, artefact:r.artefact, ts: Number(fx.ts) || 0, troops, sendAt: r.sendAt, eta: r.eta, sent: fd.mode === 'now' }, null, true);
       toast(r.eta > d.arrival ? t('toast.lateHelp') : t('toast.helpOk'));
     }
   });
@@ -1310,9 +1336,22 @@ function opForm(o, preset = {}) {
   });
 }
 
+// Exacte troepen voor een golf: de traagste eenheid volgt daaruit en de spellink vult ze in.
+function wavePick(fd, tribe) {
+  if (!tribe) return null;
+  const list = C.units(tribe);
+  const counts = Array.from({ length: 10 }, (_, i) => Math.max(0, Math.floor(Number(fd['h' + i]) || 0)));
+  const hero = fd.hero ? 1 : 0;
+  if (!counts.some(n => n > 0) && !hero) return null;
+  let slow = null;
+  counts.forEach((n, i) => { if (n > 0 && (!slow || list[i][1] < slow[1])) slow = list[i]; });
+  return { counts, hero, unit: slow ? slow[0] + '|' + slow[1] : '' };
+}
 function joinForm(o, memberId=S.me) {
   const mi = minfo(doc('members',memberId));
   const vills = mi.vills;
+  const tribe = C.PLAYABLE.includes(Number(mi.tribe)) ? Number(mi.tribe) : 0;
+  const withPick = fd => { const pick = wavePick(fd, tribe); return { pick, fd: pick?.unit && !String(fd.speed || '').trim() ? { ...fd, unit: pick.unit } : fd }; };
   openForm({
     title: `${mi.name} · ${o.name}`,
     submit: memberId===S.me ? t('action.joinWave') : t('action.assignWave'),
@@ -1323,18 +1362,25 @@ function joinForm(o, memberId=S.me) {
       ${timingFields()}
       ${fld('f-offset',t('op.delay'), '<input id="f-offset" type="number" min="0" max="3600" step="1" name="offset" value="0">')}
       <div class="fgrid">${fld('f-wave', t('form.wave'), `<select id="f-wave" name="wave">${Object.entries(WAVES).map(([k, l]) => opt(k, l, o.kind === 'nep' ? 'nep' : 'opruimen')).join('')}</select>`)}${fld('f-troops', t('form.troops'), `<input id="f-troops" name="troops" placeholder="${t('form.troopsPh')}">`)}</div>
+      ${tribe ? `<details class="rules"><summary>${t('op.exactTroops')}</summary><p class="muted small">${t('op.exactTroopsHint')}</p>
+        <div class="fgrid unit-fields">${[...Array(10).keys()].map(i => helpUnitField(tribe, i)).join('')}</div>
+        <label><input type="checkbox" name="hero" value="1"> ${esc(t('unit.hero'))}</label></details>` : ''}
       <div class="calc" id="f-calc"></div>`,
-    onInput(fd, f) {
+    onInput(raw, f) {
+      const { pick, fd } = withPick(raw);
+      if (pick?.unit && $('#f-unit', f)) $('#f-unit', f).value = pick.unit;
       const from = pickVillage(fd, 'from'), u = unitOf(fd), box = $('#f-calc', f);
       if (!from || !(u.speed > 0)) { box.innerHTML = t('op.pickVillageUnit'); return; }
       const times = partTimes(o, { fx: from.x, fy: from.y, ...u, offset:Number(fd.offset), ts: Number(fd.ts) || 0 });
       box.className = 'calc' + (times.send < Date.now() ? ' late' : '');
       box.innerHTML = `${t('op.calcLine', { dist: times.d.toFixed(1).replace('.', ','), dur: `<b>${C.fmtDuration(times.sec)}</b>`, when: `<b>${esc(when(times.landing))}</b>` })}<br>${t('op.leaveLine', { when: `<b>${esc(when(times.send))}</b>`, extra: times.send < Date.now() ? t('op.missLanding') : t('op.overLeave', { cd: cd(times.send) }) })}`;
     },
-    async onSubmit(fd) {
+    async onSubmit(raw) {
+      const { pick, fd } = withPick(raw);
       const from = pickVillage(fd, 'from'), u = unitOf(fd);
       if (!from || !(u.speed > 0)) throw new Error(t('err.villageSpeedExact'));
-      await add('ops_part', { opId: o.id, memberId, fromName: from.name || '', fx: from.x, fy: from.y, ...u, ts: Number(fd.ts) || 0, wave: fd.wave, offset:Number(fd.offset), troops: fd.troops, sent: false }, null, true);
+      const troops = fd.troops.trim() || (pick ? C.describeTroops(tribe, pick.counts, pick.hero) : '');
+      await add('ops_part', { opId: o.id, memberId, fromName: from.name || '', fx: from.x, fy: from.y, ...u, ts: Number(fd.ts) || 0, wave: fd.wave, offset:Number(fd.offset), troops, sent: false, ...(pick ? unitFields(pick.counts, pick.hero) : {}) }, null, true);
       toast(t('toast.waveFor', { name: mi.name }));
     }
   });
@@ -1623,7 +1669,7 @@ async function linkDevice(memberId) {
 
 function copySchedule(o) {
   const parts = list('ops_part').filter(p => p.opId === o.id).map(p => ({ ...p, ...partTimes(o, p) })).sort((a, b) => a.send - b.send);
-  const lines = [t('sched.head', { name: o.name, target: o.target || '', xy: xy(o.tx, o.ty) }), t('sched.landing', { when: when(o.landing) }), '', ...parts.map(p => t('sched.row', { when: when(p.send), name: mname(p.memberId), unit: p.unit, xy: xy(p.fx, p.fy), wave: WAVES[p.wave] || '', offset: p.offset || 0, land: when(p.landing) }))];
+  const lines = [t('sched.head', { name: o.name, target: o.target || '', xy: xy(o.tx, o.ty) }), t('sched.landing', { when: when(o.landing) }), '', ...parts.map(p => t('sched.row', { when: when(p.send), name: mname(p.memberId), unit: unitName(p.unit, p.memberId), xy: xy(p.fx, p.fy), wave: WAVES[p.wave] || '', offset: p.offset || 0, land: when(p.landing) }))];
   const text = lines.join('\n');
   const done = () => toast(t('toast.schedCopied'));
   const fallback = () => openForm({ title: t('sched.title'), submit: '', body: `<textarea rows="10" readonly>${esc(text)}</textarea><p class="muted small">${t('sched.copyHint')}</p>` });
@@ -1774,7 +1820,7 @@ function route() {
 }
 window.addEventListener('hashchange', route);
 
-const T = installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,
+const T = installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,unitName,troopText,
   add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm});
 A['world-choice'] = () => {
   openForm({title:t('world.choose'),submit:t('world.load'),body:

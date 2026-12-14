@@ -72,6 +72,29 @@ export function gameLink(host, type, x, y) {
   return 'https://' + host + '/' + paths[type] + 'x=' + x + '&y=' + y;
 }
 
+// Officiële spellink (support.travian.com, artikel 157): de verzamelplaats met doel, soort beweging
+// en exacte troepen ingevuld. De speler controleert alles en drukt zelf op Versturen; de tool
+// verstuurt niets. newdid kiest het vertrekdorp, zoals de dorpenlijst van het spel dat ook doet.
+export const MOVES = { reinforce: 2, attack: 3, raid: 4 };
+export function sendLink(host, { x, y, move = 'reinforce', units = [], hero = 0, did = 0 } = {}) {
+  const base = gameLink(host, 'rally', x, y);
+  if (!base || !Object.hasOwn(MOVES, move)) return '';
+  const parts = [];
+  (units || []).slice(0, 10).forEach((n, i) => {
+    const v = Math.floor(Number(n) || 0);
+    if (v > 0 && v <= 1e9) parts.push('troop[t' + (i + 1) + ']=' + v);
+  });
+  if (Number(hero) > 0) parts.push('troop[t11]=1');
+  parts.push('c=3', 'gid=16', 'eventType=' + MOVES[move]);
+  const url = base + '&' + parts.join('&');
+  return Number.isInteger(did) && did > 0 ? url.replace('/build.php?', '/build.php?newdid=' + did + '&') : url;
+}
+// Eenheden die bij een hulp of golf zijn vastgelegd (u1..u10), of null.
+export function plannedUnits(r) {
+  const u = troopUnits(r);
+  return u.some(n => n > 0) || Number(r?.hero) > 0 ? u : null;
+}
+
 export function tribeName(id) { return tribeLabel(id); }
 
 export function units(t) { return (TRIBES[t] && TRIBES[t].units) || []; }

@@ -6,7 +6,7 @@ import { csv, calendar, download } from './export.js';
 import { unitArt, ROLE_COLORS } from './unit-art.js';
 import { t, tn, unitLabel, tribeLabel, roleLabel } from './i18n.js';
 
-export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,
+export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,unitName:storedUnit,troopText,
   add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm}) {
   const button = (action, label, cls='', id='', data='') => `<button type="button" class="btn ${cls}" data-act="${action}" data-id="${esc(id)}" ${data}>${label}</button>`;
   const empty = (title,sub='') => `<div class="empty"><b>${esc(title)}</b>${esc(sub)}</div>`;
@@ -132,7 +132,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     }
     for (const p of list('polls').filter(p => !pollClosed(p) && !mine('polls',p))) feed.push({ic:'overleg',href:'#overleg',title:p.title,sub:t('dash.castVote'),small:t('dash.vote')});
     if (unreadPosts.length) feed.push({ic:'prikbord',href:'#prikbord',title:unreadPosts[0].title,sub:t('dash.newAnn'),small:t('dash.toRead')});
-    for (const d of list('defense_resp').filter(d => (d.memberId || d.by) === S.me && !d.sent && openDefense().some(o => o.id === d.callId))) feed.push({ic:'verdediging',href:'#verdediging',t:d.sendAt,title:t('dash.sendHelp'),sub:d.troops || d.unit,small:when(d.sendAt)});
+    for (const d of list('defense_resp').filter(d => (d.memberId || d.by) === S.me && !d.sent && openDefense().some(o => o.id === d.callId))) feed.push({ic:'verdediging',href:'#verdediging',t:d.sendAt,title:t('dash.sendHelp'),sub:troopText(d) || storedUnit(d.unit, d.memberId || d.by),small:when(d.sendAt)});
     for (const p of list('respledge').filter(p => (p.memberId || p.by) === S.me && !p.sent && !p.received && openReqs().some(r => r.id === p.reqId))) feed.push({ic:'grondstoffen',href:'#grondstoffen',title:t('dash.sendRes'),sub:t('dash.openPledge'),small:t('game.market')});
     feed.sort((a,b) => Number(!!b.cls)-Number(!!a.cls) || (a.t || Infinity)-(b.t || Infinity));
     const metric = (key,ic,label,value,small='') => `<a href="#${key}"><span class="symbol">${icon(ic)}</span><span><small>${label}</small><b>${value}</b> ${small}</span></a>`;
@@ -203,7 +203,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     for (const o of openOps()) {
       const waves = list('ops_part').filter(p => p.memberId===S.me && p.opId===o.id);
       put('aanvallen',o.id,o.landing,o.name,t('agenda.landing',{xy:xy(o.tx,o.ty)}),waves.length>0);
-      for (const p of waves.filter(p => !p.sent)) put('aanvallen','golf-'+p.id,partTimes(o,p).send,t('agenda.depart',{name:o.name}),(p.unit || t('form.wave'))+' · '+xy(p.fx,p.fy),true);
+      for (const p of waves.filter(p => !p.sent)) put('aanvallen','golf-'+p.id,partTimes(o,p).send,t('agenda.depart',{name:o.name}),(storedUnit(p.unit, p.memberId) || t('form.wave'))+' · '+xy(p.fx,p.fy),true);
     }
     for (const r of openReqs()) if (r.deadline) put('grondstoffen',r.id,r.deadline,t('agenda.resFor',{name:mname(r.memberId || r.by)}),r.reason || t('agenda.deadline'),(r.memberId || r.by) === S.me || list('respledge').some(p => p.reqId===r.id && (p.memberId || p.by)===S.me));
     for (const p of list('respledge').filter(p=>!p.received)) {

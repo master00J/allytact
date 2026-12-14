@@ -17,9 +17,9 @@ const fields = {
   settings: 'name tag aid embassy tzOffset worldSpeed founded checklist autoRoster',
   announcements: 'title body pinned', tasks: 'title assignee due note repeat',
   defense: 'memberId vName x y arrival attacker ax ay kind waves need note status needUnits needCrop needDef vs',
-  defense_resp: 'callId memberId fromName fx fy unit speed ts boots standard artefact exact troops sendAt eta sent units crop defInf defCav',
+  defense_resp: 'callId memberId fromName fx fy unit speed ts boots standard artefact exact troops sendAt eta sent units crop defInf defCav u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero',
   ops: 'name tx ty target landing kind note status',
-  ops_part: 'opId memberId fromName fx fy unit speed ts boots standard artefact exact wave troops sent offset',
+  ops_part: 'opId memberId fromName fx fy unit speed ts boots standard artefact exact wave troops sent offset u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero',
   resreq: 'memberId vName x y reason deadline wood clay iron crop status',
   respledge: 'reqId memberId sent received wood clay iron crop fromName fx fy exact',
   diplo: 'tag name status since contact note aid review',
@@ -252,6 +252,8 @@ export function applyOps(db, me, ops) {
         position('fx','fy');
         requireThat(next.speed > 0 && next.speed <= 10000, 'Controleer de snelheid.');
         requireThat(int(next.boots ?? 0,0,100) && int(next.standard ?? 0,0,100) && [1,1.5,2].includes(next.artefact ?? 1) && int(next.exact ?? 0,0,8640000), 'Ongeldige looptijd of bonus.');
+        for (let i = 1; i <= 10; i++) requireThat(next['u' + i] == null || int(next['u' + i]), 'Vul de tien eenheden in als hele getallen.');
+        requireThat(next.hero == null || int(next.hero, 0, 1), 'Controleer het aantal helden.');
         if (c === 'ops_part') requireThat(int(next.offset ?? 0,0,3600), 'Golfvertraging moet tussen 0 en 3600 seconden liggen.');
         else requireThat(date(next.sendAt) && date(next.eta) && next.eta >= next.sendAt && int(next.units ?? 0) && int(next.crop ?? 0) && int(next.defInf ?? 0) && int(next.defCav ?? 0), 'Controleer de hulp en de aankomst.');
       } else {

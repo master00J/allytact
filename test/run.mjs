@@ -273,6 +273,19 @@ Settler 0`);
   assert.equal(plain.rows[0].hero, 1);
 });
 
+await t('spellink naar de verzamelplaats met exacte troepen, volgens de officiële linkvorm', () => {
+  const host = 'ts1.x1.europe.travian.com';
+  assert.equal(C.sendLink(host, { x: 10, y: -5, move: 'attack', units: [0, 0, 0, 0, 0, 0, 2, 40, 0, 0], hero: 1, did: 12345 }),
+    'https://ts1.x1.europe.travian.com/build.php?newdid=12345&id=39&tt=2&x=10&y=-5&troop[t7]=2&troop[t8]=40&troop[t11]=1&c=3&gid=16&eventType=3');
+  assert.equal(C.sendLink(host, { x: 1, y: 2, units: [300] }), 'https://ts1.x1.europe.travian.com/build.php?id=39&tt=2&x=1&y=2&troop[t1]=300&c=3&gid=16&eventType=2');
+  assert.match(C.sendLink(host, { x: 1, y: 2, move: 'raid' }), /eventType=4$/);
+  assert.equal(C.sendLink('evil.example.com', { x: 1, y: 2 }), '');
+  assert.equal(C.sendLink(host, { x: 1, y: 2, move: 'steal' }), '');
+  assert.equal(C.sendLink(host, { x: 1, y: 2, units: [-4, 1.7, 'x'] }), 'https://ts1.x1.europe.travian.com/build.php?id=39&tt=2&x=1&y=2&troop[t2]=1&c=3&gid=16&eventType=2');
+  assert.deepEqual(C.plannedUnits({ u2: 5 }), [0, 5, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(C.plannedUnits({ units: 5 }), null);
+});
+
 console.log('Talen');
 await t('elke taal heeft elke tekst, met dezelfde invulvelden', async () => {
   const { catalogs } = await import('../public/locales.js');
@@ -418,6 +431,10 @@ await t('rechten per rol', async () => {
   assert.equal(op.status, 200);
   assert.equal((await w(lid, [{ op: 'merge', col: 'ops', id: 'op1', data: { name: 'gekaapt' } }])).status, 403);
   assert.equal((await w(lid, [{ op: 'set', col: 'ops_part', id: 'p1', data: { opId: 'op1', memberId: lidId, fx: 14, fy: 9, speed: 4 } }])).status, 200);
+  // Exacte troepen voor de spellink: hele aantallen, hoogstens één held.
+  assert.equal((await w(lid, [{ op: 'set', col: 'ops_part', id: 'p2', data: { opId: 'op1', memberId: lidId, fx: 14, fy: 9, speed: 3, u7: 5, u8: 40, hero: 1 } }])).status, 200);
+  assert.equal((await w(lid, [{ op: 'set', col: 'ops_part', id: 'p3', data: { opId: 'op1', memberId: lidId, fx: 14, fy: 9, speed: 3, u8: 2.5 } }])).status, 400);
+  assert.equal((await w(lid, [{ op: 'set', col: 'ops_part', id: 'p3', data: { opId: 'op1', memberId: lidId, fx: 14, fy: 9, speed: 3, hero: 2 } }])).status, 400);
 });
 await t('maker en tijd kunnen niet vervalst worden', async () => {
   await w(lid, [{ op: 'set', col: 'resreq', id: 'rq1', data: { wood: 500, by: leadId, at: 1 } }]);
