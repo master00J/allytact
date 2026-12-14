@@ -518,7 +518,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
       `<div class="fgrid unit-fields">${names.length ? names.map(([n],i) => unitField('u'+(i+1),n,counts[i],tribe,i)).join('') : Array.from({length:10},(_,i)=>unitField('u'+(i+1),'Eenheid '+(i+1),counts[i],tribe,i)).join('')}
         ${unitField('hero','Held',r?.hero,tribe,'hero')}</div>
       <div class="fgrid">${numeric('crop',TROOPS.crop,r?.crop)}
-        ${fld('f-speed','Traagste verdediger (velden/u)',`<input type="number" step="any" min="0.1" id="f-speed" name="speed" value="${Number(r?.speed)||''}" placeholder="automatisch">`)}
+        ${fld('f-speed','Traagste verdediger (velden/u)',`<input type="number" step="any" min="0.1" id="f-speed" name="speed" value="${C.manualSpeed(r, tribe) || ''}" placeholder="automatisch">`)}
         ${numeric('ts','Toernooiveld van dit dorp',r?.ts ?? doc('members',memberId)?.ts)}</div>${notes(r)}
         <p id="troop-combat" class="note combat-live"></p>
         <label class="check"><input type="checkbox" name="available" ${!r || r.available?'checked':''}>Beschikbaar voor de alliantie</label>

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { dist, estimateTrip, fmtXY, fmtNum, toLocalInput } from '../public/calc.js';
+import { dist, estimateTrip, fmtXY, fmtNum, toLocalInput, defenseValue, helpPoints, VS } from '../public/calc.js';
 import { TOPICS } from '../public/discord-options.js';
 
 export const stamp = ms => '<t:'+Math.floor(ms/1000)+':f> · <t:'+Math.floor(ms/1000)+':R>';
@@ -84,7 +84,8 @@ export const viewOf = (db,world,now=Date.now()) => {
       const promises=list('defense_resp').filter(r=>r.callId===d.id && r.eta<=d.arrival && (r.sent || r.sendAt>=now));
       title='Verdediging · '+name(d.memberId);
       text=[clean(d.vName)+' '+fmtXY(d),'Aankomst '+stamp(d.arrival),
-        d.needUnits?'Nog '+fmtNum(Math.max(0,d.needUnits-sum(promises,'units')))+' verdedigers':fmtNum(sum(promises,'units'))+' toegezegde verdedigers',
+        d.needDef?'Nog '+fmtNum(Math.max(0,d.needDef-promises.reduce((n,r)=>n+defenseValue(helpPoints(r,0),d.vs || 'mix'),0)))+' verdediging'+(d.vs && d.vs!=='mix'?' '+VS[d.vs]:'')
+          :d.needUnits?'Nog '+fmtNum(Math.max(0,d.needUnits-sum(promises,'units')))+' verdedigers':fmtNum(sum(promises,'units'))+' toegezegde verdedigers',
         d.needCrop?'Nog '+fmtNum(Math.max(0,d.needCrop-sum(promises,'crop')))+' graan':'',live?'**/alliantie hulp** · code '+d.id:''];
     } else if (col==='ops') {
       title='Operatie · '+clean(d.name);

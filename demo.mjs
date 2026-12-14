@@ -53,8 +53,8 @@ export function seedDemo(put) {
   }
   villages.push([18,-6,2,900,'Zwarte Toren',900,'Raven',11,'RAV',850,1]);
   for (const [i,tag] of ['RAV','NOVA','SOL'].entries()) add('diplo','dip'+i,{tag,aid:11+i,status:['vijand','bondgenoot','nap'][i],contact:['Raven','Felix','Helios'][i],since:date(-5),review:date(3+i)},'finn');
-  add('defense','alarm',{memberId:'luna',x:8,y:-2,vName:'Veldzicht',attacker:'Raven',ax:18,ay:-6,arrival:now+84*min,kind:'echt',waves:3,need:'beide',needUnits:1200,needCrop:6500,status:'open',note:'Graag hulp tot na de derde golf.'},'luna',8*min);
-  add('defense_resp','hulp',{callId:'alarm',memberId:'ida',fx:10,fy:-10,fromName:'Lugdunum',unit:'Druideruiter',speed:16,troops:'450 Druideruiters',units:450,crop:0,sent:true,sendAt:now-3*min,eta:now+28*min},'ida',3*min);
+  add('defense','alarm',{memberId:'luna',x:8,y:-2,vName:'Veldzicht',attacker:'Raven',ax:18,ay:-6,arrival:now+84*min,kind:'echt',waves:3,need:'beide',needDef:120000,vs:'inf',needCrop:6500,status:'open',note:'Graag hulp tot na de derde golf.'},'luna',8*min);
+  add('defense_resp','hulp',{callId:'alarm',memberId:'ida',fx:10,fy:-10,fromName:'Lugdunum',unit:'Druideruiter',speed:16,troops:'450 Druideruiters',units:450,defInf:51750,defCav:24750,crop:0,sent:true,sendAt:now-3*min,eta:now+28*min},'ida',3*min);
   add('ops','zon',{name:'Operatie Dageraad',tx:18,ty:-6,target:'Zwarte Toren',landing:now+4*hour,kind:'mix',status:'gepland'},'max');
   add('ops_part','golf',{opId:'zon',memberId:'lea',fromName:'Castrum',fx:12,fy:-7,unit:'Vuurkatapult',speed:3,wave:'kata',offset:2,sent:false});
   add('resreq','graan',{vName:'Thebe',x:18,y:-5,wood:3000,clay:2000,iron:0,crop:1000,reason:'Uitbouw ambassade',deadline:now+8*hour,status:'open'},'finn');

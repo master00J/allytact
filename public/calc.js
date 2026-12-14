@@ -238,13 +238,23 @@ export function helpOptions(d, reports, replies, people, now, multiplier) {
   for (const r of reports) {
     const m = byId.get(r.memberId);
     if (!m || m.id===d.memberId || !r.available || m.status!=='actief' || now-(r.upd||r.at)>48*3600000) continue;
+    const tribe = Number(m.tribe) || 0;
     const booked = replies.filter(p => (p.memberId || p.by)===m.id && p.fx===r.x && p.fy===r.y && p.callId && (p.upd || p.at) >= (r.upd || r.at));
-    const units = Math.max(0,r.infantry+r.cavalry-booked.reduce((n,p)=>n+(p.units || 0),0));
+    const b = reportBuckets(r, tribe), total = b.infantry + b.cavalry;
+    const units = Math.max(0,total-booked.reduce((n,p)=>n+(p.units || 0),0));
     if (!units) continue;
-    const speed = Number(r.speed) || 6;
+    const speed = reportSpeed(r, tribe);
     const seconds = travelSec(dist(r,d),speed,r.ts || 0,multiplier);
     const latest = d.arrival-seconds*1000;
-    options.push({r,m,units,speed,seconds,latest,onTime:latest>=now});
+    // Punten van de verdedigers die nog vrij zijn, naar verhouding van de opgave.
+    let points = null;
+    if (hasTroopDetail(r) && UNIT_COMBAT[tribe]) {
+      const cls = UNIT_CLASS[tribe];
+      const counts = troopUnits(r).map((n,i) => ['inf','cav'].includes(cls[i]) ? n : 0);
+      const p = defensePoints(tribe, counts), share = total ? units/total : 0;
+      points = { defInf: Math.round(p.defInf*share), defCav: Math.round(p.defCav*share) };
+    }
+    options.push({r,m,tribe,units,speed,seconds,latest,onTime:latest>=now,points});
   }
   return options.sort((a,b)=>a.seconds-b.seconds || b.units-a.units);
 }
@@ -358,11 +368,62 @@ export function troopSpeed(tribe, u) {
 
 export function troopFields(tribe, u, extra = {}) {
   const counts = Array.from({ length: 10 }, (_, i) => Number(u?.[i]) || 0);
-  const data = { detail: true, hero: Number(extra.hero) || 0, speed: extra.speed || troopSpeed(tribe, counts), ...deriveBuckets(tribe, counts, extra.crop ?? 0) };
+  const data = { detail: true, hero: Number(extra.hero) || 0, speed: extra.speed || null, ...deriveBuckets(tribe, counts, extra.crop ?? 0) };
   counts.forEach((n, i) => { data['u' + (i + 1)] = n; });
   if (extra.crop == null) delete data.crop;
   if (extra.speed) data.speed = extra.speed;
   return data;
+}
+
+// Snelheid die vroeger automatisch werd opgeslagen: rammen en katapulten telden toen mee.
+function legacySpeed(tribe, u) {
+  const list = units(tribe);
+  let min = Infinity;
+  (u || []).forEach((n, i) => { if (n > 0 && i < 8 && list[i]) min = Math.min(min, list[i][1]); });
+  return Number.isFinite(min) ? min : 6;
+}
+
+// Alleen een snelheid die het lid zelf invulde. Een automatisch opgeslagen waarde telt niet als keuze.
+export function manualSpeed(r, tribe) {
+  const s = Number(r?.speed) || 0;
+  if (!s || !hasTroopDetail(r)) return s;
+  const u = troopUnits(r);
+  return s === legacySpeed(tribe, u) || s === troopSpeed(tribe, u) ? 0 : s;
+}
+
+// Traagste verdediger van een opgave, altijd volgens de huidige regels.
+export function reportSpeed(r, tribe) {
+  return manualSpeed(r, tribe) || (hasTroopDetail(r) ? troopSpeed(tribe, troopUnits(r)) : 6);
+}
+
+// Bakjes uit exacte aantallen volgen de huidige indeling, ook bij oudere opgaven.
+export function reportBuckets(r, tribe) {
+  if (hasTroopDetail(r)) return deriveBuckets(tribe, troopUnits(r), r.crop);
+  const n = k => Number(r?.[k]) || 0;
+  return { infantry: n('infantry'), cavalry: n('cavalry'), attack: n('attack'), scouts: n('scouts'), crop: n('crop') };
+}
+
+// Verdediging tegen het soort aanvaller. Gemengd is het gemiddelde van beide.
+export const VS = { mix: 'gemengd', inf: 'tegen infanterie', cav: 'tegen cavalerie' };
+export function defenseValue(p, vs = 'mix') {
+  const i = Number(p?.defInf) || 0, c = Number(p?.defCav) || 0;
+  return vs === 'inf' ? i : vs === 'cav' ? c : Math.round((i + c) / 2);
+}
+
+// Basispunten (smidse 0) voor aantallen per eenheid.
+export function defensePoints(tribe, counts) {
+  const stats = UNIT_COMBAT[tribe] || [];
+  let defInf = 0, defCav = 0;
+  (counts || []).forEach((n, i) => { if (stats[i] && n > 0) { defInf += n * stats[i][1]; defCav += n * stats[i][2]; } });
+  return { defInf, defCav };
+}
+
+// Punten van een toezegging. Oudere toezeggingen zonder punten worden geschat uit eenheid en aantal.
+export function helpPoints(resp, tribe) {
+  if (resp?.defInf != null || resp?.defCav != null) return { defInf: Number(resp.defInf) || 0, defCav: Number(resp.defCav) || 0 };
+  const u = findUnit(resp?.unit, tribe), n = Number(resp?.units) || 0;
+  const s = u && UNIT_COMBAT[u.tribe]?.[u.i];
+  return s && n > 0 ? { defInf: n * s[1], defCav: n * s[2] } : { defInf: 0, defCav: 0 };
 }
 
 export function describeTroops(tribe, u, hero = 0) {

@@ -139,8 +139,9 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     const d = doc('defense',el.dataset.id);
     const timely = list('defense_resp').filter(r=>r.callId===d.id && r.eta<=d.arrival && (r.sent || r.sendAt>=Date.now()));
     const missing=(key,amount)=>Math.max(0,amount-timely.reduce((n,r)=>n+(r[key]||0),0));
+    const need = stillNeeded(d, list('defense_resp'));
     const text=['Verdediging voor '+mname(d.memberId)+' · '+(d.vName || 'dorp')+' '+xy(d.x,d.y),'Aankomst '+when(d.arrival)+' servertijd',
-      d.needUnits?'Nog nodig · '+N(missing('units',d.needUnits))+' verdedigers':'',
+      d.needDef || d.needUnits ? 'Nog nodig · '+N(need.left)+' '+(need.points ? defLabel(need.vs) : 'verdedigers') : '',
       d.needCrop?'Nog nodig · '+N(missing('crop',d.needCrop))+' graan':'',d.note || '','Meld wat je stuurt en je aankomsttijd.'].filter(Boolean).join('\n');
     copyBox('Hulpbericht',text);
   };
@@ -157,25 +158,41 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     }).join('');
     return chips ? `<span class="help-units">${chips}<small>${N(inf)} def inf · ${N(cav)} def cav, zonder smidse</small></span>` : '';
   }
+  const tribeOf = id => Number(members().find(m => m.id === id)?.tribe) || 0;
+  const defLabel = vs => 'verdediging' + (vs && vs !== 'mix' ? ' ' + C.VS[vs] : '');
+  const timelyFor = (d, replies) => replies.filter(r => r.callId === d.id && r.eta <= d.arrival && (r.sent || r.sendAt >= Date.now()));
+  const pointsOf = (r, vs) => C.defenseValue(C.helpPoints(r, tribeOf(r.memberId || r.by)), vs);
+  // Hoeveel er nog nodig is: in verdedigingspunten als de oproep die vraagt, anders in verdedigers.
+  function stillNeeded(d, replies) {
+    const timely = timelyFor(d, replies), vs = d.vs || 'mix';
+    if (d.needDef > 0) return { points: true, vs, left: Math.max(0, d.needDef - timely.reduce((n, r) => n + pointsOf(r, vs), 0)) };
+    if (d.needUnits > 0) return { points: false, left: Math.max(0, d.needUnits - timely.reduce((n, r) => n + (r.units || 0), 0)) };
+    return { points: false, left: Infinity };
+  }
   function helpPanel(d) {
     if (!COMMAND.includes(role()) || d.need==='graan' || d.arrival<=Date.now()) return '';
     const calls = new Set(openDefense().map(c=>c.id));
     const replies = list('defense_resp').filter(r=>calls.has(r.callId));
     const options = C.helpOptions(d,list('troops'),replies,members(),Date.now(),settings().worldSpeed || 1);
-    const already = replies.filter(r=>r.callId===d.id && r.eta<=d.arrival && (r.sent || r.sendAt>=Date.now())).reduce((n,r)=>n+(r.units || 0),0);
-    let remaining = d.needUnits ? Math.max(0,d.needUnits-already) : Infinity;
+    const need = stillNeeded(d, replies);
+    let remaining = need.left;
     const timely = options.filter(o=>o.onTime);
     return `<details class="rules help-advice" data-key="help-${d.id}"><summary>Wie kan op tijd helpen? · ${timely.length} ${timely.length===1?'dorp':'dorpen'}</summary>
-      <p>Raming met de opgegeven snelheid of 6 velden per uur. Alleen actuele opgaven tellen mee. De tool trekt nieuwere toezeggingen uit open oproepen af. Controleer de looptijd in de verzamelplaats.</p>
-      ${options.map(({r,m,units,speed,seconds,latest,onTime}) => {
-        const amount=onTime?Math.min(units,remaining):0;
-        remaining-=amount;
+      <p>Raming met de opgegeven snelheid of de traagste verdediger. Alleen actuele opgaven tellen mee. De tool trekt nieuwere toezeggingen uit open oproepen af. Controleer de looptijd in de verzamelplaats.</p>
+      ${options.map(({r,m,units,speed,seconds,latest,onTime,points}) => {
+        const value = need.points && points ? C.defenseValue(points, need.vs) : null;
+        let amount = 0;
+        if (onTime && remaining > 0) {
+          if (!need.points) { amount = Math.min(units, remaining); remaining -= amount; }
+          else if (value) { amount = Math.min(units, Math.ceil(units * remaining / value)); remaining -= Math.min(remaining, value); }
+          else amount = units;
+        }
         return `<div class="report-row"><span><b>${esc(m.name)} · ${position(r)}</b>
-          <small>${N(units)} beschikbaar · ${speed} v/u · ${C.fmtDuration(seconds)}</small>${defenders(r, Number(m.tribe) || 0)}
+          <small>${N(units)} beschikbaar${value != null ? ' · ' + N(value) + ' ' + defLabel(need.vs) : ''} · ${speed} v/u · ${C.fmtDuration(seconds)}</small>${defenders(r, Number(m.tribe) || 0)}
           <small>${onTime?'Vertrek vóór '+esc(when(latest)):'Te laat voor deze oproep'}</small></span>
           ${amount ? button('suggest-help','Plan '+N(amount),'small',d.id,`data-report="${r.id}" data-amount="${amount}"`) : ''}</div>`;
       }).join('') || '<p>Geen inzetbare opgaven. Werk de aantallen bij onder Troepen.</p>'}
-      ${Number.isFinite(remaining) && remaining>0 ? `<p class="err">Na deze voorstellen ontbreken nog ${N(remaining)} verdedigers.</p>` : ''}</details>`;
+      ${Number.isFinite(remaining) && remaining>0 ? `<p class="err">Na deze voorstellen ontbreken nog ${N(remaining)} ${need.points ? defLabel(need.vs) : 'verdedigers'}.</p>` : ''}</details>`;
   }
   A['paste-incoming'] = () => {
     let source='', now=Date.now(), batch=[];

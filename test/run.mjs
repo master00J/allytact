@@ -71,6 +71,34 @@ await t('traagste verdediger negeert belegering en volgt de juiste klassen', () 
   assert.equal(C.unitKind(7, 0), 'inf');
   assert.deepEqual(C.deriveBuckets(8, [10, 5, 100, 0, 40, 0, 0, 0, 0, 0]), { infantry: 110, cavalry: 40, attack: 0, scouts: 5, crop: 0 });
 });
+await t('oude opgaven: automatische snelheid en bakjes volgen de huidige regels', () => {
+  const old = { detail: true, u1: 0, u2: 200, u7: 20, u8: 10, speed: 3, infantry: 200 };
+  assert.equal(C.manualSpeed(old, 1), 0);
+  assert.equal(C.reportSpeed(old, 1), 5);
+  assert.equal(C.reportSpeed({ ...old, speed: 4.5 }, 1), 4.5);
+  assert.equal(C.reportSpeed({ detail: false, speed: 9 }, 1), 9);
+  const sparta = { detail: true, u2: 30, u5: 40, infantry: 30, cavalry: 0, scouts: 40 };
+  assert.deepEqual(C.reportBuckets(sparta, 8), { infantry: 0, cavalry: 40, attack: 0, scouts: 30, crop: 0 });
+  assert.equal(C.troopFields(3, [10]).speed, null);
+  assert.equal(C.troopFields(3, [10], { speed: 5 }).speed, 5);
+});
+await t('verdediging in punten tegen infanterie, cavalerie of gemengd', () => {
+  const p = C.defensePoints(3, [200, 0, 0, 0, 100]);
+  assert.deepEqual(p, { defInf: 200 * 40 + 100 * 115, defCav: 200 * 50 + 100 * 55 });
+  assert.equal(C.defenseValue(p, 'inf'), 19500);
+  assert.equal(C.defenseValue(p, 'cav'), 15500);
+  assert.equal(C.defenseValue(p, 'mix'), 17500);
+  assert.deepEqual(C.helpPoints({ unit: 'Druideruiter', units: 450 }, 3), { defInf: 51750, defCav: 24750 });
+  assert.deepEqual(C.helpPoints({ unit: 'Eigen snelheid', units: 450 }, 3), { defInf: 0, defCav: 0 });
+  assert.deepEqual(C.helpPoints({ defInf: 10, units: 450, unit: 'Druideruiter' }, 3), { defInf: 10, defCav: 0 });
+  const now = Date.now();
+  const call = { memberId: 'a', x: 0, y: 0, arrival: now + 6 * 3600000 };
+  const reports = [{ memberId: 'b', x: 3, y: 4, available: true, at: now, detail: true, u1: 100, u5: 20, u2: 50, infantry: 999, cavalry: 0, speed: 6 }];
+  const [o] = C.helpOptions(call, reports, [], [{ id: 'b', tribe: 3, status: 'actief' }], now, 1);
+  assert.equal(o.units, 120);
+  assert.equal(o.speed, 7);
+  assert.deepEqual(o.points, { defInf: 100 * 40 + 20 * 115, defCav: 100 * 50 + 20 * 55 });
+});
 await t('eigen portret voor elke eenheid van elk volk', () => {
   const ids = new Set();
   for (const tribe of [1, 2, 3, 6, 7, 8, 9]) {

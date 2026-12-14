@@ -465,14 +465,16 @@ function callHTML(d) {
     const ok = diff >= 0;
     const st = ok ? `<span class="tag ally">op tijd, ${C.fmtDuration(diff)} eerder</span>` : `<span class="tag alarm">${C.fmtDuration(-diff)} te laat</span>`;
     const mine = (r.memberId || r.by) === S.me || canEdit('defense_resp',r);
-    return `<tr class="${mine ? 'mine' : ''}"><td><div class="who">${avatar(mname(r.memberId || r.by))}${esc(mname(r.memberId || r.by))}</div></td><td>${unitLabel(r.unit, r.memberId || r.by, r.troops || r.unit)}<br>${r.units || r.crop ? N(r.units || 0)+' verdedigers · '+N(r.crop || 0)+' graan<br>' : ''}<span class="muted small">uit ${esc(r.fromName || '')} ${xy(r.fx, r.fy)}</span></td>
+    return `<tr class="${mine ? 'mine' : ''}"><td><div class="who">${avatar(mname(r.memberId || r.by))}${esc(mname(r.memberId || r.by))}</div></td><td>${unitLabel(r.unit, r.memberId || r.by, r.troops || r.unit)}<br>${r.units || r.crop ? N(r.units || 0)+' verdedigers · '+N(r.crop || 0)+' graan<br>' : ''}${(p => p.defInf || p.defCav ? `<span class="small">${N(p.defInf)} def inf · ${N(p.defCav)} def cav</span><br>` : '')(C.helpPoints(r, tribeOfMember(r.memberId || r.by)))}<span class="muted small">uit ${esc(r.fromName || '')} ${xy(r.fx, r.fy)}</span></td>
       <td>${r.sent ? 'aankomst ' + esc(C.fmtClock(r.eta, tz())) : 'stuurt om ' + esc(C.fmtClock(r.sendAt, tz()))}<br>${st}</td>
       <td class="r">${mine && !r.sent ? `<button class="btn small" type="button" data-act="resp-sent" data-id="${r.id}">Verstuurd</button>` : r.sent ? '<span class="tag dim">verstuurd</span>' : ''}${canEdit('defense_resp', r) ? ` <button class="btn small quiet" type="button" data-act="resp-del" data-id="${r.id}">Weg</button>` : ''}</td></tr>`;
   }).join('');
-  const coverage = [['units','Verdedigers',d.needUnits],['crop','Graan',d.needCrop]].filter(([, ,target]) => target > 0).map(([k,label,target]) => {
-    const timely = resp.filter(r => r.eta <= d.arrival && (r.sent || r.sendAt >= now));
-    const total = timely.reduce((n,r) => n + (r[k] || 0),0);
-    const sent = timely.filter(r => r.sent).reduce((n,r) => n+(r[k] || 0),0);
+  const vs = d.vs || 'mix', timely = resp.filter(r => r.eta <= d.arrival && (r.sent || r.sendAt >= now));
+  const targets = [d.needDef > 0 ? [defLabel(vs),d.needDef,r => helpValue(r,vs)] : d.needUnits > 0 ? ['Verdedigers',d.needUnits,r => r.units || 0] : null,
+    d.needCrop > 0 ? ['Graan',d.needCrop,r => r.crop || 0] : null].filter(Boolean);
+  const coverage = targets.map(([label,target,value]) => {
+    const total = timely.reduce((n,r) => n + value(r),0);
+    const sent = timely.filter(r => r.sent).reduce((n,r) => n + value(r),0);
     return `<div class="goal"><div class="gt"><b>${label}</b><span>${N(total)} / ${N(target)}</span></div><div class="meter"><i style="width:${Math.min(100,total*100/target)}%"></i></div><small>${N(sent)} verstuurd · ${N(Math.max(0,target-total))} nog nodig voor tijdige aankomst</small></div>`;
   }).join('');
   const mayEdit = canEdit('defense', d) || d.memberId === S.me;
@@ -480,7 +482,7 @@ function callHTML(d) {
     <div class="call-head ${done ? 'calm' : ''}"><div><h3>${esc(d.vName || 'Dorp')} ${xy(d.x, d.y)}</h3><p>${esc(mname(d.memberId))} · ${esc(KINDS[d.kind] || 'Onbekend')}${d.waves ? ' · ' + Number(d.waves) + (Number(d.waves) === 1 ? ' golf' : ' golven') : ''}</p></div>
     <div class="big">${done ? 'voorbij' : cd(d.arrival, 'nu')}<small>${esc(when(d.arrival))}</small></div></div>
     <div class="call-body">
-      <div class="facts"><span>Aanvaller <b>${esc(d.attacker || 'onbekend')}</b>${d.ax != null && d.ay != null && d.ax !== '' ? ' ' + xy(d.ax, d.ay) : ''}</span><span>Nodig <b>${esc(NEEDS[d.need] || 'Verdediging')}</b></span></div>
+      <div class="facts"><span>Aanvaller <b>${esc(d.attacker || 'onbekend')}</b>${d.ax != null && d.ay != null && d.ax !== '' ? ' ' + xy(d.ax, d.ay) : ''}</span><span>Nodig <b>${esc(NEEDS[d.need] || 'Verdediging')}</b></span>${d.vs && d.vs !== 'mix' ? `<span>Aanval met <b>${d.vs === 'inf' ? 'infanterie' : 'cavalerie'}</b></span>` : ''}</div>
       ${d.note ? `<div class="note">${esc(d.note)}</div>` : ''}
       ${coverage}${done?'':T.helpPanel(d)}${tl}
       ${resp.length ? `<div class="tbl"><table class="stack"><thead><tr><th>Helper</th><th>Stuurt</th><th>Tijd</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : done ? '' : '<p class="muted">Nog niemand heeft hulp toegezegd.</p>'}
@@ -1149,7 +1151,8 @@ function defForm(d, preset = {}) {
       <div class="fgrid"><div class="field"><input id="f-in" name="in" placeholder="bijv. 1:24:30" aria-label="Aankomst over" ></div><div class="field"><input id="f-at" name="at" type="datetime-local" step="1" aria-label="Aankomst om" value="${d ? C.toLocalInput(d.arrival, tz()) : ''}"></div></div>
       <div class="fgrid">${fld('f-attacker', 'Aanvaller', `<input id="f-attacker" name="attacker" list="dl-players" value="${esc(d ? d.attacker : '')}" autocomplete="off">`)}${fld('f-axy', 'Uit dorp (x|y)', `<input id="f-axy" name="axy" placeholder="leeg = hoofddorp" value="${d && d.ax != null && d.ax !== '' ? esc(d.ax + '|' + d.ay) : ''}">`)}</div>
       <div class="fgrid">${fld('f-kind', 'Soort', `<select id="f-kind" name="kind">${Object.entries(KINDS).map(([k, l]) => opt(k, l, d ? d.kind : 'onbekend')).join('')}</select>`)}${fld('f-waves', 'Golven', `<input id="f-waves" name="waves" type="number" min="1" max="99" inputmode="numeric" value="${d ? Number(d.waves) || 1 : 1}">`)}${fld('f-need', 'Nodig', `<select id="f-need" name="need">${Object.entries(NEEDS).map(([k, l]) => opt(k, l, d ? d.need : 'def')).join('')}</select>`)}</div>
-      <div class="fgrid">${qty('needUnits','Gevraagde verdedigers',d?.needUnits)}${qty('needCrop','Gevraagd graan',d?.needCrop)}</div>
+      <div class="fgrid">${fld('f-needDef','Gevraagde verdediging (punten)',`<input type="number" min="0" step="1" id="f-needDef" name="needDef" placeholder="0" value="${Number(d?.needDef)||''}">`,'Basispunten zonder smidse. Een Phalanx telt 40 tegen infanterie.')}${fld('f-vs','Aanval met',`<select id="f-vs" name="vs">${Object.entries(VS_CHOICE).map(([k,l]) => opt(k,l,d?.vs || 'mix')).join('')}</select>`)}${qty('needCrop','Gevraagd graan',d?.needCrop)}</div>
+      ${d?.needUnits && !d?.needDef ? `<p class="muted small">Eerder gevraagd: ${N(d.needUnits)} verdedigers. Vul punten in om voortaan op punten te rekenen.</p>` : ''}
       ${fld('f-note', 'Toelichting', `<textarea id="f-note" name="note" placeholder="Wat zie je? Hoeveel verdediging staat er al?">${esc(d ? d.note : '')}</textarea>`)}
       <div class="calc" id="f-calc" hidden></div>`,
     onInput(fd, f) {
@@ -1170,7 +1173,7 @@ function defForm(d, preset = {}) {
       let a = C.parseXY(fd.axy);
       if (!a && fd.attacker) { const p = playerByName(fd.attacker); const cv = p && (p.cap || p.villages[0]); if (cv) a = { x: cv.x, y: cv.y }; }
       const owner = members().find(m => m.vills.some(w => w.x === v.x && w.y === v.y));
-      const data = { memberId: owner ? owner.id : (d ? d.memberId : S.me), vName: v.name, x: v.x, y: v.y, arrival, attacker: String(fd.attacker || '').trim(), ax: a ? a.x : null, ay: a ? a.y : null, kind: fd.kind, waves: Number(fd.waves) || 1, need: fd.need, needUnits:Number(fd.needUnits), needCrop:Number(fd.needCrop), note: fd.note };
+      const data = { memberId: owner ? owner.id : (d ? d.memberId : S.me), vName: v.name, x: v.x, y: v.y, arrival, attacker: String(fd.attacker || '').trim(), ax: a ? a.x : null, ay: a ? a.y : null, kind: fd.kind, waves: Number(fd.waves) || 1, need: fd.need, needDef:Number(fd.needDef)||0, vs:fd.vs || 'mix', needUnits:Number(fd.needDef)>0 ? 0 : Number(d?.needUnits)||0, needCrop:Number(fd.needCrop)||0, note: fd.note };
       if (d) await patch('defense', d, data, true); else await add('defense', { ...data, status: 'open' }, null, true);
       toast(d ? 'Oproep bijgewerkt.' : 'Oproep geplaatst. De alliantie ziet hem nu.');
     }
@@ -1182,38 +1185,81 @@ function arrivalOf(fd, enteredAt) {
   return isFinite(s) && s > 0 ? enteredAt + s * 1000 : NaN;
 }
 
+// Hulp per eenheid: de tool kiest de traagste eenheid en rekent de verdedigingspunten uit.
+const VS_CHOICE = { mix: 'Gemengd of onbekend', inf: 'Vooral infanterie', cav: 'Vooral cavalerie' };
+const tribeOfMember = id => Number(members().find(m => m.id === id)?.tribe) || 0;
+const helpValue = (r, vs) => C.defenseValue(C.helpPoints(r, tribeOfMember(r.memberId || r.by)), vs);
+const defLabel = vs => 'Verdediging' + (vs && vs !== 'mix' ? ' ' + C.VS[vs] : '');
+function helpUnitField(tribe, i, value) {
+  const name = C.units(tribe)[i][0];
+  return `<div class="field unit-field"><button type="button" class="unit-ico-btn" data-act="unit-info" data-tribe="${tribe}" data-i="${i}" aria-haspopup="dialog" aria-label="Kenmerken van ${esc(name)}">${unitArt(tribe, i)}</button>
+    <div><label for="f-h${i}">${esc(name)}</label><input type="number" id="f-h${i}" name="h${i}" inputmode="numeric" min="0" max="1000000000" step="1" placeholder="0" value="${Number(value) || ''}"></div></div>`;
+}
+function helpPick(fd, tribe) {
+  if (!tribe) return null;
+  const list = C.units(tribe);
+  const counts = Array.from({ length: 10 }, (_, i) => i < 6 ? Math.max(0, Math.floor(Number(fd['h' + i]) || 0)) : 0);
+  let slow = null;
+  counts.forEach((n, i) => { if (n > 0 && (!slow || list[i][1] < slow[1])) slow = list[i]; });
+  return { counts, units: counts.reduce((a, b) => a + b, 0), ...C.defensePoints(tribe, counts), unit: slow ? slow[0] + '|' + slow[1] : '' };
+}
+// Alleen graan: de handelaren bepalen de reistijd en het toernooiveld telt niet.
+function withUnit(fd, pick, tribe) {
+  if (!pick) return fd;
+  if (pick.unit) return { ...fd, unit: pick.unit };
+  return { ...fd, unit: 'Handelaren|' + (C.merchants(tribe, 1)?.speed || 6), ts: 0 };
+}
 function helpForm(d, memberId=S.me, suggestion) {
   const mi = minfo(doc('members',memberId));
+  const tribe = C.PLAYABLE.includes(Number(mi.tribe)) ? Number(mi.tribe) : 0;
   const report = suggestion?.r;
   const vills = report ? [{x:report.x,y:report.y,name:report.vName},...mi.vills.filter(v=>v.x!==report.x || v.y!==report.y)] : mi.vills;
+  const preset = {};
+  if (report && tribe && C.hasTroopDetail(report)) {
+    const cls = C.UNIT_CLASS[tribe], def = C.troopUnits(report).map((n, i) => ['inf', 'cav'].includes(cls[i]) ? n : 0);
+    const total = def.reduce((a, b) => a + b, 0), share = total ? Math.min(1, (suggestion.amount || total) / total) : 0;
+    def.forEach((n, i) => { if (n && i < 6) preset[i] = Math.max(1, Math.round(n * share)); });
+  }
+  const speed = report ? (tribe ? C.manualSpeed(report, tribe) : C.reportSpeed(report, 0)) || '' : '';
   openForm({
     title: `${mi.name} · hulp naar ${d.vName || 'dorp'} ${xy(d.x, d.y)}`,
     submit: 'Toezeggen',
     body: `${report?'<p class="note">Voorstel op basis van de opgave. Controleer samenstelling en looptijd. Een toezegging verstuurt niets in Travian.</p>':''}${vills.length ? fld('f-from', 'Vanuit', villageSelect('from', vills, vills[0].x + '|' + vills[0].y + '|' + (vills[0].name || ''))) : ''}
       ${fld('f-fromXY', vills.length ? 'Of coördinaten' : 'Vanuit dorp (x|y)', `<input id="f-fromXY" name="fromXY" placeholder="x|y">`)}
-      <div class="fgrid">${fld('f-unit', 'Traagste eenheid', unitSelect('',mi))}${fld('f-ts', 'Toernooiveld', tsInput(report?.ts ?? mi.ts))}</div>
-      ${fld('f-speed', 'Andere snelheid (velden/uur)', `<input id="f-speed" name="speed" inputmode="decimal" value="${report?Number(report.speed)||6:''}" placeholder="alleen bij held, laarzen of artefact">`)}
+      ${tribe ? `<label>Wat stuur je?</label><div class="fgrid unit-fields">${[0, 1, 2, 3, 4, 5].map(i => helpUnitField(tribe, i, preset[i])).join('')}</div>
+      <div class="fgrid">${qty('crop','Hoeveelheid graan')}${fld('f-ts', 'Toernooiveld', tsInput(report?.ts ?? mi.ts))}</div>`
+      : `<div class="fgrid">${fld('f-unit', 'Traagste eenheid', unitSelect('',mi))}${fld('f-ts', 'Toernooiveld', tsInput(report?.ts ?? mi.ts))}</div>
+      <div class="fgrid">${qty('units','Aantal verdedigers',suggestion?.amount)}${qty('crop','Hoeveelheid graan')}</div>`}
+      ${fld('f-speed', 'Andere snelheid (velden/uur)', `<input id="f-speed" name="speed" inputmode="decimal" value="${speed}" placeholder="alleen bij held, laarzen of artefact">`)}
       ${timingFields()}
-      <div class="fgrid">${qty('units','Aantal verdedigers',suggestion?.amount)}${qty('crop','Hoeveelheid graan')}</div>
-      ${fld('f-troops', 'Specificatie (optioneel)', `<input id="f-troops" name="troops" placeholder="Bijv. 300 Asbewakers">`)}
+      ${fld('f-troops', 'Specificatie (optioneel)', `<input id="f-troops" name="troops" placeholder="${tribe ? 'Bijv. met held of een tweede golf' : 'Bijv. 300 Asbewakers'}">`)}
       <div class="seg" role="radiogroup"><label><input type="radio" name="mode" value="now"${report || memberId!==S.me?'':' checked'}>Al verstuurd</label><label><input type="radio" name="mode" value="later"${report || memberId!==S.me?' checked':''}>Gepland om</label></div>
       <div class="field"><input id="f-sendAt" name="sendAt" type="datetime-local" step="1" aria-label="Vertrektijd" value="${C.toLocalInput(Date.now()+60000,tz())}"></div>
       <div class="calc" id="f-calc"></div>`,
     onInput(fd, f) {
       $('#f-sendAt',f).closest('.field').hidden=fd.mode!=='later';
-      const r = helpCalc(d, fd);
+      const pick = helpPick(fd, tribe);
       const box = $('#f-calc', f);
+      if (pick && !pick.units && !(Number(fd.crop) > 0)) { box.className = 'calc'; box.innerHTML = 'Vul in wat je stuurt; dan rekent de tool uit of je op tijd bent.'; return; }
+      const r = helpCalc(d, withUnit(fd, pick, tribe));
       if (!r) { box.className = 'calc'; box.innerHTML = 'Kies je dorp en eenheid; dan rekent de tool uit of je op tijd bent.'; return; }
       const late = r.eta > d.arrival;
+      const pts = pick || C.helpPoints({ unit: r.unit, units: Number(fd.units) }, tribe);
+      const slow = pick?.unit ? `Traagste eenheid: <b>${esc(pick.unit.split('|')[0])}</b>. ` : '';
       box.className = 'calc' + (late ? ' late' : '');
-      box.innerHTML = `${r.d.toFixed(1).replace('.', ',')} velden, looptijd <b>${C.fmtDuration(r.sec)}</b>.<br>Uiterlijk vertrekken om <b>${esc(C.fmtClock(r.latest, tz()))}</b> (${r.latest > Date.now() ? 'over ' + cd(r.latest) : 'dat is al voorbij'}).<br>${late ? `Je komt <b>${C.fmtDuration((r.eta - d.arrival) / 1000)} te laat</b>.` : `Je bent er <b>${C.fmtDuration((d.arrival - r.eta) / 1000)}</b> vóór de aanval.`}`;
+      box.innerHTML = `${slow}${r.d.toFixed(1).replace('.', ',')} velden, looptijd <b>${C.fmtDuration(r.sec)}</b>.<br>Uiterlijk vertrekken om <b>${esc(C.fmtClock(r.latest, tz()))}</b> (${r.latest > Date.now() ? 'over ' + cd(r.latest) : 'dat is al voorbij'}).<br>${late ? `Je komt <b>${C.fmtDuration((r.eta - d.arrival) / 1000)} te laat</b>.` : `Je bent er <b>${C.fmtDuration((d.arrival - r.eta) / 1000)}</b> vóór de aanval.`}`
+        + (pts.defInf || pts.defCav ? `<br>Verdediging <b>${N(pts.defInf)}</b> tegen infanterie · <b>${N(pts.defCav)}</b> tegen cavalerie${d.needDef ? `, telt als <b>${N(C.defenseValue(pts, d.vs))}</b> voor deze oproep` : ''}.` : '');
     },
     async onSubmit(fd) {
-      const r = helpCalc(d, fd);
+      const pick = helpPick(fd, tribe), fx = withUnit(fd, pick, tribe);
+      const r = helpCalc(d, fx);
       if (!r || !Number.isFinite(r.sec)) throw new Error('Controleer je dorp, snelheid, toernooiveld en looptijd.');
       if (!isFinite(r.sendAt)) throw new Error('Vul je vertrektijd in.');
-      if (!(Number(fd.units)>0 || Number(fd.crop)>0 || fd.troops.trim())) throw new Error('Vul de aantallen of een omschrijving in.');
-      await add('defense_resp', { units:Number(fd.units), crop:Number(fd.crop), callId: d.id, memberId, fromName: r.from.name || '', fx: r.from.x, fy: r.from.y, unit: r.unit, speed:r.speed, exact:r.exact, boots:r.boots, standard:r.standard, artefact:r.artefact, ts: Number(fd.ts) || 0, troops: fd.troops, sendAt: r.sendAt, eta: r.eta, sent: fd.mode === 'now' }, null, true);
+      const units = pick ? pick.units : Number(fd.units) || 0;
+      const troops = fd.troops.trim() || (pick?.units ? C.describeTroops(tribe, pick.counts) : '');
+      if (!(units>0 || Number(fd.crop)>0 || troops)) throw new Error('Vul de aantallen of een omschrijving in.');
+      const pts = pick || C.helpPoints({ unit: r.unit, units }, tribe);
+      await add('defense_resp', { units, crop:Number(fd.crop)||0, defInf:pts.defInf, defCav:pts.defCav, callId: d.id, memberId, fromName: r.from.name || '', fx: r.from.x, fy: r.from.y, unit: r.unit, speed:r.speed, exact:r.exact, boots:r.boots, standard:r.standard, artefact:r.artefact, ts: Number(fx.ts) || 0, troops, sendAt: r.sendAt, eta: r.eta, sent: fd.mode === 'now' }, null, true);
       toast(r.eta > d.arrival ? 'Toegezegd, maar je komt te laat. Overleg met de verdediger.' : 'Toegezegd. Dank je!');
     }
   });

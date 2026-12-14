@@ -16,8 +16,8 @@ const fields = {
   members: self + ' role approved',
   settings: 'name tag aid embassy tzOffset worldSpeed founded checklist autoRoster',
   announcements: 'title body pinned', tasks: 'title assignee due note repeat',
-  defense: 'memberId vName x y arrival attacker ax ay kind waves need note status needUnits needCrop',
-  defense_resp: 'callId memberId fromName fx fy unit speed ts boots standard artefact exact troops sendAt eta sent units crop',
+  defense: 'memberId vName x y arrival attacker ax ay kind waves need note status needUnits needCrop needDef vs',
+  defense_resp: 'callId memberId fromName fx fy unit speed ts boots standard artefact exact troops sendAt eta sent units crop defInf defCav',
   ops: 'name tx ty target landing kind note status',
   ops_part: 'opId memberId fromName fx fy unit speed ts boots standard artefact exact wave troops sent offset',
   resreq: 'memberId vName x y reason deadline wood clay iron crop status',
@@ -30,7 +30,7 @@ const fields = {
   messages: 'body channel', responses: 'topic targetId memberId choice round',
   troops: 'memberId x y vName speed ts infantry cavalry attack scouts crop note available detail hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10'
 };
-const numbers = new Set(('amount uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10').split(' '));
+const numbers = new Set(('amount uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10').split(' '));
 const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail']);
 const structures = new Set(['villages', 'checklist', 'options']);
 const parents = { defense_resp: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
@@ -236,7 +236,7 @@ export function applyOps(db, me, ops) {
     }
     if (c === 'defense') {
       position();
-      requireThat(date(next.arrival) && int(next.waves ?? 1,1,99) && int(next.needUnits ?? 0) && int(next.needCrop ?? 0), 'Controleer de aankomst, golven en aantallen.');
+      requireThat(date(next.arrival) && int(next.waves ?? 1,1,99) && int(next.needUnits ?? 0) && int(next.needCrop ?? 0) && int(next.needDef ?? 0) && (next.vs == null || ['mix','inf','cav'].includes(next.vs)), 'Controleer de aankomst, golven en aantallen.');
       if (d && (d.x !== next.x || d.y !== next.y)) conflict(!related('defense_resp', r => r.callId === id).length, 'Er is al hulp onderweg. Maak een aparte oproep voor het andere dorp.');
     }
     if (c === 'ops') {
@@ -253,7 +253,7 @@ export function applyOps(db, me, ops) {
         requireThat(next.speed > 0 && next.speed <= 10000, 'Controleer de snelheid.');
         requireThat(int(next.boots ?? 0,0,100) && int(next.standard ?? 0,0,100) && [1,1.5,2].includes(next.artefact ?? 1) && int(next.exact ?? 0,0,8640000), 'Ongeldige looptijd of bonus.');
         if (c === 'ops_part') requireThat(int(next.offset ?? 0,0,3600), 'Golfvertraging moet tussen 0 en 3600 seconden liggen.');
-        else requireThat(date(next.sendAt) && date(next.eta) && next.eta >= next.sendAt && int(next.units ?? 0) && int(next.crop ?? 0), 'Controleer de hulp en de aankomst.');
+        else requireThat(date(next.sendAt) && date(next.eta) && next.eta >= next.sendAt && int(next.units ?? 0) && int(next.crop ?? 0) && int(next.defInf ?? 0) && int(next.defCav ?? 0), 'Controleer de hulp en de aankomst.');
       } else {
         requireThat(int(next.exact ?? 0,0,8640000),'Controleer de reistijd.');
         if (next.fx!=null || next.fy!=null) position('fx','fy');
