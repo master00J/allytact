@@ -30,10 +30,12 @@ await t('tijdsduur lezen en schrijven', () => {
 await t('coördinaten herkennen', () => {
   assert.deepEqual(C.parseXY('(12|-34)'), { x: 12, y: -34 });
   assert.deepEqual(C.parseXY('‭(‭−5‬|‭7‬)‬'), { x: -5, y: 7 });
+  assert.deepEqual(C.parseXY('\u2066(\u2066\u2212\u206691\u2069\u2069|\u2066\u2212\u206657\u2069\u2069)\u2069'), { x: -91, y: -57 });
   assert.deepEqual(C.parseXY('Dorp 2 (12|-34)'), { x: 12, y: -34 });
   assert.deepEqual(C.parseXY('12 -34'), { x: 12, y: -34 });
   assert.equal(C.parseXY('Dorp 2'), null);
   assert.equal(C.parseXY('300|1'), null);
+  assert.ok(C.sameVillageName('vayne\u00B4s Dorp', "vayne's Dorp"));
 });
 await t('servertijd heen en terug', () => {
   const ms = Date.UTC(2026, 11, 13, 21, 4, 5);
@@ -122,6 +124,53 @@ Legionair 80`);
   assert.equal(parsed.rows[0].x, 12);
   assert.equal(parsed.rows[0].y, -3);
   assert.equal(parsed.rows[0].vName, 'Haven');
+});
+await t('Plus-overzicht koppelt dorpsnaam aan later genoemde coördinaten', () => {
+  const lri = '\u2066', pdi = '\u2069', minus = '\u2212', apos = '\u00B4';
+  const parsed = C.parseTroopPaste(`Privacy settings
+4
+120
+942
+2.300
+Held
+Servertijd: 18:18:27 (UTC)
+Overzicht van het dorp
+Troepen
+Eigen troepen
+Troepen in dorpen
+Dorp	Slavenmilitie	Waker van Ash	Khopesh-krijger	Verkenner van Sopdu	Wachter van Anhur	Strijdwagen van Resjef	Ram	Stenen katapult	Nomarch	Kolonist	Held
+vayne${apos}s Dorp	3	0	0	0	0	0	0	0	0	0	1
+Totaal	3	0	0	0	0	0	0	0	0	0	1
+vayne
+vayne${apos}s Dorp
+Inwoners:: 76
+Dorpen: 1/1
+vayne${apos}s Dorp
+${lri}(${lri}${minus}${lri}91${pdi}${pdi}|${lri}${minus}${lri}57${pdi}${pdi})${pdi}
+Opdracht overzicht`);
+  assert.equal(parsed.kind, 'plus');
+  assert.equal(parsed.rows.length, 1);
+  assert.equal(parsed.rows[0].x, -91);
+  assert.equal(parsed.rows[0].y, -57);
+  assert.ok(C.sameVillageName(parsed.rows[0].vName, "vayne's Dorp"));
+  assert.deepEqual(parsed.rows[0].u, [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(parsed.rows[0].hero, 1);
+});
+await t('verzamelplaatstabel met Eenheden-rij', () => {
+  const lri = '\u2066', pdi = '\u2069', minus = '\u2212', apos = '\u00B4';
+  const parsed = C.parseTroopPaste(`Verzamelplaats Niveau 1
+Troepen in dit dorp en bijbehorende oases. (1)
+vayne${apos}s Dorp	Eigen troepen
+${lri}(${lri}${minus}${lri}91${pdi}${pdi}|${lri}${minus}${lri}57${pdi}${pdi})${pdi}	Slavenmilitie	Waker van Ash	Khopesh-krijger	Verkenner van Sopdu	Wachter van Anhur	Strijdwagen van Resjef	Ram	Stenen katapult	Nomarch	Kolonist	Held
+Eenheden	3	0	0	0	0	0	0	0	0	0	1
+Onderhoud
+9
+ Per uur`);
+  assert.equal(parsed.kind, 'rally');
+  assert.equal(parsed.rows[0].x, -91);
+  assert.equal(parsed.rows[0].y, -57);
+  assert.deepEqual(parsed.rows[0].u, [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(parsed.rows[0].hero, 1);
 });
 await t('Engelse verzamelplaats en kale getallen na de kop', () => {
   const named = C.parseTroopPaste(`Capital (4|9)

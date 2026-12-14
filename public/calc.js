@@ -32,7 +32,7 @@ const UNIT_ALIASES = {
   1: [['Legionnaire','Legionär','Légionnaire'],['Praetorian','Prätorianer','Prétorien'],['Imperian','Imperianer','Impérian'],['Equites Legati'],['Equites Imperatoris'],['Equites Caesaris'],['Battering Ram','Rammbock','Bélier'],['Fire Catapult','Feuerkatapult','Catapulte de feu'],['Senator','Sénateur'],['Settler','Siedler','Colon']],
   2: [['Clubswinger','Keulenschwinger','Combattant au gourdin'],['Spearman','Speerkämpfer','Combattant à la lance'],['Axeman','Axtkämpfer','Combattant à la hache'],['Scout','Kundschafter','Eclaireur'],['Paladin','Paladijn'],['Teutonic Knight','Teutonenreiter','Cavalier teuton'],['Battering Ram','Rammbock','Bélier'],['Catapult','Katapult','Catapulte'],['Chief','Stammesführer','Chef'],['Settler','Siedler','Colon']],
   3: [['Phalange'],['Swordsman','Schwertkämpfer','Épéiste','Zwaardvechter'],['Pathfinder','Pfadfinder','Éclaireur'],['Theutates Thunder','Toetatis Donder','Theutates Blitz','Donder van Toetatis'],['Druidrider','Druidenreiter','Druide','Druideruiter'],['Haeduan','Haeduaner','Hédouin'],['Battering Ram','Rammbock','Bélier'],['Trebuchet','Theurgischer Katapult'],['Chieftain','Häuptling','Chef'],['Settler','Siedler','Colon']],
-  6: [['Slave Militia','Sklavenmiliz','Milice d\'esclaves'],['Ash Warden','Aschenwächter','Gardien de cendres'],['Khopesh Warrior','Khopesh-Krieger','Guerrier khopesh','Khopesh krijger'],['Sopdu Explorer','Sopdu-Entdecker','Explorateur Sopdu'],['Anhur Guard','Anhur-Wache','Garde Anhur'],['Resheph Chariot','Resheph-Streitwagen','Char de Resheph'],['Battering Ram','Rammbock','Bélier'],['Stone Catapult','Steinkatapult','Catapulte de pierre'],['Nomarch','Nomarque'],['Settler','Siedler','Colon']],
+  6: [['Slave Militia','Sklavenmiliz','Milice d\'esclaves'],['Ash Warden','Aschenwächter','Gardien de cendres','Waker van Ash','Asbewaker'],['Khopesh Warrior','Khopesh-Krieger','Guerrier khopesh','Khopesh krijger'],['Sopdu Explorer','Sopdu-Entdecker','Explorateur Sopdu','Verkenner van Sopdu','Sopdu-verkenner'],['Anhur Guard','Anhur-Wache','Garde Anhur','Wachter van Anhur','Anhur-wacht'],['Resheph Chariot','Resheph-Streitwagen','Char de Resheph','Strijdwagen van Resjef','Strijdwagen van Resheph','Resheph-strijdwagen'],['Battering Ram','Rammbock','Bélier'],['Stone Catapult','Steinkatapult','Catapulte de pierre'],['Nomarch','Nomarque'],['Settler','Siedler','Colon']],
   7: [['Mercenary','Söldner','Mercenaire'],['Bowman','Bogenschütze','Archer'],['Spotter','Späher','Observateur'],['Steppe Rider','Steppenreiter','Cavalier des steppes'],['Marksman','Scharfschütze','Tireur d\'élite'],['Marauder','Plünderer','Maraudeur'],['Battering Ram','Rammbock','Bélier'],['Catapult','Katapult','Catapulte'],['Logades'],['Settler','Siedler','Colon']],
   8: [['Hoplite','Hoplit'],['Sentinel','Schildwache'],['Shieldsman','Schildträger','Schilddrager'],['Twinsteel Therion'],['Elpida Rider','Elpida-Reiter'],['Corinthian Crusher','Korinthischer Zermalmer'],['Battering Ram','Rammbock','Bélier'],['Ballista','Balliste'],['Ephor','Éphore'],['Settler','Siedler','Colon']],
   9: [['Thrall'],['Shield Maiden','Schildmaid','Schildmaagd'],['Berserker'],['Heimdall\'s Eye','Auge des Heimdall','Oeil de Heimdall'],['Huskarl Rider','Huskarlreiter'],['Valkyrie\'s Blessing','Segen der Walküre'],['Battering Ram','Rammbock','Bélier'],['Catapult','Katapult','Catapulte'],['Jarl'],['Settler','Siedler','Colon']]
@@ -159,9 +159,27 @@ export function fromLocalInput(v, offsetMin = 0) {
   return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - offsetMin * 60000;
 }
 
+function pasteText(s) {
+  return String(s || '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\r\n/g, '\n')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f]/g, '')
+    .replace(/\u2212/g, '-')
+    .replace(/[´`’‘]/g, "'");
+}
+
+export function normVillageName(s) {
+  return pasteText(s).toLowerCase().replace(/'/g, '').replace(/\s+/g, ' ').trim();
+}
+
+export function sameVillageName(a, b) {
+  const n = normVillageName(a);
+  return n.length > 0 && n === normVillageName(b);
+}
+
 // "12|-34", "(12|-34)", "12 -34" of "12,-34" naar {x,y}.
 export function parseXY(s) {
-  const t = String(s || '').replace(/[()‭‬−]/g, c => (c === '−' ? '-' : ''));
+  const t = pasteText(s).replace(/[()]/g, '');
   // Eerst de vorm met een streep (x|y), de laatste op de regel; anders twee getallen met spatie of komma.
   const piped = [...t.matchAll(/(?<!\d)(-?\d{1,3})\s*\|\s*(-?\d{1,3})(?!\d)/g)].pop();
   const m = piped || /^\s*(-?\d{1,3})\s*[,;\s]\s*(-?\d{1,3})\s*$/.exec(t);
@@ -271,9 +289,8 @@ function parseCount(token) {
   if (/^\d+$/.test(t)) return Number(t);
   return NaN;
 }
-function pasteText(s) { return String(s || '').replace(/\u00a0/g, ' ').replace(/\r\n/g, '\n'); }
 function numbersIn(s) {
-  const t = String(s || '').replace(/\b\d{1,4}:\d{2}:\d{2}\b/g, ' ').replace(/-?\d{1,3}\s*\|\s*-?\d{1,3}/g, ' ');
+  const t = pasteText(s).replace(/\b\d{1,4}:\d{2}:\d{2}\b/g, ' ').replace(/-?\d{1,3}\s*\|\s*-?\d{1,3}/g, ' ');
   return [...t.matchAll(/(?<!\d)(\d{1,3}(?:[.,]\d{3})+|\d+)(?!\d)/g)].map(m => parseCount(m[1])).filter(n => Number.isFinite(n));
 }
 function namesFor(tribe) {
@@ -378,12 +395,46 @@ function headerVillage(text) {
   }
   return {};
 }
+const SKIP_VILLAGE = /^(totaal|total|summe|gesamt|sommes?|totali|sum|overall)$/i;
 function villageNameFromLine(line) {
-  const t = String(line || '').replace(/\u00a0/g, ' ').trim();
+  const t = pasteText(line).trim();
   const m = t.match(/^(.*\S)\s*\((-?\d{1,3})\|(-?\d{1,3})\)/);
-  if (m) return m[1].replace(/[★*●]/g, '').trim();
-  const without = t.replace(/-?\d{1,3}\s*\|\s*-?\d{1,3}/g, ' ').replace(/\d{1,3}(?:[.,]\d{3})+|\d+/g, ' ').replace(/[;\t]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return without.length >= 2 && without.length <= 40 ? without : '';
+  const raw = m ? m[1] : t.replace(/-?\d{1,3}\s*\|\s*-?\d{1,3}/g, ' ').replace(/\d{1,3}(?:[.,]\d{3})+|\d+/g, ' ').replace(/[;\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const name = raw.replace(/[★*●]/g, '').replace(/\b(eigen troepen|own troops|eigene truppen)\s*$/i, '').trim();
+  return name.length >= 2 && name.length <= 40 ? name : '';
+}
+function villageCoordsIndex(text) {
+  const map = new Map();
+  const lines = pasteText(text).split(/\n/).map(s => s.trim()).filter(Boolean);
+  for (let i = 0; i < lines.length; i++) {
+    const named = /^(.*\S)\s*\((-?\d{1,3})\|(-?\d{1,3})\)\s*$/.exec(lines[i]);
+    if (named) {
+      const name = named[1].replace(/[★*●]/g, '').trim();
+      if (name && !SKIP_VILLAGE.test(name)) map.set(normVillageName(name), { vName: name, x: +named[2], y: +named[3] });
+      continue;
+    }
+    const p = parseXY(lines[i]);
+    if (p && numbersIn(lines[i]).length === 0) {
+      const prev = villageNameFromLine(lines[i - 1] || '');
+      if (prev && !parseXY(prev) && !SKIP_VILLAGE.test(prev)) {
+        map.set(normVillageName(prev), { vName: prev, ...p });
+      }
+    }
+  }
+  return map;
+}
+function locateVillage(name, line, coords) {
+  const vName = (name || '').replace(/[★*●]/g, '').trim();
+  const fromLine = parseXY(line);
+  const fromMap = vName ? coords.get(normVillageName(vName)) : null;
+  const pos = fromLine || (fromMap ? { x: fromMap.x, y: fromMap.y } : null);
+  return { vName: fromMap?.vName || vName, x: pos?.x, y: pos?.y };
+}
+function plusHeaderKind(line) {
+  const last = (line.split('\t').map(s => s.trim()).filter(Boolean).pop() || line).toLowerCase();
+  if (/\b(held(?:in|en)?|hero|h[ée]ros)\s*$/.test(last) || /\bheld\s*$/i.test(line)) return 'hero';
+  if (/\b(verbruik|upkeep|verbrauch|consumo)\b/i.test(line)) return 'crop';
+  return 'units';
 }
 function parseTableRows(text) {
   const lines = pasteText(text).split(/\n/).map(s => s.trim()).filter(Boolean);
@@ -399,16 +450,50 @@ function parseTableRows(text) {
   }
   return rows;
 }
+function parsePlusTable(text) {
+  const raw = pasteText(text);
+  const lines = raw.split(/\n/).map(s => s.trim()).filter(Boolean);
+  const coords = villageCoordsIndex(raw);
+  const rows = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^(dorp|village|dorf|aldea|villaggio)\b/i.test(lines[i])) continue;
+    const kind = plusHeaderKind(lines[i]);
+    for (let j = i + 1; j < lines.length; j++) {
+      if (/^(dorp|village|dorf|aldea|villaggio)\b/i.test(lines[j]) && plusHeaderKind(lines[j]) !== 'units') break;
+      if (SKIP_VILLAGE.test(lines[j].split(/[\t ]/)[0] || '')) break;
+      const nums = numbersIn(lines[j]);
+      if (nums.length < 10 || nums.length > 14) {
+        if (nums.length <= 1 || parseXY(lines[j])) continue;
+        if (rows.length) break;
+        continue;
+      }
+      if (nums.slice(0, 10).some(n => n > 1e9)) continue;
+      const vName = villageNameFromLine(lines[j]);
+      if (!vName || SKIP_VILLAGE.test(vName)) continue;
+      const place = locateVillage(vName, lines[j], coords);
+      const hero = kind === 'hero' && nums.length >= 11 && nums[10] <= 99 ? nums[10] : 0;
+      rows.push({ vName: place.vName, x: place.x, y: place.y, u: nums.slice(0, 10), hero, detail: true });
+    }
+    if (rows.length) return rows;
+  }
+  return rows;
+}
 function parsePlusRows(text) {
+  const raw = pasteText(text);
+  const coords = villageCoordsIndex(raw);
   const rows = [];
   let pendingName = '', pendingXY = null;
-  for (const line of pasteText(text).split(/\n/)) {
+  for (const line of raw.split(/\n/)) {
     const xy = parseXY(line), nums = numbersIn(line);
     if (nums.length >= 10 && nums.length <= 14) {
       const u = nums.slice(0, 10);
       if (u.some(n => n > 1e9)) { pendingName = ''; pendingXY = null; continue; }
-      const pos = xy || pendingXY;
-      rows.push({ vName: villageNameFromLine(line) || pendingName, x: pos?.x, y: pos?.y, u, hero: 0, detail: true });
+      const vName = villageNameFromLine(line) || pendingName;
+      if (SKIP_VILLAGE.test(vName)) { pendingName = ''; pendingXY = null; continue; }
+      const place = locateVillage(vName, line, coords);
+      const pos = xy || pendingXY || (place.x != null ? place : null);
+      const hero = nums.length >= 11 && nums[10] <= 20 ? nums[10] : 0;
+      rows.push({ vName: place.vName || vName, x: pos?.x, y: pos?.y, u, hero, detail: true });
       pendingName = '';
       pendingXY = null;
       continue;
@@ -419,11 +504,35 @@ function parsePlusRows(text) {
       continue;
     }
     if (!xy && nums.length === 0) {
-      const name = line.trim().replace(/[★*●]/g, '');
-      if (name.length >= 2 && name.length <= 40) pendingName = name;
+      const name = pasteText(line).trim().replace(/[★*●]/g, '');
+      if (name.length >= 2 && name.length <= 40 && !SKIP_VILLAGE.test(name)) pendingName = name;
     }
   }
   return rows;
+}
+function parseRallyTable(text) {
+  const raw = pasteText(text);
+  const lines = raw.split(/\n/).map(s => s.trim()).filter(Boolean);
+  const coords = villageCoordsIndex(raw);
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^(eenheden|units|truppen|troupes|einheiten)\b/i.test(lines[i])) continue;
+    const nums = numbersIn(lines[i]);
+    if (nums.length < 10 || nums.length > 12) continue;
+    const owner = villageNameFromLine(lines[i - 2] || '');
+    const header = lines[i - 1] || '';
+    const place = locateVillage(owner, header, coords);
+    const fallback = headerVillage(raw);
+    const hero = nums.length >= 11 && nums[10] <= 99 ? nums[10] : 0;
+    return {
+      vName: place.vName || fallback.vName || '',
+      x: place.x ?? fallback.x,
+      y: place.y ?? fallback.y,
+      u: nums.slice(0, 10),
+      hero,
+      detail: true
+    };
+  }
+  return null;
 }
 function parseRally(text) {
   const raw = pasteText(text);
@@ -440,7 +549,10 @@ function parseRally(text) {
     for (let i = 0; i < 10; i++) u[i] += add.u[i];
     hero += add.hero;
   }
-  return { ...headerVillage(raw), u, hero: Math.min(99, hero), detail: true, tribe: home.tribe || tribe };
+  const head = headerVillage(raw);
+  const coords = villageCoordsIndex(raw);
+  const named = head.vName ? coords.get(normVillageName(head.vName)) : null;
+  return { ...head, ...(named || {}), u, hero: Math.min(99, hero), detail: true, tribe: home.tribe || tribe };
 }
 
 export function parseTroopPaste(text) {
@@ -448,6 +560,10 @@ export function parseTroopPaste(text) {
   if (!raw.trim()) return { kind: 'empty', rows: [] };
   const table = parseTableRows(raw);
   if (table.length) return { kind: 'table', rows: table };
+  const plusTable = parsePlusTable(raw);
+  if (plusTable.length) return { kind: 'plus', rows: plusTable };
+  const rallyTable = parseRallyTable(raw);
+  if (rallyTable) return { kind: 'rally', rows: [rallyTable], village: rallyTable };
   const plus = parsePlusRows(raw);
   const rally = parseRally(raw);
   if (plus.length >= 2) return { kind: 'plus', rows: plus };

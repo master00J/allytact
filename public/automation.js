@@ -284,21 +284,27 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     const bindRow = (row, people, reports, used, pick) => {
       const chosen = C.parseXY(pick);
       const at = v => row.x!=null && v.x===row.x && v.y===row.y;
-      const named = v => row.vName && v.name && v.name.toLowerCase()===row.vName.toLowerCase();
+      const named = v => row.vName && v.name && C.sameVillageName(v.name, row.vName);
+      const label = [row.vName, row.x!=null ? xy(row.x,row.y) : ''].filter(Boolean).join(' ');
+      const miss = () => {
+        if (!people.some(m=>m.vills.length)) return 'Koppel eerst een dorp in je profiel, daarna kun je deze kopie bewaren.';
+        if (label) return label+' staat niet bij een gekoppeld lid. Kies het juiste dorp in de lijst.';
+        return 'Dit dorp is niet gekoppeld. Kies het juiste dorp in de lijst.';
+      };
       let matches = people.filter(m=>m.vills.some(at));
       if (matches.length!==1 && chosen) matches = people.filter(m=>m.vills.some(v=>v.x===chosen.x && v.y===chosen.y));
       if (matches.length!==1) {
         const byName = people.filter(m=>m.vills.filter(named).length===1);
         if (byName.length===1) matches = byName;
       }
-      if (matches.length!==1) return {error:'Kies een uniek gekoppeld dorp waarvoor je mag rapporteren.'};
+      if (matches.length!==1) return {error:miss()};
       const member = matches[0];
       const village = member.vills.find(at) || member.vills.find(v=>chosen && v.x===chosen.x && v.y===chosen.y) || member.vills.find(named);
       const x = village.x, y = village.y, key = x+'|'+y;
       if (used.has(key)) return {error:'Dit dorp staat er twee keer in.'};
       used.add(key);
       const old = reports.find(r=>r.x===x && r.y===y);
-      if (old && old.memberId!==member.id) return {error:'Gebruik een uniek gekoppeld dorp waarvoor je mag rapporteren.'};
+      if (old && old.memberId!==member.id) return {error:miss()};
       const tribe = Number(member.tribe) || 0;
       let data;
       if (row.detail) {
@@ -315,26 +321,27 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
       return {summary, op:old?{op:'merge',col:'troops',id:old.id,ifV:old._v,data}:{op:'set',col:'troops',data:{...data,available:true}}};
     };
     openForm({title:'Opgaven plakken',submit:'Opgaven bewaren',
-      body:`<p class="note">Plak de verzamelplaats of het Plus-troepenoverzicht met Ctrl+A in Travian, daarna Ctrl+C en hier Ctrl+V. Eigen troepen onderweg tellen mee; versterking van anderen niet. Een oude tabel met zes kolommen blijft werken.</p>
-        ${fld('import-lines','Kopie uit Travian','<textarea id="import-lines" name="lines" rows="8" placeholder="Verzamelplaats of Plus-overzicht plakken"></textarea>','Maximaal 100 dorpen. Bestaande opgaven behouden beschikbaarheid, notities en graan, tenzij je graan in de tabel plakt.')}
+      body:`<p class="note">Plak het Plus-overzicht Troepen of de verzamelplaats met Ctrl+A in Travian, daarna Ctrl+C en hier Ctrl+V. Eigen troepen onderweg tellen mee; versterking van anderen niet.</p>
+        ${fld('import-lines','Kopie uit Travian','<textarea id="import-lines" name="lines" rows="8" placeholder="Plus-overzicht Troepen of verzamelplaats plakken"></textarea>','Maximaal 100 dorpen. Het dorp moet gekoppeld zijn in je profiel. Bestaande opgaven behouden beschikbaarheid, notities en graan, tenzij je graan in de tabel plakt.')}
         <div id="import-pick-wrap"></div>
         <div id="import-result"></div>`,
       onInput(fd) {
         const people=peopleOf(), reports=list('troops'), used=new Set();
         const parsed=C.parseTroopPaste(fd.lines);
         const candidates=people.flatMap(m=>m.vills.map(v=>({...v,memberId:m.id,owner:m.name})));
-        const needsPick = parsed.kind==='rally' && parsed.rows[0] && !people.some(m=>m.vills.some(v=>parsed.rows[0].x===v.x && parsed.rows[0].y===v.y))
-          && !(parsed.rows[0].vName && people.filter(m=>m.vills.filter(v=>v.name && v.name.toLowerCase()===parsed.rows[0].vName.toLowerCase()).length===1).length===1);
+        const linked = row => people.some(m=>m.vills.some(v=>(row.x!=null && v.x===row.x && v.y===row.y) || (row.vName && v.name && C.sameVillageName(v.name,row.vName) && m.vills.filter(w=>C.sameVillageName(w.name,row.vName)).length===1)));
+        const unmatched = parsed.rows.filter(row=>!linked(row));
+        const needsPick = unmatched.length===1 && candidates.length>0;
         const pickWrap=$('#import-pick-wrap');
-        if (needsPick && candidates.length) {
+        if (needsPick) {
           if (!pickWrap.querySelector('#import-pick')) {
-            pickWrap.innerHTML=fld('import-pick','Welk dorp is deze verzamelplaats?',`<select id="import-pick" name="pick">${candidates.map(v=>opt(v.x+'|'+v.y,`${v.name || 'Dorp'} ${xy(v.x,v.y)}${v.owner?' · '+v.owner:''}`)).join('')}</select>`);
+            pickWrap.innerHTML=fld('import-pick','Welk gekoppeld dorp is dit?',`<select id="import-pick" name="pick">${candidates.map(v=>opt(v.x+'|'+v.y,`${v.name || 'Dorp'} ${xy(v.x,v.y)}${v.owner?' · '+v.owner:''}`)).join('')}</select>`);
           }
         } else pickWrap.innerHTML='';
         const pick=needsPick ? (fd.pick || pickWrap.querySelector('select')?.value || '') : '';
         if (!fd.lines.trim()) { batch=[]; $('#import-result').innerHTML=''; return; }
         if (parsed.kind==='empty' || !parsed.rows.length) {
-          batch=[{error:'Geen troepen herkend. Plak de hele verzamelplaats of het Plus-overzicht, of een tabel met zes kolommen.'}];
+          batch=[{error:'Geen troepen herkend. Plak het Plus-overzicht Troepen of de hele verzamelplaats.'}];
         } else {
           batch=parsed.rows.slice(0,100).map(row=>bindRow(row,people,reports,used,pick));
         }
