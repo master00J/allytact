@@ -332,3 +332,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--lapis)}
   .stack td{padding-inline-start:7em}
   .stack td::before{width:6.5em;margin-inline-start:-7em}
 }
+.unit-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(3.55rem,1fr));gap:6px 8px}
+.unit-chip{display:flex;flex-direction:column;gap:1px;min-width:0}
+.unit-chip small{color:var(--muted);font-size:11px;font-weight:650;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.unit-chip b{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+.unit-chip.zero{opacity:.42}
+.unit-chip.zero b{font-weight:500}
+.fgrid.unit-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr))}
+.troops-table .unit-grid{margin:2px 0 4px}

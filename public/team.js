@@ -372,7 +372,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
   };
   A['poll-del'] = el => remove('polls',doc('polls',el.dataset.id),'De stemming en alle stemmen worden verwijderd.');
 
-  // Troepen zijn handmatige opgaven, geen live spelgegevens.
+  // Troepen zijn handmatige opgaven (plakken of invullen), geen live spelgegevens.
   const commander = () => COMMAND.includes(role());
   const reports = () => list('troops').sort((a,b) => mname(a.memberId).localeCompare(mname(b.memberId)) || (b.upd || b.at)-(a.upd || a.at));
   const ready = r => r.available && doc('members',r.memberId)?.status==='actief' && !stale(r);
@@ -380,23 +380,40 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
   const reportStatus = r => stale(r) ? 'Ouder dan 48 u' : ready(r) ? 'Beschikbaar' : 'Niet inzetbaar';
   const reg = (r,k) => Number(r[k]) || 0;
   const numeric = (k,l,value) => fld('f-'+k,l,`<input type="number" id="f-${k}" inputmode="numeric" name="${k}" min="0" max="1000000000" step="1" value="${Number(value) || 0}">`);
+  const memberTribe = id => Number(members().find(m => m.id === id)?.tribe) || 0;
+  function troopCells(r) {
+    if (!C.hasTroopDetail(r)) {
+      return Object.keys(TROOPS).filter(k => k !== 'crop').map(k => `<span class="unit-chip"><small>${esc(TROOPS[k])}</small><b>${N(reg(r,k))}</b></span>`).join('');
+    }
+    const tribe = memberTribe(r.memberId);
+    const names = C.units(tribe);
+    const counts = C.troopUnits(r);
+    return counts.map((n, i) => `<span class="unit-chip${n ? '' : ' zero'}" title="${esc(names[i]?.[0] || 'Eenheid ' + (i + 1))}"><small>${esc(names[i] ? C.unitShort(names[i][0]) : 'U' + (i + 1))}</small><b>${N(n)}</b></span>`).join('')
+      + `<span class="unit-chip${r.hero ? '' : ' zero'}" title="Held"><small>Held</small><b>${N(r.hero)}</b></span>`;
+  }
   function troopForm(r, memberId=r?.memberId || S.me) {
     const vs = members().find(m => m.id === memberId)?.vills || [];
     const first = vs.find(v => !reports().some(row => row.x===v.x && row.y===v.y));
     const selected = first ? first.x+'|'+first.y+'|'+(first.name || '') : '';
+    const tribe = memberTribe(memberId);
+    const names = C.units(tribe);
+    const counts = r ? C.troopUnits(r) : Array(10).fill(0);
     openForm({title:(r?'Opgave bijwerken':'Troepen opgeven')+' · '+mname(memberId),body:
-      `<p class="note">${r?esc(mname(r.memberId))+' · '+esc(r.vName || 'Dorp')+' '+xy(r.x,r.y):'Vul per dorp in wat je nu kunt missen. Tel elke eenheid één keer.'}</p>`+
+      `<p class="note">${r?esc(mname(r.memberId))+' · '+esc(r.vName || 'Dorp')+' '+xy(r.x,r.y):'Plak de verzamelplaats via Opgaven plakken, of vul hier de exacte aantallen in. Tel elke eenheid één keer.'}</p>`+
       (r ? '' : (vs.length ? fld('f-from','Vanuit dorp',villageSelect('from',vs,selected)) : '')+input('fromXY',vs.length?'Of coördinaten (x|y)':'Coördinaten van je dorp (x|y)'))+
-      `<div class="fgrid">${Object.entries(TROOPS).map(([k,l]) => numeric(k,l,r?.[k])).join('')}</div>
-        <div class="fgrid">${fld('f-speed','Traagste verdediger (velden/u)',`<input type="number" step="any" min="0.1" id="f-speed" name="speed" value="${Number(r?.speed)||6}">`)}
+      `<div class="fgrid unit-fields">${names.length ? names.map(([n],i) => numeric('u'+(i+1),n,counts[i])).join('') : Array.from({length:10},(_,i)=>numeric('u'+(i+1),'Eenheid '+(i+1),counts[i])).join('')}
+        ${numeric('hero','Held',r?.hero)}</div>
+      <div class="fgrid">${numeric('crop',TROOPS.crop,r?.crop)}
+        ${fld('f-speed','Traagste verdediger (velden/u)',`<input type="number" step="any" min="0.1" id="f-speed" name="speed" value="${Number(r?.speed)||''}" placeholder="automatisch">`)}
         ${numeric('ts','Toernooiveld van dit dorp',r?.ts ?? doc('members',memberId)?.ts)}</div>${notes(r)}
         <label class="check"><input type="checkbox" name="available" ${!r || r.available?'checked':''}>Beschikbaar voor de alliantie</label>
         <p class="muted small">Zichtbaar voor de eigenaar, de leider en de aanvals- en verdedigingsleider.</p>`,
       async onSubmit(fd) {
         const v = r || pickVillage(fd,'from');
         if (!v) throw new Error('Kies een dorp of vul geldige coördinaten in.');
-        const data = {speed:Number(fd.speed),ts:Number(fd.ts),x:v.x,y:v.y,vName:r?.vName || v.name || '',note:fd.note,available:!!fd.available,memberId};
-        for (const k of Object.keys(TROOPS)) data[k] = Number(fd[k]);
+        const u = Array.from({length:10},(_,i)=>Number(fd['u'+(i+1)])||0);
+        const data = {ts:Number(fd.ts),x:v.x,y:v.y,vName:r?.vName || v.name || '',note:fd.note,available:!!fd.available,memberId,
+          ...C.troopFields(tribe,u,{hero:Number(fd.hero)||0,crop:Number(fd.crop)||0,speed:Number(fd.speed)||undefined})};
         if (r) await patch('troops',r,data,true); else await add('troops',data,null,true);
         S.troopFilter='all'; location.hash='troepen'; render();
       }});
@@ -407,16 +424,17 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     const total = k => active.reduce((s,r) => s+reg(r,k),0);
     const selected = rows.filter(r => S.troopFilter==='own' ? r.memberId===S.me : S.troopFilter==='ready'?ready(r):S.troopFilter==='stale'?stale(r):true);
     return `<section class="band"><div class="wrap">${head(commander()?'Troepenoverzicht':'Mijn troepen',
-      'Alleen beschikbare opgaven van actieve leden uit de laatste 48 uur tellen mee. Verzonden hulp wordt niet automatisch afgetrokken.',
+      'Plak de verzamelplaats of het Plus-troepenoverzicht (Ctrl+A in Travian). Alleen beschikbare opgaven van actieve leden uit de laatste 48 uur tellen mee.',
       button('troop-import','Opgaven plakken')+(rows.length ? button('troop-csv','Exporteer CSV') : '')+button('troop-new',icon('plus')+'Troepen opgeven','primary'))}
       <div class="scoreline report-summary">${Object.entries(TROOPS).map(([k,l]) => `<div><small>${l}</small><b>${N(total(k))}</b></div>`).join('')}</div>
       ${commander() && missing.length ? `<div class="panel first-steps"><div><b>Nog geen opgave · ${missing.length}</b><p class="muted small">${names(missing)}</p></div>${button('troop-remind','Taken toewijzen','small')}</div>` : ''}
       <div class="panel">${section('Per dorp',optionBar('troopFilter',{all:'Alles',...(commander()?{own:'Van mij'}:{}),ready:'Beschikbaar',stale:'Verouderd'},S.troopFilter || 'all'))}
-        ${selected.length ? `<div class="tbl"><table class="stack"><thead><tr><th>Lid en dorp</th><th>Infanterie</th><th>Cavalerie</th><th>Aanval</th><th>Verkenners</th><th>Graan</th><th>Opgave</th><th></th></tr></thead>
-          <tbody>${selected.map(r => `<tr><td><b>${esc(mname(r.memberId))}</b><br><a href="#kaart" data-act="goto" data-x="${r.x}" data-y="${r.y}">${esc(r.vName)} ${xy(r.x,r.y)}</a>${r.note?`<p class="small muted">${esc(r.note)}</p>`:''}</td>
-            ${Object.keys(TROOPS).map(k => `<td class="num">${N(reg(r,k))}</td>`).join('')}
-            <td><span class="tag ${ready(r)?'ally':stale(r)?'alarm':'dim'}">${reportStatus(r)}</span><br><span class="muted small">${esc(when(r.upd || r.at))}</span></td>
-            <td>${button('troop-edit','Bijwerken','small',r.id)}${button('troop-del','Weg','small quiet',r.id)}</td></tr>`).join('')}</tbody></table></div>` : empty('Geen opgaven in deze selectie','Maak per dorp een opgave en werk die na een operatie bij.')}
+        ${selected.length ? `<div class="tbl"><table class="stack troops-table"><thead><tr><th>Lid en dorp</th><th>Troepen</th><th>Graan</th><th>Opgave</th><th></th></tr></thead>
+          <tbody>${selected.map(r => `<tr><td data-l="Lid"><b>${esc(mname(r.memberId))}</b><br><a href="#kaart" data-act="goto" data-x="${r.x}" data-y="${r.y}">${esc(r.vName)} ${xy(r.x,r.y)}</a>${r.note?`<p class="small muted">${esc(r.note)}</p>`:''}</td>
+            <td data-l="Troepen"><div class="unit-grid">${troopCells(r)}</div>${C.hasTroopDetail(r)?'':`<p class="muted small">Alleen bakjes. Plak de verzamelplaats voor exacte aantallen.</p>`}</td>
+            <td class="num" data-l="Graan">${N(reg(r,'crop'))}</td>
+            <td data-l="Opgave"><span class="tag ${ready(r)?'ally':stale(r)?'alarm':'dim'}">${reportStatus(r)}</span><br><span class="muted small">${esc(when(r.upd || r.at))}</span></td>
+            <td>${button('troop-edit','Bijwerken','small',r.id)}${button('troop-del','Weg','small quiet',r.id)}</td></tr>`).join('')}</tbody></table></div>` : empty('Geen opgaven in deze selectie','Plak de verzamelplaats of maak per dorp een opgave.')}
       </div>
     </div></section>`;
   };
@@ -437,8 +455,14 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
       }});
   };
   A['troop-csv'] = () => download('troepen-'+todayStr()+'.csv',csv([
-    ['Speler','Dorp','X','Y',...Object.values(TROOPS),'Status','Servertijd','Notitie'],
-    ...reports().map(r => [mname(r.memberId),r.vName,r.x,r.y,...Object.keys(TROOPS).map(k => reg(r,k)),reportStatus(r),C.toLocalInput(r.upd || r.at,tz()),r.note])
+    ['Speler','Dorp','X','Y','Volk',...Array.from({length:10},(_,i)=>'U'+(i+1)),'Held',...Object.values(TROOPS),'Status','Servertijd','Notitie'],
+    ...reports().map(r => {
+      const tribe = memberTribe(r.memberId), names = C.units(tribe);
+      return [mname(r.memberId),r.vName,r.x,r.y,C.tribeName(tribe),
+        ...Array.from({length:10},(_,i)=>C.hasTroopDetail(r)?(C.troopUnits(r)[i]+' '+(names[i]?.[0] || '')):''),
+        C.hasTroopDetail(r)?reg(r,'hero'):'',
+        ...Object.keys(TROOPS).map(k => reg(r,k)),reportStatus(r),C.toLocalInput(r.upd || r.at,tz()),r.note];
+    })
   ]),'text/csv');
 
   // Werving, ledenbeheer en overdracht

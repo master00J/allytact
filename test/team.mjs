@@ -69,6 +69,8 @@ try {
   await t('alleen eigen opgaven, afgeschermde chat en nieuwe rol direct toegepast',async()=>{
     const report={x:2,y:3,infantry:300,cavalry:40,attack:0,scouts:15,crop:20,available:true};
     await w(M,[set('troops','tr1',report)]);
+    await w(M,[change('troops','tr1',{detail:true})],400);
+    await w(M,[change('troops','tr1',{detail:true,u1:10,u2:0,u3:0,u4:5,u5:0,u6:0,u7:0,u8:0,u9:0,u10:0,hero:1,infantry:10,cavalry:0,attack:0,scouts:5})]);
     await w(M,[set('troops','tr2',{...report,x:4,memberId:N.memberId})],403);
     await w(L,[set('messages','msg1',{body:'privé',channel:'leiding'})]);
     await w(M,[set('messages','msg2',{body:'test',channel:'leiding'})],403);

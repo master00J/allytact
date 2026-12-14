@@ -17,6 +17,38 @@ export const TRIBES = {
 
 export const PLAYABLE = [1, 2, 3, 6, 7, 8, 9];
 
+// inf/cav/scout voeden de hulpvoorstellen; atk en siege tellen als aanval.
+export const UNIT_CLASS = {
+  1: ['atk','inf','atk','scout','atk','atk','siege','siege','chief','settler'],
+  2: ['atk','inf','atk','scout','cav','atk','siege','siege','chief','settler'],
+  3: ['inf','atk','scout','atk','cav','atk','siege','siege','chief','settler'],
+  6: ['inf','inf','atk','scout','cav','atk','siege','siege','chief','settler'],
+  7: ['atk','inf','scout','atk','atk','atk','siege','siege','chief','settler'],
+  8: ['inf','inf','inf','atk','scout','atk','siege','siege','chief','settler'],
+  9: ['inf','inf','atk','scout','cav','atk','siege','siege','chief','settler']
+};
+
+const UNIT_ALIASES = {
+  1: [['Legionnaire','Legionär','Légionnaire'],['Praetorian','Prätorianer','Prétorien'],['Imperian','Imperianer','Impérian'],['Equites Legati'],['Equites Imperatoris'],['Equites Caesaris'],['Battering Ram','Rammbock','Bélier'],['Fire Catapult','Feuerkatapult','Catapulte de feu'],['Senator','Sénateur'],['Settler','Siedler','Colon']],
+  2: [['Clubswinger','Keulenschwinger','Combattant au gourdin'],['Spearman','Speerkämpfer','Combattant à la lance'],['Axeman','Axtkämpfer','Combattant à la hache'],['Scout','Kundschafter','Eclaireur'],['Paladin','Paladijn'],['Teutonic Knight','Teutonenreiter','Cavalier teuton'],['Battering Ram','Rammbock','Bélier'],['Catapult','Katapult','Catapulte'],['Chief','Stammesführer','Chef'],['Settler','Siedler','Colon']],
+  3: [['Phalange'],['Swordsman','Schwertkämpfer','Épéiste','Zwaardvechter'],['Pathfinder','Pfadfinder','Éclaireur'],['Theutates Thunder','Toetatis Donder','Theutates Blitz','Donder van Toetatis'],['Druidrider','Druidenreiter','Druide','Druideruiter'],['Haeduan','Haeduaner','Hédouin'],['Battering Ram','Rammbock','Bélier'],['Trebuchet','Theurgischer Katapult'],['Chieftain','Häuptling','Chef'],['Settler','Siedler','Colon']],
+  6: [['Slave Militia','Sklavenmiliz','Milice d\'esclaves'],['Ash Warden','Aschenwächter','Gardien de cendres'],['Khopesh Warrior','Khopesh-Krieger','Guerrier khopesh','Khopesh krijger'],['Sopdu Explorer','Sopdu-Entdecker','Explorateur Sopdu'],['Anhur Guard','Anhur-Wache','Garde Anhur'],['Resheph Chariot','Resheph-Streitwagen','Char de Resheph'],['Battering Ram','Rammbock','Bélier'],['Stone Catapult','Steinkatapult','Catapulte de pierre'],['Nomarch','Nomarque'],['Settler','Siedler','Colon']],
+  7: [['Mercenary','Söldner','Mercenaire'],['Bowman','Bogenschütze','Archer'],['Spotter','Späher','Observateur'],['Steppe Rider','Steppenreiter','Cavalier des steppes'],['Marksman','Scharfschütze','Tireur d\'élite'],['Marauder','Plünderer','Maraudeur'],['Battering Ram','Rammbock','Bélier'],['Catapult','Katapult','Catapulte'],['Logades'],['Settler','Siedler','Colon']],
+  8: [['Hoplite','Hoplit'],['Sentinel','Schildwache'],['Shieldsman','Schildträger','Schilddrager'],['Twinsteel Therion'],['Elpida Rider','Elpida-Reiter'],['Corinthian Crusher','Korinthischer Zermalmer'],['Battering Ram','Rammbock','Bélier'],['Ballista','Balliste'],['Ephor','Éphore'],['Settler','Siedler','Colon']],
+  9: [['Thrall'],['Shield Maiden','Schildmaid','Schildmaagd'],['Berserker'],['Heimdall\'s Eye','Auge des Heimdall','Oeil de Heimdall'],['Huskarl Rider','Huskarlreiter'],['Valkyrie\'s Blessing','Segen der Walküre'],['Battering Ram','Rammbock','Bélier'],['Catapult','Katapult','Catapulte'],['Jarl'],['Settler','Siedler','Colon']]
+};
+
+const UNIT_SHORT = {
+  Legionair:'Leg', Praetoriaan:'Pra', Imperiaan:'Imp', 'Equites Legati':'EL', 'Equites Imperatoris':'EI', 'Equites Caesaris':'EC', Vuurkatapult:'Vka', Senator:'Sen',
+  Knuppelvechter:'Knu', Speerman:'Spe', Bijlvechter:'Bij', Verkenner:'Ver', Paladijn:'Pal', 'Germaanse ridder':'Rid', Stamhoofd:'Stm',
+  Phalanx:'Pha', Zwaardvechter:'Zwa', Padvinder:'Pad', 'Toetatis donder':'TT', Druideruiter:'Dru', Haeduaan:'Hae', Hoofdman:'Hfd', Trebuchet:'Tre',
+  Slavenmilitie:'Sla', Asbewaker:'Asb', 'Khopesh-krijger':'Kho', 'Sopdu-verkenner':'Sop', 'Anhur-wacht':'Anh', 'Resheph-strijdwagen':'Res', 'Stenen katapult':'Ska', Nomarch:'Nom',
+  Huurling:'Huu', Boogschutter:'Boo', Spotter:'Spo', Steppenruiter:'Ste', Scherpschutter:'Sch', Plunderaar:'Plu', Logades:'Log',
+  Hopliet:'Hop', Schildwacht:'Scw', Schilddrager:'Scd', 'Twinsteel Therion':'Twi', 'Elpida-ruiter':'Elp', 'Corinthische verpletteraar':'Cor', Ballista:'Bal', Ephor:'Eph',
+  Thrall:'Thr', Schildmaagd:'Scm', Berserker:'Ber', 'Oog van Heimdall':'Hei', Huskarlruiter:'Hus', 'Zegen van de Valkyrie':'Val', Jarl:'Jrl',
+  Ram:'Ram', Katapult:'Kat', Kolonist:'Kol'
+};
+
 // Alleen gewone links. De gebruiker opent zelf de pagina en beslist in het spel.
 // https://support.travian.com/en/articles/157-in-game-links-you-can-use
 export function gameLink(host, type, x, y) {
@@ -189,3 +221,238 @@ export function helpOptions(d, reports, replies, people, now, multiplier) {
 
 // Ledenruimte: elk ambassadeniveau van de oprichter geeft 3 plaatsen, tot 60.
 export function embassyCapacity(level) { return Math.min(60, Math.max(0, Math.floor(level || 0)) * 3); }
+
+export function unitShort(name) { return UNIT_SHORT[name] || String(name || '').slice(0, 3); }
+export function troopUnits(r) { return Array.from({ length: 10 }, (_, i) => Number(r?.['u' + (i + 1)]) || 0); }
+export function hasTroopDetail(r) { return !!r?.detail; }
+
+export function deriveBuckets(tribe, u, crop = 0) {
+  const cls = UNIT_CLASS[tribe] || [];
+  const out = { infantry: 0, cavalry: 0, attack: 0, scouts: 0, crop: Number(crop) || 0 };
+  (u || []).forEach((n, i) => {
+    const c = cls[i], v = Number(n) || 0;
+    if (c === 'inf') out.infantry += v;
+    else if (c === 'cav') out.cavalry += v;
+    else if (c === 'scout') out.scouts += v;
+    else if (c === 'atk' || c === 'siege') out.attack += v;
+  });
+  if (!cls.length) out.infantry = (u || []).reduce((s, n) => s + (Number(n) || 0), 0);
+  return out;
+}
+
+export function troopSpeed(tribe, u) {
+  const list = units(tribe);
+  let min = Infinity;
+  (u || []).forEach((n, i) => { if (n > 0 && i < 8 && list[i]) min = Math.min(min, list[i][1]); });
+  return Number.isFinite(min) ? min : 6;
+}
+
+export function troopFields(tribe, u, extra = {}) {
+  const counts = Array.from({ length: 10 }, (_, i) => Number(u?.[i]) || 0);
+  const data = { detail: true, hero: Number(extra.hero) || 0, speed: extra.speed || troopSpeed(tribe, counts), ...deriveBuckets(tribe, counts, extra.crop ?? 0) };
+  counts.forEach((n, i) => { data['u' + (i + 1)] = n; });
+  if (extra.crop == null) delete data.crop;
+  if (extra.speed) data.speed = extra.speed;
+  return data;
+}
+
+export function describeTroops(tribe, u, hero = 0) {
+  const names = units(tribe);
+  const parts = (u || []).map((n, i) => n ? fmtNum(n) + ' ' + (names[i]?.[0] || ('U' + (i + 1))) : '').filter(Boolean);
+  if (hero) parts.push(hero === 1 ? 'Held' : fmtNum(hero) + ' helden');
+  return parts.join(' · ') || 'geen eenheden';
+}
+
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const NAME_EDGE = '[^A-Za-zÀ-ÿ]';
+function parseCount(token) {
+  const t = String(token || '').replace(/\s/g, '');
+  if (/^\d{1,3}(?:[.,]\d{3})+$/.test(t)) return Number(t.replace(/[.,]/g, ''));
+  if (/^\d+$/.test(t)) return Number(t);
+  return NaN;
+}
+function pasteText(s) { return String(s || '').replace(/\u00a0/g, ' ').replace(/\r\n/g, '\n'); }
+function numbersIn(s) {
+  const t = String(s || '').replace(/\b\d{1,4}:\d{2}:\d{2}\b/g, ' ').replace(/-?\d{1,3}\s*\|\s*-?\d{1,3}/g, ' ');
+  return [...t.matchAll(/(?<!\d)(\d{1,3}(?:[.,]\d{3})+|\d+)(?!\d)/g)].map(m => parseCount(m[1])).filter(n => Number.isFinite(n));
+}
+function namesFor(tribe) {
+  const list = [];
+  (TRIBES[tribe]?.units || []).forEach(([name], i) => {
+    list.push({ name, i });
+    for (const a of (UNIT_ALIASES[tribe]?.[i] || [])) list.push({ name: a, i });
+  });
+  return list.sort((a, b) => b.name.length - a.name.length);
+}
+const COUNT_RE = '(\\d{1,3}(?:[.,]\\d{3})+|\\d+)';
+function namedHero(text) {
+  const m = text.match(new RegExp(`(?:^|${NAME_EDGE})(?:held(?:in|en)?|hero|h[ée]ros)(?:${NAME_EDGE}|$)[ \\t]*[:.]?[ \\t]*${COUNT_RE}`, 'i'))
+    || text.match(new RegExp(`${COUNT_RE}[ \\t]*(?:held(?:in|en)?|hero|h[ée]ros)(?:${NAME_EDGE}|$)`, 'i'));
+  const n = m ? parseCount(m[1]) : 0;
+  return Number.isFinite(n) && n <= 99 ? n : 0;
+}
+function namedCounts(text, tribe) {
+  const u = Array(10).fill(0);
+  const seen = new Set();
+  let hits = 0, work = text;
+  for (const { name, i } of namesFor(tribe)) {
+    if (seen.has(i)) continue;
+    const n = escapeRe(name);
+    const re = new RegExp(`(?:^|${NAME_EDGE})(?:${n}[ \\t]*[:.]?[ \\t]*${COUNT_RE}|${COUNT_RE}[ \\t]*${n})(?=${NAME_EDGE}|$)`, 'i');
+    const m = re.exec(work);
+    if (!m) continue;
+    const v = parseCount(m[1] || m[2]);
+    if (!Number.isFinite(v) || v > 1e9) continue;
+    u[i] = v;
+    seen.add(i);
+    hits++;
+    work = work.slice(0, m.index) + ' ' + work.slice(m.index + m[0].length);
+  }
+  return { u, hits, hero: namedHero(text) };
+}
+export function detectTribe(text) {
+  const lower = pasteText(text).toLowerCase();
+  let best = 0, bestN = 0, second = 0;
+  for (const id of PLAYABLE) {
+    let n = 0;
+    for (let i = 0; i <= 5; i++) {
+      const names = [TRIBES[id].units[i][0], ...(UNIT_ALIASES[id]?.[i] || [])];
+      if (names.some(nm => lower.includes(nm.toLowerCase()))) n++;
+    }
+    if (n > bestN) { second = bestN; bestN = n; best = id; }
+    else if (n > second) second = n;
+  }
+  return bestN >= 2 && bestN > second ? best : 0;
+}
+function readTroopBlock(text, tribe) {
+  const t = tribe || detectTribe(text);
+  const named = t ? namedCounts(text, t) : { u: Array(10).fill(0), hits: 0, hero: namedHero(text) };
+  let u, hero = named.hero;
+  if (named.hits >= 3) u = named.u;
+  else {
+    const nums = numbersIn(text);
+    if (nums.length < 10) return named.hits ? { u: named.u, hero, tribe: t } : null;
+    u = nums.slice(0, 10);
+    if (!hero && nums.length >= 11 && nums[10] <= 20) hero = nums[10];
+  }
+  return { u, hero, tribe: t };
+}
+
+const HOME_RE = /troepen in dit dorp|troops in this village|truppen in diesem dorf|troupes dans ce village|own troops|eigene truppen|troupes pr[ée]sentes/i;
+const HEAD_RE = /(troepen in dit dorp|troops in this village|truppen in diesem dorf|troupes dans ce village|own troops|eigene truppen|troupes pr[ée]sentes|aanval op\b|overval op\b|verovering op\b|versterking voor\b|versterking van\b|terugkeer\b|terugkomst\b|kolonisatie\b|avontuur\b|aanval van\b|overval van\b|verovering van\b|attack against\b|raid against\b|reinforcement for\b|reinforcement from\b|return from\b|incoming\b|angriff auf\b|überfall auf\b|verstärkung für\b|verstärkung von\b|angriff von\b|rückkehr\b|attaque contre\b|pillage contre\b|renfort pour\b|renfort de\b|retour de\b)/gi;
+function isReturn(t) { return /terugkeer|terugkomst|return from|rückkehr|retour de/.test(t); }
+function isIncoming(t) {
+  if (isReturn(t)) return false;
+  return /(?:aanval|overval|verovering)\s+van\b|versterking\s+van\b|incoming|reinforcement from|angriff von|überfall von|verstärkung von|attaque de|renfort de/.test(t);
+}
+function isOwnMovement(t) {
+  if (isIncoming(t)) return false;
+  return /aanval op|overval op|verovering op|versterking voor|terugkeer|terugkomst|kolonisatie|avontuur|attack against|raid against|reinforcement for|return from|angriff auf|überfall auf|verstärkung für|rückkehr|attaque contre|pillage contre|renfort pour|retour de/.test(t);
+}
+function splitMovements(text) {
+  const hits = [...text.matchAll(new RegExp(HEAD_RE.source, 'gi'))];
+  let home = '';
+  const own = [];
+  for (let i = 0; i < hits.length; i++) {
+    const title = hits[i][0], body = text.slice(hits[i].index + title.length, hits[i + 1]?.index);
+    if (HOME_RE.test(title) && !home) home = body;
+    else if (isOwnMovement(title.toLowerCase())) own.push(body);
+  }
+  if (!home) {
+    const first = hits.find(h => isOwnMovement(h[0].toLowerCase()) || isIncoming(h[0].toLowerCase()));
+    home = first ? text.slice(0, first.index) : text;
+  }
+  return { home, own };
+}
+function headerVillage(text) {
+  const head = pasteText(text).split(/\n/).slice(0, 30);
+  for (let i = 0; i < head.length; i++) {
+    const line = head[i].trim();
+    const named = /^(.*\S)\s*\((-?\d{1,3})\|(-?\d{1,3})\)\s*$/.exec(line);
+    if (named) return { vName: named[1].replace(/[★*●]/g, '').trim(), x: +named[2], y: +named[3] };
+    const p = parseXY(line);
+    if (p) {
+      const prev = (head[i - 1] || '').trim().replace(/[★*●]/g, '');
+      return { vName: prev && !parseXY(prev) && prev.length >= 2 && prev.length <= 40 ? prev : '', ...p };
+    }
+  }
+  return {};
+}
+function villageNameFromLine(line) {
+  const t = String(line || '').replace(/\u00a0/g, ' ').trim();
+  const m = t.match(/^(.*\S)\s*\((-?\d{1,3})\|(-?\d{1,3})\)/);
+  if (m) return m[1].replace(/[★*●]/g, '').trim();
+  const without = t.replace(/-?\d{1,3}\s*\|\s*-?\d{1,3}/g, ' ').replace(/\d{1,3}(?:[.,]\d{3})+|\d+/g, ' ').replace(/[;\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return without.length >= 2 && without.length <= 40 ? without : '';
+}
+function parseTableRows(text) {
+  const lines = pasteText(text).split(/\n/).map(s => s.trim()).filter(Boolean);
+  if (!lines.length || lines.length > 100) return [];
+  const rows = [];
+  for (const line of lines) {
+    const parts = line.split(/[;\t]/).map(s => s.trim());
+    if (parts.length !== 6) return [];
+    const p = parseXY(parts[0]), vals = parts.slice(1);
+    if (!p || vals.some(s => !/^\d+$/.test(s) || Number(s) > 1e9)) return [];
+    const [infantry, cavalry, attack, scouts, crop] = vals.map(Number);
+    rows.push({ x: p.x, y: p.y, infantry, cavalry, attack, scouts, crop, detail: false, u: Array(10).fill(0), hero: 0 });
+  }
+  return rows;
+}
+function parsePlusRows(text) {
+  const rows = [];
+  let pendingName = '', pendingXY = null;
+  for (const line of pasteText(text).split(/\n/)) {
+    const xy = parseXY(line), nums = numbersIn(line);
+    if (nums.length >= 10 && nums.length <= 14) {
+      const u = nums.slice(0, 10);
+      if (u.some(n => n > 1e9)) { pendingName = ''; pendingXY = null; continue; }
+      const pos = xy || pendingXY;
+      rows.push({ vName: villageNameFromLine(line) || pendingName, x: pos?.x, y: pos?.y, u, hero: 0, detail: true });
+      pendingName = '';
+      pendingXY = null;
+      continue;
+    }
+    if (xy && nums.length === 0) {
+      pendingXY = xy;
+      pendingName = villageNameFromLine(line) || pendingName;
+      continue;
+    }
+    if (!xy && nums.length === 0) {
+      const name = line.trim().replace(/[★*●]/g, '');
+      if (name.length >= 2 && name.length <= 40) pendingName = name;
+    }
+  }
+  return rows;
+}
+function parseRally(text) {
+  const raw = pasteText(text);
+  if (!HOME_RE.test(raw) && !isOwnMovement(raw.toLowerCase()) && !detectTribe(raw)) return null;
+  const parts = splitMovements(raw);
+  const tribe = detectTribe(parts.home) || detectTribe(raw);
+  const home = readTroopBlock(parts.home, tribe);
+  if (!home) return null;
+  const u = home.u.slice();
+  let hero = home.hero;
+  for (const block of parts.own) {
+    const add = readTroopBlock(block, home.tribe || tribe);
+    if (!add) continue;
+    for (let i = 0; i < 10; i++) u[i] += add.u[i];
+    hero += add.hero;
+  }
+  return { ...headerVillage(raw), u, hero: Math.min(99, hero), detail: true, tribe: home.tribe || tribe };
+}
+
+export function parseTroopPaste(text) {
+  const raw = pasteText(text);
+  if (!raw.trim()) return { kind: 'empty', rows: [] };
+  const table = parseTableRows(raw);
+  if (table.length) return { kind: 'table', rows: table };
+  const plus = parsePlusRows(raw);
+  const rally = parseRally(raw);
+  if (plus.length >= 2) return { kind: 'plus', rows: plus };
+  if (rally && (HOME_RE.test(raw) || plus.length < 1)) return { kind: 'rally', rows: [rally], village: rally };
+  if (plus.length === 1) return { kind: 'plus', rows: plus };
+  if (rally) return { kind: 'rally', rows: [rally], village: rally };
+  return { kind: 'empty', rows: [] };
+}

@@ -178,7 +178,8 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     const {x,y,name}=ownVillage();
     const d=v.list('troops').find(t=>t.x===x && t.y===y);
     requireThat(!d || d.memberId===me.id,'Laat de leiding deze dorpskoppeling controleren.');
-    const data={x,y,vName:name,memberId:me.id,infantry:args.voet,cavalry:args.paard,attack:args.aanval,scouts:args.verkenners,crop:args.graan};
+    const data={x,y,vName:name,memberId:me.id,infantry:args.voet,cavalry:args.paard,attack:args.aanval,scouts:args.verkenners,crop:args.graan,detail:false,hero:0};
+    for (let i=1;i<=10;i++) data['u'+i]=0;
     if (d) change('troops',d.id,data); else add('troops',{...data,available:true});
     return ok('Opgave voor '+fmtXY({x,y})+' opgeslagen. Alleen jij en de militaire leiding zien de aantallen in het dashboard.');
   }

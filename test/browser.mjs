@@ -157,7 +157,7 @@ try {
   console.log('  ok  Afspraak, aanwezigheid en download van een agenda');
   await visit(b,'troepen');
   await click(b,'troop-new');
-  await fill(b,'infantry',300);
+  await fill(b,'u2',300);
   await fill(b,'crop',12000);
   await submit(b);
   await sync(a);
@@ -166,7 +166,7 @@ try {
   await click(a,'troop-remind');
   await submit(a);
   await click(a,'troop-new');
-  await fill(a,'cavalry',60);
+  await fill(a,'u5',60);
   await submit(a);
   await sync(b);
   assert.equal(await b.locator('.tbl tr:has(td)').count(),1);
@@ -265,7 +265,7 @@ try {
   await a.fill('#member-query','Mika');
   await a.locator('tr[data-act="member"]:visible').first().click();
   await click(a,'member-troops');
-  await fill(a,'infantry',420);
+  await fill(a,'u1',420);
   await submit(a);
   await visit(a,'verdediging');
   await click(a,'paste-incoming');
@@ -297,6 +297,10 @@ try {
   await click(a,'troop-import');
   await fill(a,'lines','12|-3; 300; 50; 150; 20; 1000\n13|-4\t100\t0\t0\t0\t500');
   assert.match(await a.locator('#import-result').innerText(),/350 verdedigers/);
+  await submit(a);
+  await click(a,'troop-import');
+  await fill(a,'lines','Haven (12|-3)\n\nTroepen in dit dorp\nPhalanx 80\nZwaardvechter 0\nPadvinder 4\nToetatis donder 0\nDruideruiter 10\nHaeduaan 0\nRam 0\nTrebuchet 0\nHoofdman 0\nKolonist 0\nHeld 1');
+  assert.match(await a.locator('#import-result').innerText(),/80 Phalanx/);
   await submit(a);
   await visit(a,'doelen');
   await click(a,'bonus-new');

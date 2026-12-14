@@ -1,4 +1,16 @@
 // Een losse, vluchtige oefenwereld. Geen kaartdownload, geen database of accounts van de echte alliantie.
+import { troopFields, UNIT_CLASS } from './public/calc.js';
+function sampleUnits(tribe, i) {
+  const u = Array(10).fill(0), cls = UNIT_CLASS[tribe] || [];
+  const find = role => cls.findIndex(c => c === role);
+  const inf = find('inf'), cav = find('cav'), atk = find('atk'), scout = find('scout');
+  if (inf >= 0) u[inf] = 280 + 25 * i;
+  if (cav >= 0) u[cav] = 70 + 15 * i;
+  else if (atk >= 0) u[atk] += 70 + 15 * i;
+  if (atk >= 0) u[atk] += 460 - 12 * i;
+  if (scout >= 0) u[scout] = 15 + i;
+  return u;
+}
 export function seedDemo(put) {
   const now = Date.now(), min = 60000, hour = 60*min, day = 24*hour;
   const date = delta => new Date(now + day*delta).toISOString().slice(0,10);
@@ -25,7 +37,7 @@ export function seedDemo(put) {
     villages.push([x,y,tribe,100+i,vName,uid,name,7,'LEG',pop,1]);
     if (i<8) villages.push([x+1,y+1,tribe,150+i,vName+' II',uid,name,7,'LEG',420-i*35,0]);
     growth[uid] = {d1:i===6?0:45-i,still:i===6?3:0};
-    if (i<9) add('troops','tr'+id,{memberId:id,x,y,vName,infantry:280+25*i,cavalry:70+15*i,attack:460-12*i,scouts:15+i,crop:4400+i*100,available:i!==6},id,i*7*hour);
+    if (i<9) add('troops','tr'+id,{memberId:id,x,y,vName,available:i!==6,...troopFields(tribe,sampleUnits(tribe,i),{crop:4400+i*100})},id,i*7*hour);
   }
   add('members','nieuw',{name:'Octavia',role:'lid',approved:false,joined:now,lastSeen:now,status:'actief'},'nieuw');
   let n = 235;

@@ -46,6 +46,104 @@ await t('handelaren en ambassade', () => {
   assert.equal(C.embassyCapacity(3), 9);
   assert.equal(C.embassyCapacity(25), 60);
 });
+await t('bakjes volgen uit exacte Gallische eenheden', () => {
+  const u = [1234, 0, 12, 20, 450, 50, 0, 0, 0, 2];
+  assert.deepEqual(C.deriveBuckets(3, u, 900), { infantry: 1234, cavalry: 450, attack: 70, scouts: 12, crop: 900 });
+  assert.equal(C.troopSpeed(3, u), 7);
+  assert.match(C.describeTroops(3, u, 1), /1\.234 Phalanx/);
+});
+await t('oude zes-kolomstabel blijft werken', () => {
+  const parsed = C.parseTroopPaste('12|-3; 300; 50; 150; 20; 1000\n13|-4\t100\t0\t0\t0\t500');
+  assert.equal(parsed.kind, 'table');
+  assert.equal(parsed.rows[0].infantry, 300);
+  assert.equal(parsed.rows[1].crop, 500);
+  assert.equal(parsed.rows[0].detail, false);
+});
+await t('plus-overzicht leest alle dorpen met duizendtallen', () => {
+  const parsed = C.parseTroopPaste(`Overzicht van de troepen
+Dorp	Phalanx	Zwaardvechter	Padvinder	Toetatis donder	Druideruiter	Haeduaan	Ram	Trebuchet	Hoofdman	Kolonist	Verbruik
+Haven (12|-3)	1.234	0	12	0	450	0	0	0	0	2	1.698
+Oost (13|-4)	100	50	0	0	0	0	0	0	0	0	150`);
+  assert.equal(parsed.kind, 'plus');
+  assert.equal(parsed.rows.length, 2);
+  assert.deepEqual(parsed.rows[0].u, [1234, 0, 12, 0, 450, 0, 0, 0, 0, 2]);
+  assert.equal(parsed.rows[0].x, 12);
+  assert.equal(parsed.rows[1].vName, 'Oost');
+  assert.equal(parsed.rows[0].hero, 0);
+});
+await t('verzamelplaats telt eigen bewegingen en slaat vreemde versterking over', () => {
+  const parsed = C.parseTroopPaste(`Haven
+(12|-3)
+
+Verzamelplaats
+Niveau 8
+
+Troepen in dit dorp
+Phalanx 1.234
+Zwaardvechter 0
+Padvinder 12
+Toetatis donder 0
+Druideruiter 450
+Haeduaan 0
+Ram 0
+Trebuchet 0
+Hoofdman 0
+Kolonist 2
+Held 1
+
+Bewegingen
+Aanval op Zwarte Toren (18|-6)
+aankomst in 0:12:44
+Phalanx 100
+Zwaardvechter 0
+Padvinder 0
+Toetatis donder 20
+Druideruiter 0
+Haeduaan 50
+Ram 0
+Trebuchet 0
+Hoofdman 0
+Kolonist 0
+
+Versterking van Maximus
+Praetoriaan 500
+Imperiaan 20
+Equites Legati 0
+Equites Imperatoris 0
+Equites Caesaris 0
+Ram 0
+Vuurkatapult 0
+Senator 0
+Kolonist 0
+Legionair 80`);
+  assert.equal(parsed.kind, 'rally');
+  assert.deepEqual(parsed.rows[0].u, [1334, 0, 12, 20, 450, 50, 0, 0, 0, 2]);
+  assert.equal(parsed.rows[0].hero, 1);
+  assert.equal(parsed.rows[0].x, 12);
+  assert.equal(parsed.rows[0].y, -3);
+  assert.equal(parsed.rows[0].vName, 'Haven');
+});
+await t('Engelse verzamelplaats en kale getallen na de kop', () => {
+  const named = C.parseTroopPaste(`Capital (4|9)
+Troops in this village
+Phalanx 10
+Swordsman 5
+Pathfinder 1
+Theutates Thunder 0
+Druidrider 8
+Haeduan 0
+Ram 0
+Trebuchet 0
+Chieftain 0
+Settler 0`);
+  assert.equal(named.kind, 'rally');
+  assert.deepEqual(named.rows[0].u, [10, 5, 1, 0, 8, 0, 0, 0, 0, 0]);
+  const plain = C.parseTroopPaste(`Troepen in dit dorp
+1.100	0	3	0	40	0	0	0	0	1	1`);
+  assert.equal(plain.kind, 'rally');
+  assert.deepEqual(plain.rows[0].u, [1100, 0, 3, 0, 40, 0, 0, 0, 0, 1]);
+  assert.equal(plain.rows[0].hero, 1);
+});
 
 console.log('Server');
 const MAP = [

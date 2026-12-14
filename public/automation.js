@@ -280,31 +280,68 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
   };
   A['troop-import'] = () => {
     let batch=[];
+    const peopleOf = () => members().filter(m=>COMMAND.includes(role()) || m.id===S.me);
+    const bindRow = (row, people, reports, used, pick) => {
+      const chosen = C.parseXY(pick);
+      const at = v => row.x!=null && v.x===row.x && v.y===row.y;
+      const named = v => row.vName && v.name && v.name.toLowerCase()===row.vName.toLowerCase();
+      let matches = people.filter(m=>m.vills.some(at));
+      if (matches.length!==1 && chosen) matches = people.filter(m=>m.vills.some(v=>v.x===chosen.x && v.y===chosen.y));
+      if (matches.length!==1) {
+        const byName = people.filter(m=>m.vills.filter(named).length===1);
+        if (byName.length===1) matches = byName;
+      }
+      if (matches.length!==1) return {error:'Kies een uniek gekoppeld dorp waarvoor je mag rapporteren.'};
+      const member = matches[0];
+      const village = member.vills.find(at) || member.vills.find(v=>chosen && v.x===chosen.x && v.y===chosen.y) || member.vills.find(named);
+      const x = village.x, y = village.y, key = x+'|'+y;
+      if (used.has(key)) return {error:'Dit dorp staat er twee keer in.'};
+      used.add(key);
+      const old = reports.find(r=>r.x===x && r.y===y);
+      if (old && old.memberId!==member.id) return {error:'Gebruik een uniek gekoppeld dorp waarvoor je mag rapporteren.'};
+      const tribe = Number(member.tribe) || 0;
+      let data;
+      if (row.detail) {
+        data = {memberId:member.id,x,y,vName:village.name || row.vName || '',ts:old?.ts ?? member.ts,...C.troopFields(tribe,row.u,{hero:row.hero})};
+        if (old) delete data.crop;
+        else data.crop = 0;
+      } else {
+        data = {memberId:member.id,x,y,vName:village.name || '',infantry:row.infantry,cavalry:row.cavalry,attack:row.attack,scouts:row.scouts,crop:row.crop,detail:false,hero:0};
+        for (let i=1;i<=10;i++) data['u'+i]=0;
+      }
+      const summary = row.detail
+        ? member.name+' '+xy(x,y)+' · '+C.describeTroops(tribe,row.u,row.hero)
+        : member.name+' '+xy(x,y)+' · '+N(row.infantry+row.cavalry)+' verdedigers · '+N(row.attack)+' aanval · '+N(row.scouts)+' verkenners · '+N(row.crop)+' graan';
+      return {summary, op:old?{op:'merge',col:'troops',id:old.id,ifV:old._v,data}:{op:'set',col:'troops',data:{...data,available:true}}};
+    };
     openForm({title:'Opgaven plakken',submit:'Opgaven bewaren',
-      body:`<p class="note">Eén gekoppeld dorp per regel. Gebruik tabs of puntkomma’s tussen de zes kolommen. Bestaande opgaven behouden de snelheid, beschikbaarheid en notities.</p>
-        ${fld('import-lines','Dorp · verdediging te voet · te paard · aanval · verkenners · graan','<textarea id="import-lines" name="lines" rows="5" placeholder="12|-3; 300; 50; 150; 20; 1000"></textarea>','Maximaal 100 regels. Gebruik hele getallen zonder punten.')}
+      body:`<p class="note">Plak de verzamelplaats of het Plus-troepenoverzicht met Ctrl+A in Travian, daarna Ctrl+C en hier Ctrl+V. Eigen troepen onderweg tellen mee; versterking van anderen niet. Een oude tabel met zes kolommen blijft werken.</p>
+        ${fld('import-lines','Kopie uit Travian','<textarea id="import-lines" name="lines" rows="8" placeholder="Verzamelplaats of Plus-overzicht plakken"></textarea>','Maximaal 100 dorpen. Bestaande opgaven behouden beschikbaarheid, notities en graan, tenzij je graan in de tabel plakt.')}
+        <div id="import-pick-wrap"></div>
         <div id="import-result"></div>`,
       onInput(fd) {
-        const used=new Set(), reports=list('troops'), people=members().filter(m=>COMMAND.includes(role()) || m.id===S.me);
-        batch=fd.lines.trim().split(/\r?\n/).filter(s=>s.trim()).slice(0,101).map(row=>{
-          const [pos,...values]=row.trim().split(/[;\t]/).map(s=>s.trim());
-          const p=C.parseXY(pos);
-          if (!p || values.length!==5 || values.some(s=>!/^\d+$/.test(s) || Number(s)>1e9)) return {error:'Controleer het dorp en de vijf aantallen.'};
-          const at=v=>v.x===p.x && v.y===p.y;
-          const matches=people.filter(m=>m.vills.some(at)), old=reports.find(at);
-          if (matches.length!==1 || old && old.memberId!==matches[0].id) return {error:'Gebruik een uniek gekoppeld dorp waarvoor je mag rapporteren.'};
-          const key=p.x+'|'+p.y;
-          if (used.has(key)) return {error:'Dit dorp staat er twee keer in.'};
-          used.add(key);
-          const [infantry,cavalry,attack,scouts,crop]=values.map(Number), member=matches[0];
-          const data={memberId:member.id,x:p.x,y:p.y,vName:member.vills.find(at).name || '',infantry,cavalry,attack,scouts,crop};
-          return {summary:member.name+' '+xy(p.x,p.y)+' · '+N(infantry+cavalry)+' verdedigers · '+N(attack)+' aanval · '+N(scouts)+' verkenners · '+N(crop)+' graan',
-            op:old?{op:'merge',col:'troops',id:old.id,ifV:old._v,data}:{op:'set',col:'troops',data:{...data,available:true}}};
-        });
+        const people=peopleOf(), reports=list('troops'), used=new Set();
+        const parsed=C.parseTroopPaste(fd.lines);
+        const candidates=people.flatMap(m=>m.vills.map(v=>({...v,memberId:m.id,owner:m.name})));
+        const needsPick = parsed.kind==='rally' && parsed.rows[0] && !people.some(m=>m.vills.some(v=>parsed.rows[0].x===v.x && parsed.rows[0].y===v.y))
+          && !(parsed.rows[0].vName && people.filter(m=>m.vills.filter(v=>v.name && v.name.toLowerCase()===parsed.rows[0].vName.toLowerCase()).length===1).length===1);
+        const pickWrap=$('#import-pick-wrap');
+        if (needsPick && candidates.length) {
+          if (!pickWrap.querySelector('#import-pick')) {
+            pickWrap.innerHTML=fld('import-pick','Welk dorp is deze verzamelplaats?',`<select id="import-pick" name="pick">${candidates.map(v=>opt(v.x+'|'+v.y,`${v.name || 'Dorp'} ${xy(v.x,v.y)}${v.owner?' · '+v.owner:''}`)).join('')}</select>`);
+          }
+        } else pickWrap.innerHTML='';
+        const pick=needsPick ? (fd.pick || pickWrap.querySelector('select')?.value || '') : '';
+        if (!fd.lines.trim()) { batch=[]; $('#import-result').innerHTML=''; return; }
+        if (parsed.kind==='empty' || !parsed.rows.length) {
+          batch=[{error:'Geen troepen herkend. Plak de hele verzamelplaats of het Plus-overzicht, of een tabel met zes kolommen.'}];
+        } else {
+          batch=parsed.rows.slice(0,100).map(row=>bindRow(row,people,reports,used,pick));
+        }
         $('#import-result').innerHTML=batch.map((r,i)=>`<p class="note ${r.error?'err':''}">${i+1}. ${esc(r.error || (r.op.id?'Bijwerken · ':'Nieuw · ')+r.summary)}</p>`).join('');
       },
       async onSubmit() {
-        if (!batch.length || batch.length>100 || batch.some(r=>r.error)) throw new Error('Controleer alle regels voordat je de opgaven bewaart.');
+        if (!batch.length || batch.length>100 || batch.some(r=>r.error)) throw new Error('Controleer de herkende dorpen voordat je de opgaven bewaart.');
         await write(batch.map(r=>r.op),true);
         toast(batch.length+' opgaven opgeslagen.');
       }});

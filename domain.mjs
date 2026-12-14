@@ -28,10 +28,10 @@ const fields = {
   donations: 'goalId memberId amount',
   events: 'title start end note location closed', polls: 'title options deadline closed',
   messages: 'body channel', responses: 'topic targetId memberId choice round',
-  troops: 'memberId x y vName speed ts infantry cavalry attack scouts crop note available'
+  troops: 'memberId x y vName speed ts infantry cavalry attack scouts crop note available detail hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10'
 };
-const numbers = new Set(('amount uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts').split(' '));
-const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available']);
+const numbers = new Set(('amount uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10').split(' '));
+const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail']);
 const structures = new Set(['villages', 'checklist', 'options']);
 const parents = { defense_resp: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
 const topics = ['tasks', 'announcements', 'events', 'polls'];
@@ -209,6 +209,15 @@ export function applyOps(db, me, ops) {
       position();
       requireThat(next.speed == null || next.speed > 0 && next.speed <= 10000,'Controleer je traagste verdediger.');
       for (const k of Object.keys(TROOPS)) requireThat(int(next[k]), 'Vul hele aantallen in vanaf nul.');
+      const slots = Array.from({ length: 10 }, (_, i) => 'u' + (i + 1));
+      if (next.detail) {
+        for (const k of slots) requireThat(int(next[k]), 'Vul de tien eenheden in als hele getallen.');
+        requireThat(int(next.hero ?? 0, 0, 99), 'Controleer het aantal helden.');
+        next.hero = next.hero ?? 0;
+      } else {
+        for (const k of slots) requireThat(next[k] == null || int(next[k]), 'Vul de tien eenheden in als hele getallen.');
+        requireThat(next.hero == null || int(next.hero, 0, 99), 'Controleer het aantal helden.');
+      }
       unique(r => r.x === next.x && r.y === next.y, 'Dit dorp heeft al een opgave. Werk die bij.');
       if (d) permit(next.memberId === d.memberId);
     }
