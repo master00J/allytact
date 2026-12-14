@@ -1,0 +1,45 @@
+// De server gebruikt dezelfde rollen als de knoppen in de browser.
+export const ROLES = { leider: 'Leider', diplomaat: 'Diplomaat', aanvalsleider: 'Aanvalsleider', verdedigingsleider: 'Verdedigingsleider', lid: 'Lid' };
+export const LEADS = ['leider', 'diplomaat', 'aanvalsleider', 'verdedigingsleider'];
+export const COMMAND = ['leider', 'aanvalsleider', 'verdedigingsleider'];
+const rule = (create = 'all', manage = ['leider']) => ({ create, manage });
+const attack = ['leider', 'aanvalsleider'];
+const defense = ['leider', 'verdedigingsleider'];
+const diplo = ['leider', 'diplomaat'];
+export const RULES = {
+  settings: rule(['leider']), announcements: rule(LEADS), tasks: rule(LEADS),
+  defense: rule('all', defense), defense_resp: rule('all', defense),
+  ops: rule(attack, attack), ops_part: rule('all', attack),
+  resreq: rule(), respledge: rule(), diplo: rule(diplo, diplo), goals: rule(['leider']),
+  claims: rule(), marks: rule(LEADS, attack), recruits: rule('all', diplo),
+  donations: rule(), events: rule(LEADS), polls: rule(LEADS), messages: rule(), responses: rule('all', []),
+  troops: rule('all', COMMAND)
+};
+export const LABELS = {
+  members: 'Lid', settings: 'Instellingen', announcements: 'Aankondiging', tasks: 'Taak',
+  defense: 'Oproep', defense_resp: 'Hulp', ops: 'Operatie', ops_part: 'Golf',
+  resreq: 'Verzoek', respledge: 'Toezegging', diplo: 'Diplomatie', goals: 'Doel',
+  claims: 'Plek', marks: 'Markering', recruits: 'Kandidaat', events: 'Afspraak',
+  donations: 'Bijdrage', polls: 'Stemming', messages: 'Bericht', responses: 'Reactie', troops: 'Troepenopgave'
+};
+export const BALLOT = { yes: 'Aanwezig', maybe: 'Misschien', no: 'Afwezig' };
+export const TROOPS = { infantry: 'Verdediging te voet', cavalry: 'Verdediging te paard', attack: 'Aanval', scouts: 'Verkenners', crop: 'Graan beschikbaar' };
+export const allowed = (col, role) => {
+  const r = RULES[col];
+  return !!r && (r.create === 'all' || r.create.includes(role) || r.manage.includes(role));
+};
+export function editable(col, role, me, d) {
+  const r = RULES[col];
+  if (!r || !d) return false;
+  if (r.manage.includes(role)) return true;
+  if (['troops','ops_part','defense_resp','resreq','respledge','donations'].includes(col)) return (d.memberId || d.by) === me;
+  if (col === 'claims' && d.for) return d.for === me;
+  return allowed(col,role) && d.by === me;
+}
+export function visible(me, col, id, d) {
+  if (!me.approved) return col === 'members' && id === me.id;
+  if (col === 'members' && !d.approved && me.role !== 'leider') return false;
+  if (col === 'troops') return d.memberId === me.id || COMMAND.includes(me.role);
+  if (col === 'messages' && d.channel === 'leiding') return LEADS.includes(me.role);
+  return true;
+}

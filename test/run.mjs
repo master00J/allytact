@@ -1,0 +1,185 @@
+// Tests zonder extra pakketten: rekenregels, en de server met een lokale testkaart (geen verkeer naar Travian).
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import * as C from '../public/calc.js';
+
+let passed = 0;
+const t = async (name, fn) => { try { await fn(); passed++; console.log('  ok  ' + name); } catch (e) { console.log('  FOUT ' + name); throw e; } };
+
+console.log('Rekenregels');
+await t('afstand loopt rond de kaartrand', () => {
+  assert.equal(C.dist({ x: 0, y: 0 }, { x: 3, y: 4 }), 5);
+  assert.equal(C.dist({ x: 200, y: 0 }, { x: -200, y: 0 }), 1);
+});
+await t('looptijd zonder en met toernooiveld', () => {
+  assert.equal(C.travelSec(12, 6), 7200);
+  // 40 velden met snelheid 4 en toernooiveld 10: 20/4 u + 20/(4*3) u = 5 u + 1 u 40 m
+  assert.equal(C.travelSec(40, 4, 10), 5 * 3600 + 6000);
+  assert.equal(C.travelSec(15, 4, 10), C.travelSec(15, 4, 0));
+});
+await t('tijdsduur lezen en schrijven', () => {
+  assert.equal(C.parseDuration('1:24:30'), 5070);
+  assert.equal(C.parseDuration('24:30'), 1470);
+  assert.ok(Number.isNaN(C.parseDuration('abc')));
+  assert.equal(C.fmtDuration(5070), '1:24:30');
+  assert.equal(C.fmtDuration(-65), '−0:01:05');
+});
+await t('coördinaten herkennen', () => {
+  assert.deepEqual(C.parseXY('(12|-34)'), { x: 12, y: -34 });
+  assert.deepEqual(C.parseXY('‭(‭−5‬|‭7‬)‬'), { x: -5, y: 7 });
+  assert.deepEqual(C.parseXY('Dorp 2 (12|-34)'), { x: 12, y: -34 });
+  assert.deepEqual(C.parseXY('12 -34'), { x: 12, y: -34 });
+  assert.equal(C.parseXY('Dorp 2'), null);
+  assert.equal(C.parseXY('300|1'), null);
+});
+await t('servertijd heen en terug', () => {
+  const ms = Date.UTC(2026, 11, 13, 21, 4, 5);
+  assert.equal(C.toLocalInput(ms, 60), '2026-12-13T22:04:05');
+  assert.equal(C.fromLocalInput('2026-12-13T22:04:05', 60), ms);
+  assert.equal(C.fmtClock(ms, 0), '21:04:05');
+});
+await t('handelaren en ambassade', () => {
+  assert.deepEqual(C.merchants(6, 1600), { count: 3, capacity: 750, speed: 16 });
+  assert.equal(C.embassyCapacity(3), 9);
+  assert.equal(C.embassyCapacity(25), 60);
+});
+
+console.log('Server');
+const MAP = [
+  "INSERT INTO `x_world` VALUES (1,10,10,6,101,'Thebe',501,'Leider',0,'',120,NULL,TRUE,NULL,NULL,NULL);",
+  "INSERT INTO `x_world` VALUES (2,14,9,3,102,'Gallia',502,'Lid Een',0,'',80,NULL,TRUE,NULL,NULL,NULL);",
+  "INSERT INTO `x_world` VALUES (3,20,20,2,103,'O\\'Brien`s dorp',503,'Buurman',7,'VIJ',300,NULL,TRUE,NULL,NULL,NULL);",
+  "INSERT INTO `x_world` VALUES (4,-3,5,7,104,'Steppe, oost',504,'Vrije Hun',0,'',45,NULL,TRUE,NULL,NULL,NULL);"
+].join('\n');
+const stub = http.createServer((req, res) => {
+  if (req.url === '/map.sql') { res.end(MAP); return; }
+  res.statusCode = 404; res.end();
+});
+await new Promise(r => stub.listen(0, '127.0.0.1', r));
+const stubUrl = 'http://127.0.0.1:' + stub.address().port;
+
+const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'alliantie-test-'));
+process.env.DATA_DIR = dir;
+process.env.PORT = '0';
+process.env.WORLD_URL = stubUrl;
+process.env.OFFLINE = '0';
+process.env.HOST = '127.0.0.1';
+const { start, parseMapSql } = await import('../server.mjs?t=' + Date.now());
+const server = await start();
+const base = 'http://127.0.0.1:' + server.address().port;
+
+async function call(p, body, token) {
+  const r = await fetch(base + p, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+const w = (token, ops) => call('/api/write', { ops }, token);
+
+await t('map.sql lezen, ook met komma en aanhalingsteken in namen', () => {
+  const v = parseMapSql(MAP);
+  assert.equal(v.length, 4);
+  assert.equal(v[2][4], "O'Brien`s dorp");
+  assert.equal(v[3][4], 'Steppe, oost');
+  assert.deepEqual(v[0].slice(0, 3), [10, 10, 6]);
+  assert.equal(v[0][10], 1);
+});
+
+let lead, lid, lidId, leadId;
+await t('inrichten maakt de eerste speler leider', async () => {
+  assert.equal((await call('/api/state')).body.setup, false);
+  const r = await call('/api/setup', { name: 'Zonnevolk', tag: 'ZON', playerName: 'Leider', uid: 501, tribe: 6, joinCode: 'geheim123' });
+  assert.equal(r.status, 200);
+  lead = r.body.token; leadId = r.body.memberId;
+  assert.equal((await call('/api/setup', { name: 'x', playerName: 'y', joinCode: 'zzzzzz' })).status, 409);
+});
+await t('aanmelden vraagt de juiste code en geen dubbele naam', async () => {
+  assert.equal((await call('/api/join', { joinCode: 'fout', playerName: 'Lid Een' })).status, 403);
+  assert.equal((await call('/api/join', { joinCode: 'geheim123', playerName: 'leider' })).status, 409);
+  const r = await call('/api/join', { joinCode: 'geheim123', playerName: 'Lid Een', uid: 502, tribe: 3 });
+  assert.equal(r.status, 200);
+  lid = r.body.token; lidId = r.body.memberId;
+});
+await t('wachtend lid ziet alleen eigen gegevens en kan niets plaatsen', async () => {
+  await w(lead, [{ op: 'set', col: 'announcements', data: { title: 'Welkom' } }]);
+  const s = await call('/api/sync?since=0', null, lid);
+  assert.ok(s.body.changes.every(c => (c.col === 'members' && c.id === lidId) || c.col === 'settings'));
+  assert.equal((await w(lid, [{ op: 'set', col: 'defense', data: { x: 1 } }])).status, 403);
+  assert.equal((await call('/api/world', null, lid)).status, 200);
+});
+await t('leider laat toe; lid kan zijn rol niet zelf veranderen', async () => {
+  const s = await call('/api/sync?since=0', null, lead);
+  const m = s.body.changes.find(c => c.col === 'members' && c.id === lidId);
+  assert.equal((await w(lead, [{ op: 'merge', col: 'members', id: lidId, ifV: m.v, data: { approved: true } }])).status, 200);
+  assert.equal((await w(lid, [{ op: 'merge', col: 'members', id: lidId, data: { role: 'leider' } }])).status, 403);
+  assert.equal((await w(lid, [{ op: 'merge', col: 'members', id: lidId, data: { status: 'vakantie', sitter: 'Leider' } }])).status, 200);
+  assert.equal((await w(lid, [{ op: 'merge', col: 'members', id: leadId, data: { status: 'weg' } }])).status, 403);
+});
+await t('rechten per rol', async () => {
+  assert.equal((await w(lid, [{ op: 'set', col: 'ops', data: { name: 'x' } }])).status, 403);
+  assert.equal((await w(lid, [{ op: 'set', col: 'diplo', data: { tag: 'x' } }])).status, 403);
+  const d = await w(lid, [{ op: 'set', col: 'defense', id: 'call1', data: { memberId: lidId, x: 14, y: 9, arrival: Date.now() + 3600000 } }]);
+  assert.equal(d.status, 200);
+  assert.equal((await w(lead, [{ op: 'merge', col: 'defense', id: 'call1', data: { status: 'gesloten' } }])).status, 200);
+  const op = await w(lead, [{ op: 'set', col: 'ops', id: 'op1', data: { name: 'Zonsopgang', tx: 20, ty: 20, landing: Date.now() + 7200000 } }]);
+  assert.equal(op.status, 200);
+  assert.equal((await w(lid, [{ op: 'merge', col: 'ops', id: 'op1', data: { name: 'gekaapt' } }])).status, 403);
+  assert.equal((await w(lid, [{ op: 'set', col: 'ops_part', id: 'p1', data: { opId: 'op1', memberId: lidId, fx: 14, fy: 9, speed: 4 } }])).status, 200);
+});
+await t('maker en tijd kunnen niet vervalst worden', async () => {
+  await w(lid, [{ op: 'set', col: 'resreq', id: 'rq1', data: { wood: 500, by: leadId, at: 1 } }]);
+  const s = await call('/api/sync?since=0', null, lead);
+  const rq = s.body.changes.find(c => c.id === 'rq1');
+  assert.equal(rq.data.by, lidId);
+  assert.ok(rq.data.at > 1000);
+});
+await t('toezegging: aanvrager mag alleen "binnen" zetten', async () => {
+  await w(lead, [{ op: 'set', col: 'respledge', id: 'pl1', data: { reqId: 'rq1', wood: 500 } }]);
+  assert.equal((await w(lid, [{ op: 'merge', col: 'respledge', id: 'pl1', data: { received: true } }])).status, 200);
+  assert.equal((await w(lid, [{ op: 'merge', col: 'respledge', id: 'pl1', data: { wood: 1 } }])).status, 403);
+});
+await t('gelijktijdige wijziging wordt geweigerd', async () => {
+  await w(lead, [{ op: 'set', col: 'goals', id: 'g1', data: { title: 'A', target: 10 } }]);
+  assert.equal((await w(lead, [{ op: 'merge', col: 'goals', id: 'g1', ifV: 1, data: { title: 'B' } }])).status, 200);
+  assert.equal((await w(lead, [{ op: 'merge', col: 'goals', id: 'g1', ifV: 1, data: { title: 'C' } }])).status, 409);
+});
+await t('gedeelde plek kan iemand anders voor zichzelf nemen, maar niet afpakken', async () => {
+  await w(lead, [{ op: 'set', col: 'claims', id: 'c_1_1', data: { x: 1, y: 1, type: '15c', for: '' } }]);
+  assert.equal((await w(lid, [{ op: 'merge', col: 'claims', id: 'c_1_1', data: { for: lidId } }])).status, 200);
+  await w(lead, [{ op: 'set', col: 'claims', id: 'c_2_2', data: { x: 2, y: 2, type: '9c', for: leadId } }]);
+  assert.equal((await w(lid, [{ op: 'merge', col: 'claims', id: 'c_2_2', data: { for: lidId } }])).status, 403);
+});
+await t('toegangscode alleen voor de leider, geen koppeling met een spelbot', async () => {
+  assert.equal((await call('/api/joincode', null, lid)).status, 403);
+  assert.equal((await call('/api/joincode', null, lead)).body.joinCode, 'geheim123');
+  assert.equal((await call('/api/bot', null, lid)).status, 404);
+  assert.equal((await call('/api/bot', null, lead)).status, 404);
+});
+await t('wereldkaart met groei-informatie', async () => {
+  const r = await call('/api/world', null, lead);
+  assert.equal(r.body.villages.length, 4);
+  assert.equal(r.body.growth['501'].pop, 120);
+});
+await t('koppelcode geeft een tweede apparaat toegang, één keer', async () => {
+  const c = await call('/api/linkcode', {}, lid);
+  const r = await call('/api/link', { code: c.body.code });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.memberId, lidId);
+  assert.equal((await call('/api/link', { code: c.body.code })).status, 403);
+});
+await t('laatste leider kan niet weg; verwijderd lid verliest toegang', async () => {
+  assert.equal((await w(lead, [{ op: 'delete', col: 'members', id: leadId }])).status, 403);
+  assert.equal((await w(lead, [{ op: 'delete', col: 'members', id: lidId }])).status, 200);
+  assert.equal((await call('/api/sync?since=0', null, lid)).status, 401);
+});
+await t('gegevens blijven bewaard op schijf', async () => {
+  await new Promise(r => setTimeout(r, 400));
+  const db = JSON.parse(await fs.readFile(path.join(dir, 'db.json'), 'utf8'));
+  assert.ok(db.docs.ops.op1);
+  assert.equal(JSON.stringify(db.auth).includes(lead), false, 'tokens staan alleen gehasht op schijf');
+});
+
+server.close(); stub.close();
+await fs.rm(dir, { recursive: true, force: true });
+console.log(`\n${passed} tests geslaagd`);

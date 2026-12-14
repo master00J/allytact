@@ -1,0 +1,342 @@
+import crypto from 'node:crypto';
+import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, allowed, editable, visible } from './public/policy.js';
+
+export const newId = () => crypto.randomBytes(8).toString('base64url');
+export const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{2,40}$/.test(id) && !(id in Object.prototype);
+export function requireThat(ok, message, status = 400) {
+  if (!ok) throw Object.assign(new Error(message), { status });
+}
+const permit = (ok, message = 'Je rol mag dit niet wijzigen.') => requireThat(ok, message, 403);
+const conflict = (ok, message) => requireThat(ok, message, 409);
+const int = (v, min = 0, max = 1e9) => Number.isSafeInteger(v) && v >= min && v <= max;
+const coord = v => int(v, -200, 200);
+const date = v => int(v, 1, 8640000000000000);
+const self = 'name uid tribe status activeHours sitter note villages ts away';
+const res = ['wood', 'clay', 'iron', 'crop'];
+const fields = {
+  members: self + ' role approved',
+  settings: 'name tag aid embassy tzOffset worldSpeed founded checklist autoRoster',
+  announcements: 'title body pinned', tasks: 'title assignee due note repeat',
+  defense: 'memberId vName x y arrival attacker ax ay kind waves need note status needUnits needCrop',
+  defense_resp: 'callId memberId fromName fx fy unit speed ts boots standard artefact exact troops sendAt eta sent units crop',
+  ops: 'name tx ty target landing kind note status',
+  ops_part: 'opId memberId fromName fx fy unit speed ts boots standard artefact exact wave troops sent offset',
+  resreq: 'memberId vName x y reason deadline wood clay iron crop status',
+  respledge: 'reqId memberId sent received wood clay iron crop fromName fx fy exact',
+  diplo: 'tag name status since contact note aid review',
+  goals: 'title metric target current deadline', claims: 'x y type note for',
+  marks: 'x y kind label', recruits: 'name uid x y status note owner followup',
+  donations: 'goalId memberId amount',
+  events: 'title start end note location closed', polls: 'title options deadline closed',
+  messages: 'body channel', responses: 'topic targetId memberId choice round',
+  troops: 'memberId x y vName speed ts infantry cavalry attack scouts crop note available'
+};
+const numbers = new Set(('amount uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts').split(' '));
+const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available']);
+const structures = new Set(['villages', 'checklist', 'options']);
+const parents = { defense_resp: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
+const topics = ['tasks', 'announcements', 'events', 'polls'];
+const clean = (col, obj) => {
+  requireThat(obj && typeof obj === 'object' && !Array.isArray(obj), 'Ongeldige invoer.');
+  const result = {};
+  for (const [k,v] of Object.entries(obj)) {
+    if (['at','by','upd','id','_v'].includes(k)) continue;
+    requireThat(fields[col].split(' ').includes(k), 'Onbekend veld ' + k + '.');
+    if (v !== null && !structures.has(k)) {
+      const num = numbers.has(k) || (col === 'goals' && k === 'target') || (col !== 'goals' && k === 'deadline');
+      const type = num ? 'number' : flags.has(k) ? 'boolean' : 'string';
+      requireThat(typeof v === type && (!num || Number.isFinite(v)), 'Ongeldige waarde voor ' + k + '.');
+      if (type === 'string') requireThat(v.length <= 4000, 'Tekst is langer dan 4000 tekens.');
+      if (['x','y','fx','fy','tx','ty','ax','ay'].includes(k)) requireThat(coord(v), 'Gebruik coördinaten van −200 tot 200.');
+      if (['ts','embassy'].includes(k)) requireThat(int(v,0,20), 'Gebruik een niveau van 0 tot 20.');
+      if (['uid','aid'].includes(k)) requireThat(int(v,1), 'Ongeldig spelnummer.');
+    }
+    result[k] = v;
+  }
+  return result;
+};
+
+export function log(db, who, col, action, label) {
+  db.activity ||= [];
+  db.activity.unshift({ at: Date.now(), who, col, action, label: String(label || LABELS[col]).slice(0,100) });
+  db.activity.length = Math.min(250, db.activity.length);
+}
+
+// Alle controles gebeuren op een werkversie. Ook gekoppelde rijen worden samen opgeslagen.
+export function applyOps(db, me, ops) {
+  requireThat(Array.isArray(ops) && ops.length && ops.length <= 100, 'Ongeldige opdracht.');
+  const draft = { ...db, docs: { ...db.docs }, activity: [...(db.activity || [])] };
+  const table = c => {
+    if (!draft.docs[c] || draft.docs[c] === db.docs[c]) draft.docs[c] = { ...db.docs[c] };
+    return draft.docs[c];
+  };
+  const get = (c,id) => {
+    const d = validId(id) && table(c)[id];
+    return d && !d.del ? d : null;
+  };
+  const all = c => Object.entries(table(c)).filter(([,d]) => !d.del);
+  const related = (c, match) => all(c).filter(([,d]) => match(d.data));
+  const person = id => get('members', id)?.data.approved;
+  const erase = (c,id) => {
+    const d = get(c,id);
+    if (d) table(c)[id] = { v: d.v+1, rev: ++draft.rev, del: true };
+  };
+  function cascade(c,id) {
+    for (const [child,[parent,key]] of Object.entries(parents)) {
+      if (c === parent) for (const [k] of related(child, row => row[key] === id)) erase(child,k);
+    }
+    if (c === 'goals') for (const [k] of related('donations',r=>r.goalId===id)) erase('donations',k);
+    if (topics.includes(c)) for (const [k] of related('responses', r => r.topic === c && r.targetId === id)) erase('responses', k);
+    if (c === 'members') {
+      const removed=get('members',id).data;
+      if (removed.uid) draft.skipRoster={...draft.skipRoster,[removed.uid]:true};
+      if (draft.secret.keys) draft.secret = { ...draft.secret, keys: Object.fromEntries(Object.entries(draft.secret.keys).filter(([,owner]) => owner !== id)) };
+      draft.auth = Object.fromEntries(Object.entries(draft.auth).filter(([,a]) => a.memberId !== id));
+      for (const [k] of related('troops', r => r.memberId === id)) erase('troops',k);
+      for (const [k] of related('claims', r => r.for === id)) erase('claims',k);
+    }
+  }
+
+  function authorize(c,id,d,del,patch) {
+    const keys = Object.keys(patch);
+    if (c === 'members') {
+      if (!d) return permit(me.approved && me.role === 'leider' && keys.every(k => self.split(' ').includes(k)), 'Alleen de leider mag een beheerprofiel maken.');
+      permit(me.approved && me.role === 'leider' || (id === me.id && (del || keys.every(k => self.split(' ').includes(k)))), 'Alleen de leider mag deze ledengegevens wijzigen.');
+      return;
+    }
+    permit(me.approved, 'Je aanmelding wacht nog op goedkeuring.');
+    if (c === 'settings') permit(id === 'alliance' && !del && me.role === 'leider');
+    if (!d) return permit(allowed(c,me.role));
+    permit(visible(me,c,id,d));
+    if (c === 'responses') return permit(d.by === me.id);
+    if (['troops','ops_part','defense_resp','resreq','respledge'].includes(c) && d.memberId === me.id) return;
+    if (c === 'respledge' && !del && keys.length === 1 && 'received' in patch && get('resreq',d.reqId)?.data.memberId === me.id) return;
+    if (c === 'claims' && d.for && d.for !== me.id && me.role !== 'leider') permit(false, 'Deze plek is al gereserveerd.');
+    if (c === 'claims' && (del && d.for === me.id || !del && !d.for && keys.length === 1 && patch.for === me.id)) return;
+    if (c === 'defense' && d.memberId === me.id) return;
+    if (c === 'respledge' && !del && keys.length === 1 && 'received' in patch && !get('resreq',d.reqId)?.data.memberId && get('resreq',d.reqId)?.data.by === me.id) return;
+    permit(editable(c, me.role, me.id, d));
+  }
+
+  function validate(c,id,d,next,patch) {
+    const unique = (pred,msg) => conflict(!related(c,pred).some(([k]) => k !== id), msg);
+    const text = (k,max = 120) => {
+      const v = next[k]?.trim();
+      requireThat(v && v.length <= max, 'Vul een geldige tekst in (maximaal ' + max + ' tekens).');
+      next[k] = v;
+    };
+    const position = (x='x',y='y') => requireThat(coord(next[x]) && coord(next[y]), 'Vul geldige coördinaten in.');
+    if ('memberId' in next || ['troops','defense','responses','resreq','donations'].includes(c) || Object.hasOwn(parents,c)) {
+      const owner = next.memberId || (d?.memberId ?? next.by);
+      permit(owner === me.id || RULES[c].manage.includes(me.role) || (d && c === 'respledge' && owner === d.memberId), 'Je mag alleen voor jezelf reageren.');
+      if (c !== 'defense') permit(owner === (d?.memberId || next.by) || (!d && RULES[c].manage.includes(me.role)));
+      requireThat(person(owner), 'Kies een toegelaten lid.');
+      next.memberId = owner;
+    }
+    if (c === 'members') {
+      if (!d) Object.assign(next,{role:'lid',approved:true,managed:true,joined:Date.now(),by:id,status:'actief'});
+      if (next.managed) permit(next.role !== 'leider','Koppel eerst het apparaat van dit lid.');
+      text('name',40);
+      if (next.uid && next.approved) unique(m => m.approved && Number(m.uid) === next.uid, 'Deze speler is al aan een ander lid gekoppeld.');
+      if (next.uid && next.approved && draft.skipRoster?.[next.uid]) {
+        draft.skipRoster={...draft.skipRoster};
+        delete draft.skipRoster[next.uid];
+      }
+      requireThat(next.name.length >= 2, 'Gebruik minstens twee tekens voor je naam.');
+      unique(m => m.name.toLowerCase() === next.name.toLowerCase(), 'Deze naam is al in gebruik.');
+      permit(Object.hasOwn(ROLES,next.role) && typeof next.approved === 'boolean', 'Ongeldige rol of toelating.');
+      if (next.villages != null) {
+        const vs = next.villages;
+        requireThat(Array.isArray(vs) && vs.length <= 30 && vs.every(v => v && coord(v.x) && coord(v.y) && typeof v.name === 'string' && v.name.length <= 40), 'Controleer je dorpen.');
+        requireThat(new Set(vs.map(v => v.x + '|' + v.y)).size === vs.length, 'Dit dorp staat er twee keer in.');
+        next.villages = vs.map(({x,y,name}) => ({x,y,name}));
+      }
+    }
+    if (c === 'settings') {
+      text('name',40);
+      requireThat([1,2,3,5,10].includes(next.worldSpeed) && int(next.tzOffset,-720,840), 'Ongeldige wereldsnelheid of tijdzone.');
+      requireThat(!next.autoRoster || int(next.aid,1),'Kies eerst je alliantie op de kaart.');
+      const ck = next.checklist;
+      requireThat(ck && typeof ck === 'object' && !Array.isArray(ck) && Object.values(ck).every(v => typeof v === 'boolean'), 'Ongeldige checklist.');
+    }
+    if (topics.includes(c) || c === 'goals') text('title');
+    if (c === 'goals') {
+      requireThat(next.target > 0 && (next.current ?? 0)>=0, 'Vul een positieve streefwaarde in.');
+      if (d?.metric==='donation' && next.metric!=='donation') conflict(!related('donations',r=>r.goalId===id).length, 'Er staan al bijdragen op dit doel.');
+    }
+    if (c === 'donations') {
+      requireThat(get('goals',next.goalId)?.data.metric === 'donation', 'Kies een actief donatiedoel.');
+      permit(!d, 'Verwijder de bijdrage om een fout te corrigeren.');
+      requireThat(int(next.amount,1), 'Gebruik een positief, heel aantal.');
+    }
+    if (c === 'tasks') {
+      requireThat(next.assignee === 'iedereen' || person(next.assignee), 'Kies een lid voor de taak.');
+      requireThat(['','daily','weekly'].includes(next.repeat || ''),'Onbekende herhaling.');
+      if (next.due || next.repeat) {
+        requireThat(/^\d{4}-\d{2}-\d{2}$/.test(next.due) && Number.isFinite(Date.parse(next.due)) &&
+          new Date(next.due).toISOString().slice(0,10) === next.due, 'Kies een geldige deadline voor de taak.');
+      }
+      if (d && d.assignee !== next.assignee) { next.done = false; delete next.doneBy; delete next.doneAt; }
+    }
+    if (c === 'messages') {
+      text('body',1600);
+      permit(next.channel === 'alliantie' || (next.channel === 'leiding' && LEADS.includes(me.role)));
+      permit(!d, 'Verwijder dit bericht om het te corrigeren.');
+    }
+    if (c === 'events') requireThat(date(next.start) && (!next.end || date(next.end) && next.end > next.start), 'Kies een geldige begin- en eindtijd.');
+    if (c === 'polls') {
+      const options = next.options;
+      requireThat(Array.isArray(options) && options.length >= 2 && options.length <= 8 && options.every(v => typeof v === 'string' && v.trim() && v.length <= 100) && new Set(options.map(v => v.trim().toLowerCase())).size === options.length, 'Geef twee tot acht verschillende opties.');
+      requireThat(!next.deadline || date(next.deadline), 'Ongeldige sluitingstijd.');
+      if (d) permit(Object.keys(patch).every(k => k === 'closed'), 'De stemopties liggen vast.');
+    }
+    if (topics.includes(c)) {
+      const updated = d && Object.keys(patch).some(k => !['closed','pinned','repeat'].includes(k) && (d[k] ?? '') !== (next[k] ?? ''));
+      next.round = (d?.round || 1) + (updated ? 1 : 0);
+    }
+    if (c === 'responses') {
+      const { topic, targetId, choice, round } = next;
+      requireThat(topics.includes(topic), 'Onbekende reactie.');
+      const target = get(topic,targetId)?.data;
+      conflict(target && (target.round || 1) === round, 'Het onderwerp is gewijzigd. Bekijk het opnieuw.');
+      permit(!d || (d.targetId === targetId && d.topic === topic));
+      permit(!target.closed && !(topic === 'polls' && target.deadline && target.deadline <= Date.now()), 'De inschrijvingen zijn gesloten.');
+      if (topic === 'tasks') permit([me.id,'iedereen'].includes(target.assignee), 'Deze taak is voor iemand anders.');
+      const ok = topic === 'polls' ? target.options.includes(choice) : topic === 'events' ? Object.hasOwn(BALLOT,choice) : choice === (topic === 'tasks' ? 'done' : 'read');
+      requireThat(ok, 'Ongeldige reactie.');
+      unique(r => r.topic === topic && r.targetId === targetId && r.by === me.id, 'Je hebt al gereageerd.');
+    }
+    if (c === 'troops') {
+      position();
+      requireThat(next.speed == null || next.speed > 0 && next.speed <= 10000,'Controleer je traagste verdediger.');
+      for (const k of Object.keys(TROOPS)) requireThat(int(next[k]), 'Vul hele aantallen in vanaf nul.');
+      unique(r => r.x === next.x && r.y === next.y, 'Dit dorp heeft al een opgave. Werk die bij.');
+      if (d) permit(next.memberId === d.memberId);
+    }
+    if (c === 'claims' || c === 'marks') {
+      position();
+      unique(r => r.x === next.x && r.y === next.y, 'Deze plek staat al op de kaart.');
+      if (c === 'claims' && next.for) permit(next.for === me.id || me.role === 'leider' && person(next.for));
+    }
+    if (c === 'diplo') {
+      text('tag',12);
+      unique(r => r.tag.toLowerCase() === next.tag.toLowerCase(), 'Deze alliantie staat er al in.');
+    }
+    if (c === 'recruits') {
+      text('name',40);
+      unique(r => r.name.toLowerCase() === next.name.toLowerCase(), 'Deze kandidaat staat al op de lijst.');
+    }
+    if (c === 'defense') {
+      position();
+      requireThat(date(next.arrival) && int(next.waves ?? 1,1,99) && int(next.needUnits ?? 0) && int(next.needCrop ?? 0), 'Controleer de aankomst, golven en aantallen.');
+      if (d && (d.x !== next.x || d.y !== next.y)) conflict(!related('defense_resp', r => r.callId === id).length, 'Er is al hulp onderweg. Maak een aparte oproep voor het andere dorp.');
+    }
+    if (c === 'ops') {
+      text('name',40); position('tx','ty');
+      requireThat(date(next.landing), 'Ongeldige landingstijd.');
+      if (d && (d.tx !== next.tx || d.ty !== next.ty || d.landing !== next.landing)) conflict(!related('ops_part', r => r.opId === id && r.sent).length, 'Er is al een golf verstuurd. Maak een nieuwe operatie.');
+    }
+    if (Object.hasOwn(parents,c)) {
+      const [parent,key,closed] = parents[c], p = get(parent,next[key])?.data;
+      conflict(p && p.status !== closed, 'Dit onderdeel is al gesloten of verwijderd.');
+      permit(!d || d[key] === next[key]);
+      if (c !== 'respledge') {
+        position('fx','fy');
+        requireThat(next.speed > 0 && next.speed <= 10000, 'Controleer de snelheid.');
+        requireThat(int(next.boots ?? 0,0,100) && int(next.standard ?? 0,0,100) && [1,1.5,2].includes(next.artefact ?? 1) && int(next.exact ?? 0,0,8640000), 'Ongeldige looptijd of bonus.');
+        if (c === 'ops_part') requireThat(int(next.offset ?? 0,0,3600), 'Golfvertraging moet tussen 0 en 3600 seconden liggen.');
+        else requireThat(date(next.sendAt) && date(next.eta) && next.eta >= next.sendAt && int(next.units ?? 0) && int(next.crop ?? 0), 'Controleer de hulp en de aankomst.');
+      } else {
+        requireThat(int(next.exact ?? 0,0,8640000),'Controleer de reistijd.');
+        if (next.fx!=null || next.fy!=null) position('fx','fy');
+        if (next.sent && !d?.sent) next.sentAt=Date.now();
+        if (!next.sent) delete next.sentAt;
+        const recipient = p.memberId || p.by;
+        permit(recipient !== next.memberId || !!d);
+        if (next.received !== d?.received && (next.received || d?.received)) permit(me.role === 'leider' || me.id === recipient);
+        if (d?.received) permit(me.role === 'leider' || me.id === recipient);
+        const others = related(c, r => r.reqId === next.reqId).filter(([k]) => k !== id);
+        for (const k of res) conflict((next[k] || 0) + others.reduce((n,[,r]) => n + (r.data[k] || 0),0) <= (p[k] || 0), 'Er is al genoeg toegezegd. Bekijk de openstaande aantallen opnieuw.');
+      }
+    }
+    if (c === 'resreq' || c === 'respledge') {
+      requireThat(res.every(k => int(next[k] ?? 0)) && res.some(k => next[k] > 0), 'Vul positieve aantallen grondstoffen in.');
+      if (c==='resreq') {
+        if (next.x!=null || next.y!=null) position();
+        requireThat(!next.deadline || date(next.deadline),'Ongeldige deadline.');
+      }
+      if (c === 'resreq' && d) {
+        const existing = related('respledge', r => r.reqId === id);
+        if (existing.length && Object.keys(patch).some(k => k !== 'status')) {
+          conflict(d.x === next.x && d.y === next.y && res.every(k => existing.reduce((n,[,r]) => n + (r.data[k] || 0),0) <= (next[k] || 0)), 'Behoud het dorp en de al toegezegde aantallen.');
+        }
+      }
+    }
+  }
+
+  const results = [];
+  for (const o of ops) {
+    requireThat(o && typeof o.col === 'string' && Object.hasOwn(fields,o.col) && ['set','merge','delete'].includes(o.op), 'Onbekende opdracht.');
+    const c = o.col, id = o.id ?? newId(), del = o.op === 'delete';
+    if (c === 'members' && o.op === 'set' && o.id != null) conflict(false,'Het profielnummer wordt automatisch gekozen.');
+    requireThat(validId(id), 'Ongeldig id.');
+    const prev = get(c,id), d = prev?.data;
+    conflict(o.op === 'set' ? !d : !!d, d ? 'Dit bestaat al.' : 'Dit onderdeel bestaat niet meer.');
+    if (o.ifV != null) conflict(o.ifV === prev?.v, 'Dit is intussen gewijzigd. Bekijk de nieuwe versie en probeer opnieuw.');
+    const patch = del ? {} : clean(c,o.data);
+    authorize(c,id,d,del,patch);
+    let next;
+    if (del) {
+      if (c === 'responses') {
+        const parent = get(d.topic,d.targetId)?.data;
+        permit(parent && !parent.closed && !(d.topic === 'polls' && parent.deadline && parent.deadline <= Date.now()));
+      }
+      if (c === 'respledge' && d.received) permit(me.role === 'leider');
+      cascade(c,id);
+      erase(c,id);
+      results.push({id,deleted:true});
+    } else {
+      if (!d) requireThat(all(c).length < (c === 'responses' ? 30000 : 3000), 'Deze lijst is vol.',413);
+      next = d ? { ...d, upd: Date.now() } : { by: me.id, at: Date.now() };
+      for (const [k,v] of Object.entries(patch)) {
+        if (v === null && d) delete next[k]; else next[k] = v;
+      }
+      requireThat(JSON.stringify(next).length <= 16000, 'Te veel tekst in één onderdeel.',413);
+      validate(c,id,d,next,patch);
+      const v = (table(c)[id]?.v || 0) + 1;
+      table(c)[id] = { v, rev: ++draft.rev, data: next };
+      results.push({id,v});
+    }
+    if (c === 'members') {
+      permit(related('members', m => m.approved && !m.managed && m.role === 'leider').length, 'Benoem eerst een andere leider.');
+      if (me.id === id && (!next || next.role !== me.role || next.approved !== me.approved)) permit(ops.length === 1);
+    }
+    const row = next || d;
+    const action = del ? 'verwijderd' : !d ? 'toegevoegd' : c === 'members' && d.approved !== row.approved ? (row.approved ? 'toegelaten' : 'gepauzeerd') : c === 'members' && d.role !== row.role ? 'rol → ' + ROLES[row.role] : 'bijgewerkt';
+    log(draft,me.name,c,action,row.title || row.name || row.tag || row.vName || (c === 'messages' ? row.channel : ''));
+  }
+  Object.assign(db,draft);
+  return { rev: db.rev, results };
+}
+
+// Heropen op de eerste dag na de deadline in servertijd. Eén document per
+// herhaaltaak, ook na een paar dagen zonder lokale server.
+export function renewTasks(db,now=Date.now()) {
+  const offset=db.docs.settings?.alliance?.data?.tzOffset || 0;
+  const today=new Date(now+offset*60000).toISOString().slice(0,10);
+  let renewals=0;
+  for (const [id,row] of Object.entries(db.docs.tasks || {})) {
+    const t=row.data;
+    if (!t?.repeat || !t.due || t.due>=today) continue;
+    const period=(t.repeat==='weekly'?7:1)*86400000;
+    const due=Date.parse(t.due);
+    if (!Number.isFinite(due)) continue;
+    const steps=Math.ceil((Date.parse(today)-due)/period);
+    const next={...t,due:new Date(due+steps*period).toISOString().slice(0,10),round:(t.round || 1)+steps,upd:now,done:false};
+    delete next.doneAt; delete next.doneBy;
+    db.docs.tasks[id]={data:next,rev:++db.rev,v:row.v+1};
+    log(db,'Planning','tasks','heropend',next.title);
+    renewals++;
+  }
+  return renewals;
+}
