@@ -5,7 +5,7 @@ export { worldHost, parseMapSql } from './world.mjs';
 // Geen spelsessie, besturing of verzending naar Travian. Discord is apart en standaard uit.
 
 import { createDiscord } from './discord/service.mjs';
-import { applyOps, renewTasks, log, newId, requireThat, validId } from './domain.mjs';
+import { applyOps, renewTasks, housekeep, log, newId, requireThat, validId } from './domain.mjs';
 import { LEADS, visible } from './public/policy.js';
 import { gameDay, mapChanges, rosterPlan } from './public/insights.js';
 import { seedDemo } from './demo.mjs';
@@ -356,7 +356,7 @@ async function api(req, res, url) {
   }
 
   const me = whoami(req);
-  if (me && (p === '/api/sync' || p === '/api/write') && renewTasks(db)) persist();
+  if (me && (p === '/api/sync' || p === '/api/write') && (renewTasks(db) | housekeep(db))) persist();
 
   // De kaart is openbare spelinformatie; ook nodig bij het aanmelden (spelernaam opzoeken).
   if (p === '/api/world' && req.method === 'GET') {
@@ -373,7 +373,7 @@ async function api(req, res, url) {
     touch(me);
     const scope = [me.id, me.approved, me.role].join('.');
     const since = Number(url.searchParams.get('since')) || 0;
-    const reset = since <= 0 || since > db.rev || scope !== url.searchParams.get('scope');
+    const reset = since <= 0 || since > db.rev || since < (db.purged || 0) || scope !== url.searchParams.get('scope');
     const activity = me.approved && me.role === 'leider' && (reset || since !== db.rev) ? db.activity : undefined;
     const discordPending=me.approved && me.role==='leider' && db.discord?.enabled ? Object.values(db.discord.pending || {}).filter(r=>r.until>Date.now()).length : 0;
     return send(res, 200, { rev: db.rev, reset, scope, me: me.id, discordPending, discordChat:!!(me.approved && db.discord?.enabled && db.discord?.chat), gameHost:GAME_HOST, worldAt:world?.fetchedAt || 0, activity, changes: changes(me, reset ? 0 : since) });
@@ -514,7 +514,7 @@ export async function start({discordAdapter,discordSecret}={}) {
   discord=createDiscord({read:()=>db,world:()=>world,save(){persist();commit();},dir:DATA,offline:OFFLINE && !discordAdapter,adapter:discordAdapter,secret:discordSecret});
   discord.activate().catch(()=>console.warn('Discord kon niet worden gestart.'));
   const timer = setInterval(() => {
-    try { if (renewTasks(db)) { persist(); commit(); } } catch (e) { console.error(e.message); }
+    try { if (renewTasks(db) | housekeep(db)) { persist(); commit(); } } catch (e) { console.error(e.message); }
     refreshWorld(false);
   },60000);
   timer.unref();

@@ -261,7 +261,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     const receipts=gifts(g).sort((a,b)=>b.at-a.at), paid=new Map();
     for (const r of receipts) paid.set(r.memberId,(paid.get(r.memberId)||0)+r.amount);
     const left=Math.max(0,g.target-bonusTotal(g)), share=Math.ceil(left/Math.max(1,members().length));
-    return `<div class="row"><span class="small">${left?'Nog '+N(left)+' · circa '+N(share)+' per lid':'Doel bereikt'} · ${paid.size} bijdragers</span>
+    return `<div class="row"><span class="small">${left?'Nog '+N(left)+' · circa '+N(share)+' per lid':'Doel bereikt'} · ${paid.size} ${paid.size === 1 ? 'bijdrager' : 'bijdragers'}</span>
       ${button('bonus-give','Bijdrage noteren','small',g.id)}</div>
       ${receipts.length?`<details class="rules" data-key="gifts-${g.id}"><summary>Bijdragen bekijken · ${receipts.length}</summary>
         ${g.current?`<p>Beginstand · ${N(g.current)}</p>`:''}

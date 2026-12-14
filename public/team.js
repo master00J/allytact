@@ -590,12 +590,12 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
       }});
   };
   A['troop-csv'] = () => download('troepen-'+todayStr()+'.csv',csv([
-    ['Speler','Dorp','X','Y','Volk',...Array.from({length:10},(_,i)=>'U'+(i+1)),'Held','Offensief','Def infanterie','Def cavalerie','Onderhoud',...Object.values(TROOPS),'Status','Servertijd','Notitie'],
+    ['Speler','Dorp','X','Y','Volk','Eenheden',...Array.from({length:10},(_,i)=>'Eenheid '+(i+1)),'Held','Offensief','Def infanterie','Def cavalerie','Onderhoud',...Object.values(TROOPS),'Status','Servertijd','Notitie'],
     ...reports().map(r => {
-      const tribe = memberTribe(r.memberId), names = C.units(tribe);
+      const tribe = memberTribe(r.memberId);
       const c = C.hasTroopDetail(r) ? C.troopCombat(tribe, C.troopUnits(r)) : null;
-      return [mname(r.memberId),r.vName,r.x,r.y,C.tribeName(tribe),
-        ...Array.from({length:10},(_,i)=>C.hasTroopDetail(r)?(C.troopUnits(r)[i]+' '+(names[i]?.[0] || '')):''),
+      return [mname(r.memberId),r.vName,r.x,r.y,C.tribeName(tribe),C.hasTroopDetail(r)?C.describeTroops(tribe,C.troopUnits(r),reg(r,'hero')):'',
+        ...Array.from({length:10},(_,i)=>C.hasTroopDetail(r)?C.troopUnits(r)[i]:''),
         C.hasTroopDetail(r)?reg(r,'hero'):'',
         c?c.off:'',c?c.defInf:'',c?c.defCav:'',c?c.upkeep:'',
         ...Object.keys(TROOPS).map(k => reg(r,k)),reportStatus(r),C.toLocalInput(r.upd || r.at,tz()),r.note];

@@ -413,3 +413,6 @@ dialog.unit-guide{width:min(780px,calc(100vw - 24px))}
 .help-units{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:8px}
 .help-units small{flex-basis:100%;margin-top:0}
 .help-units .unit-inline{gap:6px}
+[data-form="map-go"]{flex-wrap:nowrap}
+[data-form="map-go"] .search{flex:1;min-width:0}
+[data-form="map-go"] .btn{flex:none;white-space:nowrap}

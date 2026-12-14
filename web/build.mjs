@@ -2,11 +2,23 @@ import { build } from 'esbuild';
 import { mkdir, readFile, writeFile, cp, copyFile } from 'node:fs/promises';
 import { icons } from 'lucide';
 import { plan, price } from '../cloud/plan.mjs';
+import { unitArtSVG, unitArtId, ART_TRIBES } from '../public/unit-art.js';
+import { units, tribeName } from '../public/calc.js';
 
 const read = file => readFile(file, 'utf8');
 const dest = 'dist/';
 await mkdir(dest, {recursive:true});
 await cp('web/assets', dest+'assets', {recursive:true});
+// Eigen eenheidsportretten als losse bestanden, voor de website en latere exports.
+await mkdir(dest+'assets/units',{recursive:true});
+for (const tribe of [...ART_TRIBES,0]) {
+  for (const slot of [...Array(10).keys(),'hero']) await writeFile(dest+'assets/units/'+unitArtId(tribe,slot)+'.svg',unitArtSVG(tribe,slot,96));
+}
+const SHOWCASE = [[1,0],[1,5],[2,2],[3,0],[3,3],[6,2],[6,5],[7,5],[8,0],[8,3],[9,2],[9,5]];
+const army = '<div class="roster" role="list">'+SHOWCASE.map(([tribe,slot]) => {
+  const name = units(tribe)[slot][0];
+  return '<figure role="listitem"><img src="/assets/units/'+unitArtId(tribe,slot)+'.svg" width="96" height="96" loading="lazy" alt=""><figcaption><b>'+name+'</b>'+tribeName(tribe)+'</figcaption></figure>';
+}).join('')+'</div>';
 for (const [family, file, name] of [
   ['inter','latin-wght','inter'], ['source-serif-4','latin-standard','serif']
 ]) {
@@ -20,6 +32,7 @@ function template(html) {
   return html.replace(/{{(\w+)}}/g, (_, key) => {
     if (key === 'price') return price;
     if (key === 'days') return plan.trialDays;
+    if (key === 'army') return army;
     const elements = icons[key].map(([tag, attrs]) => {
       const props = Object.entries(attrs).map(([k,v])=> k+'="'+v+'"').join(' ');
       return '<'+tag+' '+props+'/>';

@@ -3,7 +3,8 @@ import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mapChanges, gameDay, rosterPlan } from '../public/insights.js';
-import { renewTasks } from '../domain.mjs';
+import { renewTasks, housekeep } from '../domain.mjs';
+import { syncState } from '../cloud/workspace.mjs';
 import { gameLink, helpOptions, parseIncoming, estimateTrip, movementFactor } from '../public/calc.js';
 
 let passed = 0;
@@ -57,6 +58,34 @@ await test('hulpvoorstel houdt rekening met eerdere toezeggingen, tijd en veroud
   assert.equal(advice[0].seconds,720);
   assert.equal(advice[0].onTime,true);
   assert.equal(advice[1].onTime,false);
+});
+await test('opruimen verwijdert afgelopen acties en oude chat, maar bewaart blijvende onderdelen',()=>{
+  const now=Date.UTC(2026,5,1,12), day=86400000;
+  const row=(data,rev=1)=>({v:1,rev,data});
+  const db={rev:20,activity:[],docs:{
+    members:{lea:row({name:'Lea',role:'leider',approved:true})},
+    defense:{oud:row({arrival:now-8*day}),nieuw:row({arrival:now-day})},
+    defense_resp:{h1:row({callId:'oud'}),h2:row({callId:'nieuw'})},
+    ops:{op:row({landing:now-15*day}),later:row({landing:now+day})},ops_part:{g:row({opId:'op'})},
+    resreq:{klaar:row({status:'klaar',at:now-20*day}),open:row({status:'open',at:now-20*day})},respledge:{p:row({reqId:'klaar'})},
+    tasks:{eenmalig:row({title:'Klaar',due:'2026-04-01'}),herhaal:row({title:'Elke dag',due:'2026-04-01',repeat:'daily'})},
+    responses:{r:row({topic:'tasks',targetId:'eenmalig'}),s:row({topic:'tasks',targetId:'herhaal'})},
+    messages:Object.fromEntries(Array.from({length:503},(_,i)=>['m'+i,row({channel:'alliantie',at:now-i*1000})])),
+    announcements:{a:row({title:'Blijft',at:now-200*day})},
+    marks:{weg:{v:2,rev:3,del:true,gone:now-31*day},recent:{v:2,rev:15,del:true,gone:now-day}}
+  }};
+  assert.equal(housekeep(db,now),true);
+  const gone=(c,id)=>db.docs[c][id]?.del===true;
+  for (const [c,id] of [['defense','oud'],['defense_resp','h1'],['ops','op'],['ops_part','g'],['resreq','klaar'],['respledge','p'],['tasks','eenmalig'],['responses','r'],['messages','m500'],['messages','m502']]) assert.ok(gone(c,id),c+'/'+id);
+  for (const [c,id] of [['defense','nieuw'],['defense_resp','h2'],['ops','later'],['resreq','open'],['tasks','herhaal'],['responses','s'],['messages','m499'],['announcements','a']]) assert.ok(!gone(c,id),c+'/'+id);
+  assert.equal(db.docs.marks.weg,undefined);
+  assert.ok(db.docs.marks.recent.del);
+  assert.equal(db.purged,3);
+  assert.match(db.activity[0].label,/^11 afgelopen onderdelen$/);
+  assert.equal(housekeep(db,now+60000),false);
+  const me={id:'lea',name:'Lea',role:'leider',approved:true};
+  assert.equal(syncState(db,me,new URLSearchParams({since:'2',scope:'lea.true.leider'})).reset,true);
+  assert.equal(syncState(db,me,new URLSearchParams({since:String(db.rev-1),scope:'lea.true.leider'})).reset,false);
 });
 await test('herhaaltaak opent één keer opnieuw na middernacht en haalt een gemiste week in',()=>{
   const db={rev:4,docs:{settings:{alliance:{data:{tzOffset:60}}},tasks:{week:{v:1,data:{title:'Check',repeat:'weekly',due:'2026-01-03'}},day:{v:1,data:{title:'Nu',due:'2026-01-03',repeat:'daily'}}}}};

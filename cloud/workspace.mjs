@@ -1,4 +1,4 @@
-import { newId, applyOps, log, requireThat, renewTasks, validId } from '../domain.mjs';
+import { newId, applyOps, log, requireThat, renewTasks, housekeep, validId } from '../domain.mjs';
 import { visible } from '../public/policy.js';
 
 export function emptyState() {
@@ -34,9 +34,10 @@ export function member(db,id) {
 
 export function syncState(db, me, params, gameHost='') {
   renewTasks(db);
+  housekeep(db);
   const scope = [me.id,me.approved,me.role].join('.');
   const since = Number(params.get('since'));
-  const reset = !Number.isSafeInteger(since) || since<=0 || since>db.rev || scope!==params.get('scope');
+  const reset = !Number.isSafeInteger(since) || since<=0 || since>db.rev || since<(db.purged || 0) || scope!==params.get('scope');
   const changes = [];
   if (reset || since !== db.rev) {
     for (const [col, rows] of Object.entries(db.docs)) {

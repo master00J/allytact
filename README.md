@@ -101,6 +101,7 @@ Alle echte gegevens staan lokaal onder `data`. Bewaar die map privé en neem haa
 - `discord.token` staat afzonderlijk. Dit bestand staat buiten de databaseback-ups. Op andere besturingssystemen dan Windows gebruikt het bestand beperkte bestandsrechten. Gebruik bij voorkeur de omgevingsvariabele op een server.
 - Voor de eerste wijziging van een bestaande database per UTC-dag maakt het programma een `backup-JJJJ-MM-DD.json`. Via **Logboek** kun je op elk moment een `kopie-….json` maken.
 - Herstellen gaat met een gestopte server. Bewaar eerst een kopie van de hele datamap. Kopieer vervolgens de gewenste back-up als `data/db.json`. Houd er rekening mee dat ook oude sessies en Discord-instellingen kunnen terugkomen. Controleer die voor je de verbinding hervat. Met `OFFLINE=1` kun je eerst zonder externe verbindingen starten.
+- Afgelopen onderdelen worden automatisch opgeruimd: aanvalsoproepen 7 dagen na de aankomst, operaties 14 dagen na de landing, afgeronde grondstofverzoeken na 14 dagen en eenmalige taken, afspraken en stemmingen na 30 dagen. Per chatkanaal blijven de nieuwste 500 berichten staan. Herhaaltaken, aankondigingen, troepen, diplomatie, doelen en bijdragen blijven bewaard. Het logboek toont hoeveel er is opgeruimd. Maak een back-up als je een oude operatie wilt bewaren.
 - De demo draait in het geheugen. Alle demospelers van dezelfde lokale server delen de oefenwereld. Stop en herstart de server voor een nieuwe demo.
 
 ## Technisch

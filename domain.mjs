@@ -78,7 +78,7 @@ export function applyOps(db, me, ops) {
   const person = id => get('members', id)?.data.approved;
   const erase = (c,id) => {
     const d = get(c,id);
-    if (d) table(c)[id] = { v: d.v+1, rev: ++draft.rev, del: true };
+    if (d) table(c)[id] = { v: d.v+1, rev: ++draft.rev, del: true, gone: Date.now() };
   };
   function cascade(c,id) {
     for (const [child,[parent,key]] of Object.entries(parents)) {
@@ -347,4 +347,48 @@ export function renewTasks(db,now=Date.now()) {
     renewals++;
   }
   return renewals;
+}
+// Een ronde duurt maanden. Afgelopen acties en oude chat verdwijnen na een vaste termijn,
+// zodat een actieve alliantie de werkruimte niet volschrijft. Oude verwijdermarkeringen
+// gaan ook weg; een apparaat dat langer stillag, laadt daarna alles opnieuw.
+// Herhaaltaken, aankondigingen, troepen, diplomatie, doelen en bijdragen blijven staan.
+export const KEEP = { defense: 7, ops: 14, resreq: 14, tasks: 30, events: 30, polls: 30, chat: 500, tombstones: 30 };
+const DAY = 86400000;
+export function housekeep(db, now = Date.now()) {
+  if (now - (db.housekeptAt || 0) < 3600000) return false;
+  db.housekeptAt = now;
+  const docs = db.docs || {};
+  const live = c => Object.entries(docs[c] || {}).filter(([, r]) => r && !r.del && r.data);
+  const before = (t, days) => Number.isFinite(t) && t > 0 && t < now - days * DAY;
+  let removed = 0;
+  const erase = (c, id) => {
+    const r = docs[c]?.[id];
+    if (!r || r.del) return;
+    docs[c][id] = { v: r.v + 1, rev: ++db.rev, del: true, gone: now };
+    removed++;
+  };
+  const drop = (c, id, child, key) => {
+    if (child) for (const [k, r] of live(child)) if (r.data[key] === id) erase(child, k);
+    if (topics.includes(c)) for (const [k, r] of live('responses')) if (r.data.topic === c && r.data.targetId === id) erase('responses', k);
+    erase(c, id);
+  };
+  for (const [id, r] of live('defense')) if (before(r.data.arrival, KEEP.defense)) drop('defense', id, 'defense_resp', 'callId');
+  for (const [id, r] of live('ops')) if (before(r.data.landing, KEEP.ops)) drop('ops', id, 'ops_part', 'opId');
+  for (const [id, r] of live('resreq')) if (r.data.status === 'klaar' && before(r.data.upd || r.data.at, KEEP.resreq)) drop('resreq', id, 'respledge', 'reqId');
+  for (const [id, r] of live('tasks')) if (!r.data.repeat && r.data.due && before(Date.parse(r.data.due), KEEP.tasks)) drop('tasks', id);
+  for (const [id, r] of live('events')) if (before(r.data.end || r.data.start, KEEP.events)) drop('events', id);
+  for (const [id, r] of live('polls')) if (before(r.data.deadline || (r.data.closed ? r.data.upd || r.data.at : 0), KEEP.polls)) drop('polls', id);
+  const channels = {};
+  for (const [id, r] of live('messages')) (channels[r.data.channel] ||= []).push([id, r.data.at || 0]);
+  for (const list of Object.values(channels)) for (const [id] of list.sort((a, b) => b[1] - a[1]).slice(KEEP.chat)) erase('messages', id);
+  for (const rows of Object.values(docs)) {
+    for (const [id, r] of Object.entries(rows || {})) {
+      if (!r?.del) continue;
+      if (!r.gone) r.gone = now;
+      else if (before(r.gone, KEEP.tombstones)) { db.purged = Math.max(db.purged || 0, r.rev); delete rows[id]; }
+    }
+  }
+  if (removed) log(db, 'Opruimen', 'settings', 'opgeruimd', removed + (removed === 1 ? ' afgelopen onderdeel' : ' afgelopen onderdelen'));
+  db.rev++;
+  return true;
 }

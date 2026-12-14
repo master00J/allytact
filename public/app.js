@@ -431,6 +431,9 @@ function feedItems() {
     const got = pl.filter(p => p.reqId === r.id).reduce((s, p) => s + RES.reduce((a, [k]) => a + (Number(p[k]) || 0), 0), 0);
     out.push({ ic: 'grondstoffen', href: '#grondstoffen', t: r.deadline || null, title: `Grondstoffen voor ${mname(r.memberId || r.by)}`, sub: `${N(got)} van ${N(need)} toegezegd${r.reason ? ' · ' + r.reason : ''}`, small: r.deadline ? 'uiterlijk ' + when(r.deadline) : 'zonder haast' });
   }
+  // Verouderde opgaven tellen niet mee in hulpvoorstellen. Herinner het lid zelf eraan.
+  const mineStale = list('troops').filter(r => r.memberId === S.me && r.available && now - (r.upd || r.at) > 48 * 3600000);
+  if (mineStale.length && me().status === 'actief') out.push({ ic: 'troepen', href: '#troepen', t: null, title: 'Werk je troepen bij', sub: mineStale.length === 1 ? (mineStale[0].vName || 'Eén dorp') + ' is ouder dan 48 uur en telt niet mee bij hulp' : mineStale.length + ' dorpen zijn ouder dan 48 uur en tellen niet mee bij hulp', small: 'Troepen' });
   for (const t of myTasks()) out.push({ ic: 'taak', href: '#prikbord', t: null, title: t.title, sub: t.assignee === 'iedereen' ? 'Taak voor iedereen' : 'Jouw taak', small: t.due ? 'voor ' + dateLabel(t.due) : '' });
   if (role() === 'leider' && pending().length) out.push({ ic: 'leden', href: '#leden', t: null, title: `${pending().length} ${pending().length === 1 ? 'speler wacht' : 'spelers wachten'} op toelating`, sub: 'Bekijk ze bij Leden', small: '' });
   return out;
@@ -910,6 +913,7 @@ function dipHTML(d, color) {
   const al = S.idx && d.aid ? S.idx.byAid.get(Number(d.aid)) : null;
   return `<div class="dcard" style="--c:${color}"><div class="t">${esc(d.tag || '?')}</div>${d.name ? `<b>${esc(d.name)}</b>` : ''}
     <p>${al ? `${al.players.size} spelers · ${N(al.pop)} inwoners` : 'Niet gevonden op de kaart'}${d.since ? ' · sinds ' + esc(dateLabel(d.since)) : ''}${d.contact ? ' · contact ' + esc(d.contact) : ''}</p>
+    ${d.review ? `<span class="tag ${d.review <= todayStr() ? 'alarm' : 'dim'}">Nakijken ${esc(dateLabel(d.review))}</span>` : ''}
     ${d.note ? `<div class="note" style="margin:8px 0 0">${esc(d.note)}</div>` : ''}
     ${canEdit('diplo', d) ? `<div class="row" style="margin-top:8px"><button class="btn small" type="button" data-act="dip-edit" data-id="${d.id}">Bewerken</button><button class="btn small quiet" type="button" data-act="dip-del" data-id="${d.id}">Weg</button></div>` : ''}</div>`;
 }
