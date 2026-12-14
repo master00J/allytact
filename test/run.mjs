@@ -273,6 +273,72 @@ Settler 0`);
   assert.equal(plain.rows[0].hero, 1);
 });
 
+console.log('Talen');
+await t('elke taal heeft elke tekst, met dezelfde invulvelden', async () => {
+  const { catalogs } = await import('../public/locales.js');
+  const vars = s => (String(s).match(/\{\w+\}/g) || []).sort().join();
+  for (const lang of ['en', 'de', 'it', 'es']) {
+    for (const [key, nl] of Object.entries(catalogs.nl)) {
+      assert.ok(typeof catalogs[lang][key] === 'string' && catalogs[lang][key] !== '', lang + ' mist ' + key);
+      assert.equal(vars(catalogs[lang][key]), vars(nl), lang + ' ' + key);
+    }
+  }
+});
+await t('de server kiest zelf de taal, niet het besturingssysteem', async () => {
+  const I = await import('../public/i18n.js');
+  assert.equal(I.detectLang(), 'nl');
+  assert.equal(I.getLang(), 'nl');
+});
+await t('elke servermelding heeft een vertaling', async () => {
+  const { SERVER_TEXT, translateServer } = await import('../public/server-text.js');
+  const known = SERVER_TEXT.map(r => r[0]);
+  for (const row of SERVER_TEXT) assert.equal(row.length, 5, row[0]);
+  const files = ['domain.mjs', 'server.mjs', 'cloud/teams.mjs', 'cloud/workspace.mjs', 'cloud/billing.mjs', 'cloud/db.mjs', 'cloud/maps.mjs', 'api/[action].js', 'discord/service.mjs'];
+  const missing = [];
+  for (const file of files) {
+    for (const line of (await fs.readFile(new URL('../' + file, import.meta.url), 'utf8')).split(/\r?\n/)) {
+      if (/console\.(log|error|warn)/.test(line)) continue;
+      for (const [, text] of line.matchAll(/'((?:[^'\\]|\\.)*)'/g)) {
+        if (/^[A-ZÉ][^']*\s[^']*[.!?]$/.test(text) && !known.includes(text)) missing.push(file + ': ' + text);
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+  assert.equal(translateServer('Deze lijst is vol.', 'de'), 'Diese Liste ist voll.');
+  assert.equal(translateServer('Onbekend veld naam.', 'en'), 'Unknown field naam.');
+  assert.equal(translateServer('Vul een geldige tekst in (maximaal 80 tekens).', 'es'), 'Escribe un texto válido (máximo 80 caracteres).');
+  assert.equal(translateServer('Iets onbekends.', 'en'), 'Iets onbekends.');
+  assert.equal(translateServer('Deze lijst is vol.', 'nl'), 'Deze lijst is vol.');
+});
+await t('demo in de taal van de bezoeker, Nederlands ongewijzigd', async () => {
+  const { seedDemo } = await import('../demo.mjs');
+  const seed = lang => { const rows = []; const world = seedDemo((col, id, data) => rows.push({ col, id, ...data }), lang); return { rows, world }; };
+  const nl = seed('nl'), en = seed('en');
+  assert.equal(nl.rows.find(r => r.col === 'defense').note, 'Graag hulp tot na de derde golf.');
+  assert.equal(en.rows.find(r => r.col === 'defense').note, 'Please help until after the third wave.');
+  const poll = en.rows.find(r => r.col === 'polls');
+  for (const r of en.rows.filter(r => r.col === 'responses' && r.topic === 'polls')) assert.ok(poll.options.includes(r.choice));
+  assert.equal(en.rows.length, nl.rows.length);
+  assert.equal(en.world.villages.length, nl.world.villages.length);
+});
+await t('website per taal: alles vertaald, met taalverwijzingen', async () => {
+  const { translatePage, languagePages } = await import('../web/i18n-build.mjs');
+  const { catalogs } = await import('../public/locales.js');
+  const { LANGS } = await import('../public/i18n.js');
+  assert.deepEqual(languagePages(LANGS).map(p => p[1]), ['', 'en/', 'de/', 'it/', 'es/']);
+  const html = '<html lang="nl"><head><title data-i18n="site.title">x</title><meta name="description" data-i18n="site.description" data-i18n-days="14" content="x"></head>' +
+    '<body><a class="brand" href="/" data-i18n-attr="aria-label:nav.home">A</a><div class="account"><span data-i18n="action.login">x</span></div></body></html>';
+  const de = translatePage(html, 'de', 'de/', catalogs, LANGS);
+  assert.match(de, /<html lang="de"/);
+  assert.match(de, /<title data-i18n="site.title">Allytact – Dein Hauptquartier für Travian Legends<\/title>/);
+  assert.match(de, /content="[^"]*14 Tage kostenlos\."/);
+  assert.match(de, /aria-label="Allytact-Startseite"/);
+  assert.match(de, /<option value="de" selected>Deutsch<\/option>/);
+  assert.match(de, /hreflang="es" href="https:\/\/allytact.com\/es\/"/);
+  assert.match(de, /rel="canonical" href="https:\/\/allytact.com\/de\/"/);
+  assert.throws(() => translatePage('<p data-i18n="action.login">a <b>b</b></p>', 'en', 'en/', catalogs, LANGS), /alleen tekst/);
+});
+
 console.log('Server');
 const MAP = [
   "INSERT INTO `x_world` VALUES (1,10,10,6,101,'Thebe',501,'Leider',0,'',120,NULL,TRUE,NULL,NULL,NULL);",

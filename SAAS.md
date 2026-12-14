@@ -15,6 +15,12 @@ Open [de website](http://localhost:3000), [de demo](http://localhost:3000/demo/)
 
 De verkooppagina en demo werken zonder externe accounts. De demo draait in het tabblad van de bezoeker. Verversen zet de oefengegevens terug. Zonder Supabase-configuratie verwijst de accountpagina naar de demo. Zonder Stripe-configuratie blijft betalen uitgeschakeld. Voor de oorspronkelijke Windows-versie blijft `npm start` beschikbaar.
 
+## Talen
+
+De interface bestaat in het Nederlands, Engels, Duits, Italiaans en Spaans. De teksten staan in `public/locales*.js`: één regel per sleutel met alle vijf de talen. De bouwstap maakt daar één los bestand per taal van, zodat de browser alleen de gekozen taal laadt. De verkoopsite wordt per taal kant-en-klaar gebouwd: Nederlands op `/`, de andere talen op `/en/`, `/de/`, `/it/` en `/es/`, met `hreflang`-verwijzingen voor zoekmachines. Vercel stuurt een nieuwe bezoeker op `/` naar de taal van de browser. Kiest iemand zelf een taal, dan bewaart het cookie `allytact-lang` die keuze.
+
+De server antwoordt in het Nederlands. Bij een foutmelding haalt de browser de vertaling op uit `public/server-text.js`. Een nieuwe zin in een servermelding moet daar ook in staan; `npm test` controleert dat. De inlogmail staat in `supabase/templates/sign-in.html` en moet na een wijziging opnieuw in Supabase worden ingesteld.
+
 ## 2. Supabase
 
 1. Maak voor de test een eigen leeg Supabase-project. Kies een passende regio en bewaar het databasewachtwoord in een wachtwoordmanager.

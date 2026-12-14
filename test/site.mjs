@@ -76,6 +76,22 @@ try {
   assert.match(await page.innerText('.box'),/Gratis proefperiode tot/);
   assert.equal(await page.locator('[data-action="checkout"]').count(),0);
   assert.equal(await page.locator('[data-action="portal"]').count(),0);
+  // Een Engelstalige bezoeker komt op de Engelse site, zonder Nederlandse tekst; de taalkeuze blijft bewaard.
+  const visitor=await browser.newPage({locale:'en-GB'});
+  visitor.on('pageerror',err=>errors.push(err.message));
+  visitor.on('response',r=>{if(r.status()>=400) errors.push(r.url())});
+  await visitor.goto(base+'/',{waitUntil:'networkidle'});
+  await visitor.waitForURL(/\/en\/$/);
+  assert.equal(await visitor.getAttribute('html','lang'),'en');
+  assert.match(await visitor.innerText('h1'),/Lead your alliance/);
+  assert.equal(await visitor.locator('script[src*="locales"]').count(),0);
+  await visitor.selectOption('[data-site-lang]','de');
+  await visitor.waitForURL(/\/de\/$/);
+  assert.match(await visitor.innerText('h1'),/Führe deine Allianz/);
+  await visitor.goto(base+'/account/');
+  await visitor.waitForFunction(()=>document.documentElement.lang==='de');
+  assert.match(await visitor.title(),/Konto/);
+  await visitor.close();
   assert.deepEqual(errors,[]);
   console.log('Verkoopsite, mobiele navigatie, FAQ, prijs, registratie zonder configuratie en interactieve demo geslaagd.');
 } finally {

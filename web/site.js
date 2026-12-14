@@ -1,11 +1,32 @@
-import { applyDom, bindLangPicker, langPicker, onLang } from './i18n.js';
+// De verkoopsite staat per taal vooraf vertaald (web/build.mjs); dit script laadt geen vertalingen.
+// Een inloglink van Supabase komt op de hoofdpagina binnen; het account handelt hem af.
+if (/[#&]access_token=/.test(location.hash)) location.replace('/account/' + location.hash);
+
+const LANGS = ['nl', 'en', 'de', 'it', 'es'];
+const page = document.documentElement.lang;
+function remember(lang) {
+  try { localStorage.setItem('allytact.lang', lang); } catch { /* privémodus */ }
+  document.cookie = 'allytact-lang=' + lang + '; path=/; max-age=31536000; samesite=lax';
+}
+function visit(lang) {
+  const target = lang === 'nl' ? '/' : '/' + lang + '/';
+  if (target !== location.pathname) location.assign(target + location.hash);
+}
+document.querySelector('[data-site-lang]')?.addEventListener('change', e => {
+  remember(e.target.value);
+  visit(e.target.value);
+});
+// Normaal stuurt Vercel bezoekers al naar hun taal. Lukt dat niet, dan doet de browser het.
+// Zoekmachines blijven op de Nederlandse pagina; elke taal heeft een eigen adres voor hen.
+if (location.pathname === '/' && page === 'nl' && !/bot|crawl|spider|slurp/i.test(navigator.userAgent)) {
+  let saved = '';
+  try { saved = localStorage.getItem('allytact.lang') || ''; } catch { }
+  const wanted = LANGS.includes(saved) ? saved
+    : (navigator.languages || [navigator.language]).map(l => String(l || '').slice(0, 2).toLowerCase()).find(l => LANGS.includes(l));
+  if (wanted && wanted !== 'nl') visit(wanted);
+}
 
 const menu = document.getElementById('toggle');
-const account = document.querySelector('.account');
-if (account && !account.querySelector('.lang-picker')) account.insertAdjacentHTML('afterbegin', langPicker());
-applyDom();
-bindLangPicker();
-onLang(() => applyDom());
 
 function toggle(open) {
   if (!menu) return;

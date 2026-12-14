@@ -3,7 +3,9 @@ import { mkdir, readFile, writeFile, cp, copyFile } from 'node:fs/promises';
 import { icons } from 'lucide';
 import { plan, price } from '../cloud/plan.mjs';
 import { unitArtSVG, unitArtId, ART_TRIBES } from '../public/unit-art.js';
-import { units, tribeName } from '../public/calc.js';
+import { catalogs } from '../public/locales.js';
+import { LANGS } from '../public/i18n.js';
+import { languagePages, translatePage, langPlugin } from './i18n-build.mjs';
 
 const read = file => readFile(file, 'utf8');
 const dest = 'dist/';
@@ -15,9 +17,9 @@ for (const tribe of [...ART_TRIBES,0]) {
   for (const slot of [...Array(10).keys(),'hero']) await writeFile(dest+'assets/units/'+unitArtId(tribe,slot)+'.svg',unitArtSVG(tribe,slot,96));
 }
 const SHOWCASE = [[1,0],[1,5],[2,2],[3,0],[3,3],[6,2],[6,5],[7,5],[8,0],[8,3],[9,2],[9,5]];
-const army = '<div class="roster" role="list">'+SHOWCASE.map(([tribe,slot]) => {
-  const name = units(tribe)[slot][0];
-  return '<figure role="listitem" data-unit="'+tribe+'.'+slot+'"><img src="/assets/units/'+unitArtId(tribe,slot)+'.svg" width="96" height="96" loading="lazy" alt=""><figcaption><b>'+name+'</b><span>'+tribeName(tribe)+'</span></figcaption></figure>';
+const army = lang => '<div class="roster" role="list">'+SHOWCASE.map(([tribe,slot]) => {
+  const name = catalogs[lang]['unit.'+tribe+'.'+slot], tribeName = catalogs[lang]['tribe.'+tribe];
+  return '<figure role="listitem"><img src="/assets/units/'+unitArtId(tribe,slot)+'.svg" width="96" height="96" loading="lazy" alt=""><figcaption><b>'+name+'</b><span>'+tribeName+'</span></figcaption></figure>';
 }).join('')+'</div>';
 for (const [family, file, name] of [
   ['inter','latin-wght','inter'], ['source-serif-4','latin-standard','serif']
@@ -28,11 +30,11 @@ for (const [family, file, name] of [
 }
 await copyFile('node_modules/lucide/LICENSE',dest+'assets/lucide-license.txt');
 
-function template(html) {
+function template(html, lang='nl') {
   return html.replace(/{{(\w+)}}/g, (_, key) => {
     if (key === 'price') return price;
     if (key === 'days') return plan.trialDays;
-    if (key === 'army') return army;
+    if (key === 'army') return army(lang);
     const elements = icons[key].map(([tag, attrs]) => {
       const props = Object.entries(attrs).map(([k,v])=> k+'="'+v+'"').join(' ');
       return '<'+tag+' '+props+'/>';
@@ -44,13 +46,14 @@ async function page(folder, html) {
   await mkdir(dest+folder,{recursive:true});
   await writeFile(dest+folder+'index.html',template(html));
 }
-await page('', await read('web/index.html'));
+// De verkoopsite staat per taal kant-en-klaar klaar: geen Nederlandse flits en vindbaar per taal.
+const home = await read('web/index.html');
+for (const [lang, folder] of languagePages(LANGS)) {
+  await mkdir(dest+folder,{recursive:true});
+  await writeFile(dest+folder+'index.html',translatePage(template(home,lang),lang,folder,catalogs,LANGS));
+}
 await copyFile('web/site.css',dest+'site.css');
 await copyFile('web/site.js',dest+'site.js');
-await copyFile('public/i18n.js',dest+'i18n.js');
-await copyFile('public/locales.js',dest+'locales.js');
-await copyFile('public/locales-ui.js',dest+'locales-ui.js');
-await copyFile('public/locales-rest.js',dest+'locales-rest.js');
 await page('account/',await read('web/account.html'));
 await page('privacy/',await read('web/privacy.html'));
 await copyFile('web/account.css',dest+'account.css');
@@ -64,7 +67,7 @@ for (const name of ['app','demo']) {
 }
 const styles = await Promise.all(['public/style','public/dashboard','web/app'].map(f=>read(f+'.css')));
 await writeFile(dest+'dashboard.css',styles.join('\n').replaceAll("url('burcht.svg')","url('/assets/citadel.webp')"));
-await build({entryPoints:['web/account.js','web/app.js','web/demo.js'],bundle:true,
+await build({entryPoints:['web/account.js','web/app.js','web/demo.js','web/page.js'],bundle:true,plugins:[langPlugin(catalogs)],
   format:'esm',splitting:true,chunkNames:'assets/[hash]',minify:true,target:'es2022',outdir:dest,logLevel:'info'});
 
 if (process.env.VERCEL_ENV==='production') {

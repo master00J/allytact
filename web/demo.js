@@ -1,10 +1,10 @@
 import { seedDemo } from '../demo.mjs';
 import { emptyState,put,member,syncState,writeState } from '../cloud/workspace.mjs';
 import { requireThat } from '../domain.mjs';
-import { t } from '../public/i18n.js';
+import { t, getLang } from '../public/i18n.js';
 
 const db = emptyState();
-const world = seedDemo((...args)=>put(db,...args));
+const world = seedDemo((...args)=>put(db,...args), getLang());
 const roles = ['lea','max','ida','finn','luna'];
 let actor = 'lea';
 async function api(path,body) {

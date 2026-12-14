@@ -1,5 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
-import { t } from '../public/i18n.js';
+import { t, serverText } from '../public/i18n.js';
 
 export async function connect() {
   const response = await fetch('/api/config',{cache:'no-store'});
@@ -24,7 +24,7 @@ export async function connect() {
     });
     const data = await r.json();
     if (r.status===401) await logout();
-    if (!r.ok) throw Object.assign(new Error(data.error),{status:r.status});
+    if (!r.ok) throw Object.assign(new Error(await serverText(data.error) || t('err.generic',{status:r.status})),{status:r.status});
     return data;
   }
   async function logout() {

@@ -2,7 +2,7 @@ import * as C from './calc.js';
 import { ROLES, LEADS, allowed, editable } from './policy.js';
 import { installTeam } from './team.js';
 import { unitArt } from './unit-art.js';
-import { t, tn, onLang, setLang, langPicker, labeled, tribeLabel, roleLabel, applyDom } from './i18n.js';
+import { t, tn, onLang, setLang, langPicker, labeled, tribeLabel, roleLabel, applyDom, serverText } from './i18n.js';
 const CLOUD = globalThis.allytact;
 const DEMO = /^\/demo(\/|$)/.test(location.pathname);
 const prefix = CLOUD ? CLOUD.prefix : DEMO ? 'ah.demo.' : 'ah.';
@@ -112,6 +112,10 @@ function todayStr() { return C.toLocalInput(Date.now(),tz()).slice(0,10); }
 
 // ---------- server ----------
 async function api(path, body) {
+  try { return await request(path, body); }
+  catch (e) { if (e && typeof e.message === 'string') e.message = await serverText(e.message); throw e; }
+}
+async function request(path, body) {
   if (CLOUD) return CLOUD.api(path,body);
   const r = await fetch((DEMO ? '/demo' : '') + path, {
     method: body ? 'POST' : 'GET',
@@ -1708,7 +1712,7 @@ const A = {
 };
 
 const CHG = {
-  lang: el => { setLang(el.value); render(); },
+  lang: el => { setLang(el.value); },
   layer: el => { S.map.layers[el.dataset.k] = el.checked ? 1 : 0; store.set('layers', JSON.stringify(S.map.layers)); el.blur(); render(); },
   radius: el => { S.radius = Number(el.value); store.set('radius', S.radius); el.blur(); render(); },
   'rec-status': el => { const r = doc('recruits', el.dataset.id); el.blur(); patch('recruits', r, { status: el.value }).catch(() => { }); },

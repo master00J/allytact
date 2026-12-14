@@ -1,5 +1,5 @@
 // Taal van de interface. Nederlands is de bron; Engels, Duits, Italiaans en Spaans zijn vertalingen.
-import { catalogs } from './locales.js';
+import { loadCatalog } from './locales-load.js';
 
 export const LANGS = {
   nl: 'Nederlands',
@@ -12,6 +12,7 @@ export const LOCALES = { nl: 'nl-NL', en: 'en-GB', de: 'de-DE', it: 'it-IT', es:
 const KEY = 'allytact.lang';
 const listeners = new Set();
 let lang = 'nl';
+let dict = {};
 
 function supported(code) {
   const c = String(code || '').slice(0, 2).toLowerCase();
@@ -19,6 +20,8 @@ function supported(code) {
 }
 
 export function detectLang() {
+  // Op de server kiest de code zelf een taal; de taal van het besturingssysteem telt daar niet.
+  if (!globalThis.document) return 'nl';
   try {
     const saved = supported(globalThis.localStorage?.getItem(KEY));
     if (saved) return saved;
@@ -34,14 +37,23 @@ export function detectLang() {
 export function getLang() { return lang; }
 export function numberLocale() { return LOCALES[lang] || 'nl-NL'; }
 
-export function setLang(code, { persist = true } = {}) {
+// Bewaart de keuze; het cookie laat de website direct in die taal openen.
+function remember(code) {
+  try { globalThis.localStorage?.setItem(KEY, code); } catch { }
+  if (globalThis.document) document.cookie = 'allytact-lang=' + code + '; path=/; max-age=31536000; samesite=lax';
+}
+
+// Wisselt van taal zodra de vertalingen van die taal binnen zijn.
+export async function setLang(code, { persist = true } = {}) {
   const next = supported(code) || 'nl';
   if (next === lang) {
     if (globalThis.document) document.documentElement.lang = next;
+    if (persist) remember(lang);
     return lang;
   }
+  dict = await loadCatalog(next);
   lang = next;
-  try { if (persist) globalThis.localStorage?.setItem(KEY, lang); } catch { }
+  if (persist) remember(lang);
   if (globalThis.document) document.documentElement.lang = lang;
   listeners.forEach(fn => fn(lang));
   return lang;
@@ -54,10 +66,18 @@ export function onLang(fn) {
 
 export function t(key, vars) {
   if (!key) return '';
-  const dict = catalogs[lang] || catalogs.nl;
-  let s = dict[key] ?? catalogs.nl[key] ?? key;
+  let s = dict[key] ?? key;
   if (vars) s = s.replace(/\{(\w+)\}/g, (_, k) => vars[k] == null ? '' : String(vars[k]));
   return s;
+}
+
+// De server antwoordt in het Nederlands. Bij een fout halen we de vertaling pas op als het nodig is.
+export async function serverText(message) {
+  if (lang === 'nl' || !message) return message;
+  try {
+    const { translateServer } = await import('./server-text.js');
+    return translateServer(message, lang);
+  } catch { return message; }
 }
 
 export function tn(n, one, many, vars) {
@@ -65,7 +85,7 @@ export function tn(n, one, many, vars) {
 }
 
 export function labeled(prefix, extras = {}) {
-  const keys = Object.keys(catalogs.nl).filter(k => k.startsWith(prefix + '.')).map(k => k.slice(prefix.length + 1));
+  const keys = Object.keys(dict).filter(k => k.startsWith(prefix + '.')).map(k => k.slice(prefix.length + 1));
   const o = {};
   for (const k of keys) {
     Object.defineProperty(o, k, {
@@ -134,10 +154,10 @@ export function bindLangPicker(root = document) {
   root.addEventListener('change', e => {
     const sel = e.target.closest('.lang-picker select, [data-chg=lang], [data-action=lang]');
     if (!sel) return;
-    setLang(sel.value);
-    applyDom(root);
+    setLang(sel.value).then(() => applyDom(root));
   });
 }
 
 lang = detectLang();
+dict = await loadCatalog(lang);
 if (globalThis.document) document.documentElement.lang = lang;
