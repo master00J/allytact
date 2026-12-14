@@ -9,7 +9,8 @@ const base = 'http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined});
 const errors=[];
 try {
-  const page=await browser.newPage();
+  const page=await browser.newPage({locale:'nl-NL'});
+  await page.addInitScript(()=>localStorage.setItem('allytact.lang','nl'));
   page.setDefaultTimeout(6000);
   page.on('pageerror',err=>errors.push(err.message));
   page.on('response',r=>{if(r.status()>=400) errors.push(r.url())});

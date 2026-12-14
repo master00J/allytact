@@ -11,28 +11,29 @@
   <link rel="stylesheet" href="discord.css">
 </head>
 <body>
-  <a class="skip" href="#main">Naar inhoud</a>
+  <a class="skip" href="#main" data-i18n="nav.skip">Naar inhoud</a>
   <aside class="rail" id="rail">
-    <a class="brand" href="#overzicht" aria-label="Naar het overzicht">
+    <a class="brand" href="#overzicht" data-i18n-attr="aria-label:nav.toOverview">
       <img src="vaandel.svg" width="42" height="48" alt="">
       <span class="brand-text"><b id="b-tag">Alliantie</b><span id="b-name">Hoofdkwartier</span></span>
     </a>
-    <nav id="tabs" aria-label="Onderdelen"></nav>
+    <nav id="tabs" data-i18n-attr="aria-label:nav.parts"></nav>
     <div id="rail-bottom"></div>
   </aside>
   <div class="workspace">
     <header class="commandbar">
-      <a class="mobile-brand" href="#overzicht"><img src="vaandel.svg" width="30" height="36" alt="Overzicht"></a>
+      <a class="mobile-brand" href="#overzicht" data-i18n-attr="aria-label:nav.toOverview"><img src="vaandel.svg" width="30" height="36" alt=""></a>
       <span id="crumb"></span>
       <div id="demo-tools"></div>
-      <div class="clock" title="Alle tijden zijn servertijd"><span>Servertijd</span><b id="clock">--:--:--</b></div>
+      <div id="lang-slot"></div>
+      <div class="clock" data-i18n-attr="title:common.serverTimeTitle"><span id="clock-label" data-i18n="common.serverTimeCap">Servertijd</span><b id="clock">--:--:--</b></div>
       <button class="me" id="me-btn" type="button" hidden aria-haspopup="menu"><span id="me-av"></span><span class="me-user"><b id="me-name"></b><small id="me-role"></small></span><i></i></button>
     </header>
     <main id="main" tabindex="-1">
-      <section class="band boot"><div class="wrap"><p class="muted">Hoofdkwartier wordt geladen…</p></div></section>
+      <section class="band boot"><div class="wrap"><p class="muted" data-i18n="common.loadingHq">Hoofdkwartier wordt geladen…</p></div></section>
     </main>
   </div>
-  <nav class="bottom" id="bottom" aria-label="Snel naar"></nav>
+  <nav class="bottom" id="bottom" data-i18n-attr="aria-label:nav.quick"></nav>
   <div class="menu" id="menu" role="menu" hidden></div>
   <dialog id="dlg" aria-labelledby="dialog-title"><form id="dlg-form" method="dialog" novalidate></form></dialog>
   <div class="toasts" id="toasts" aria-live="polite"></div>

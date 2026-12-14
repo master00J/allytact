@@ -3,26 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy – Allytact</title>
+  <title data-i18n="privacy.title">Privacy – Allytact</title>
   <link rel="icon" href="/assets/crest.svg">
   <link rel="stylesheet" href="/site.css">
+  <script type="module" src="/site.js"></script>
 </head>
 <body>
   <header class="wrap bar">
     <a class="brand" href="/"><img src="/assets/crest.svg" width="40" height="45" alt="">Allytact</a>
-    <a href="/">Terug naar de website</a>
+    <div class="account">
+      <a href="/" data-i18n="action.backSite">Terug naar de website</a>
+    </div>
   </header>
   <main class="wrap block faq legal">
-    <h2>Privacy bij Allytact</h2>
-    <details open><summary>Accounts en spelgegevens {{Plus}}</summary>
-      <p>Allytact gebruikt je e-mailadres om je inlogcodes te sturen en toegang te verlenen. Je spelernaam, dorpen, planning, berichten en andere ingevoerde gegevens worden binnen je alliantie gedeeld. De leiding beheert wie toegang heeft. Zet geen spelwachtwoorden of gevoelige persoonsgegevens in de tool.</p>
-      <p>We gebruiken de openbare dagkaart van je spelwereld voor kaartweergave en groeivergelijkingen. De demo gebruikt fictieve gegevens. Wijzigingen in de demo verdwijnen bij het verversen.</p>
+    <h2 data-i18n="privacy.h">Privacy bij Allytact</h2>
+    <details open><summary><span data-i18n="privacy.q1">Accounts en spelgegevens</span></summary>
+      <p data-i18n="privacy.a1a">Allytact gebruikt je e-mailadres om je inlogcodes te sturen en toegang te verlenen. Je spelernaam, dorpen, planning, berichten en andere ingevoerde gegevens worden binnen je alliantie gedeeld. De leiding beheert wie toegang heeft. Zet geen spelwachtwoorden of gevoelige persoonsgegevens in de tool.</p>
+      <p data-i18n="privacy.a1b">We gebruiken de openbare dagkaart van je spelwereld voor kaartweergave en groeivergelijkingen. De demo gebruikt fictieve gegevens. Wijzigingen in de demo verdwijnen bij het verversen.</p>
     </details>
-    <details open><summary>Waar worden gegevens verwerkt? {{Plus}}</summary>
-      <p>Vercel verzorgt de website en de API. Supabase verzorgt de aanmelding en database. Als je een abonnement afsluit, verwerkt Stripe je e-mailadres, factuuradres, eventueel btw-nummer en betaalgegevens. Stripe gebruikt je factuuradres en btw-nummer om de toepasselijke belasting te berekenen. Allytact bewaart de Stripe-referenties en de status van het abonnement. Je voert kaartgegevens alleen bij Stripe in.</p>
+    <details open><summary><span data-i18n="privacy.q2">Waar worden gegevens verwerkt?</span></summary>
+      <p data-i18n="privacy.a2">Vercel verzorgt de website en de API. Supabase verzorgt de aanmelding en database. Als je een abonnement afsluit, verwerkt Stripe je e-mailadres, factuuradres, eventueel btw-nummer en betaalgegevens. Stripe gebruikt je factuuradres en btw-nummer om de toepasselijke belasting te berekenen. Allytact bewaart de Stripe-referenties en de status van het abonnement. Je voert kaartgegevens alleen bij Stripe in.</p>
     </details>
-    <details open><summary>Wat bewaart je browser? {{Plus}}</summary>
-      <p>De browser bewaart je aanmeldsessie, je kaartvoorkeuren en instellingen voor meldingen. Log uit als je een gedeeld apparaat gebruikt. De website gebruikt geen advertentietrackers.</p>
+    <details open><summary><span data-i18n="privacy.q3">Wat bewaart je browser?</span></summary>
+      <p data-i18n="privacy.a3">De browser bewaart je aanmeldsessie, je kaartvoorkeuren en instellingen voor meldingen. Log uit als je een gedeeld apparaat gebruikt. De website gebruikt geen advertentietrackers.</p>
     </details>
   </main>
 </body>

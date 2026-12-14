@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Mijn account – Allytact</title>
+  <title data-i18n="account.title">Mijn account – Allytact</title>
   <link rel="icon" href="/assets/crest.svg">
   <link rel="stylesheet" href="/site.css">
   <link rel="stylesheet" href="/account.css">
@@ -12,14 +12,16 @@
 <body class="auth">
   <header class="wrap bar">
     <a class="brand" href="/"><img src="/assets/crest.svg" width="40" height="45" alt="">Allytact</a>
-    <a href="/demo/">Bekijk demo {{ArrowUpRight}}</a>
+    <div class="account">
+      <a href="/demo/"><span data-i18n="action.viewDemo">Bekijk demo</span> {{ArrowUpRight}}</a>
+    </div>
   </header>
   <main>
     <section class="box">
-      <div id="body" aria-live="polite">Account laden…</div>
+      <div id="body" aria-live="polite" data-i18n="account.loading">Account laden…</div>
       <p class="error" role="alert" hidden></p>
     </section>
-    <div class="foot"><a href="/">Terug naar de website</a><a href="/privacy/">Privacy</a></div>
+    <div class="foot"><a href="/" data-i18n="action.backSite">Terug naar de website</a><a href="/privacy/" data-i18n="action.privacy">Privacy</a></div>
   </main>
   <script type="module" src="/account.js"></script>
 </body>

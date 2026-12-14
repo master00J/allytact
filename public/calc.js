@@ -1,5 +1,6 @@
 // Rekenhulp voor afstanden, looptijden en tijden. Gedeeld door browser en tests.
 // Alleen standaardwaarden van Travian Legends (x1); bij twijfel kan een lid zelf een snelheid invullen.
+import { numberLocale, t, unitLabel, tribeLabel } from './i18n.js';
 
 export const MAP = 401; // kaart van -200 tot 200, randen lopen rond
 
@@ -41,13 +42,13 @@ export const UNIT_CLASS = {
 };
 
 const UNIT_ALIASES = {
-  1: [['Legionnaire','Legionär','Légionnaire'],['Praetorian','Prätorianer','Prétorien'],['Imperian','Imperianer','Impérian'],['Equites Legati'],['Equites Imperatoris'],['Equites Caesaris'],['Battering Ram','Rammbock','Bélier'],['Fire Catapult','Feuerkatapult','Catapulte de feu'],['Senator','Sénateur'],['Settler','Siedler','Colon']],
-  2: [['Clubswinger','Keulenschwinger','Combattant au gourdin'],['Spearman','Speerkämpfer','Combattant à la lance'],['Axeman','Axtkämpfer','Combattant à la hache'],['Scout','Kundschafter','Eclaireur'],['Paladin','Paladijn'],['Teutonic Knight','Teutonenreiter','Cavalier teuton'],['Battering Ram','Rammbock','Bélier'],['Catapult','Katapult','Catapulte'],['Chief','Stammesführer','Chef'],['Settler','Siedler','Colon']],
-  3: [['Phalange'],['Swordsman','Schwertkämpfer','Épéiste','Zwaardvechter'],['Pathfinder','Pfadfinder','Éclaireur'],['Theutates Thunder','Toetatis Donder','Theutates Blitz','Donder van Toetatis'],['Druidrider','Druidenreiter','Druide','Druideruiter'],['Haeduan','Haeduaner','Hédouin'],['Battering Ram','Rammbock','Bélier'],['Trebuchet','Theurgischer Katapult'],['Chieftain','Häuptling','Chef'],['Settler','Siedler','Colon']],
-  6: [['Slave Militia','Sklavenmiliz','Milice d\'esclaves'],['Ash Warden','Aschenwächter','Gardien de cendres','Waker van Ash','Asbewaker'],['Khopesh Warrior','Khopesh-Krieger','Guerrier khopesh','Khopesh krijger'],['Sopdu Explorer','Sopdu-Entdecker','Explorateur Sopdu','Verkenner van Sopdu','Sopdu-verkenner'],['Anhur Guard','Anhur-Wache','Garde Anhur','Wachter van Anhur','Anhur-wacht'],['Resheph Chariot','Resheph-Streitwagen','Char de Resheph','Strijdwagen van Resjef','Strijdwagen van Resheph','Resheph-strijdwagen'],['Battering Ram','Rammbock','Bélier'],['Stone Catapult','Steinkatapult','Catapulte de pierre'],['Nomarch','Nomarque'],['Settler','Siedler','Colon']],
-  7: [['Mercenary','Söldner','Mercenaire'],['Bowman','Bogenschütze','Archer'],['Spotter','Späher','Observateur'],['Steppe Rider','Steppenreiter','Cavalier des steppes'],['Marksman','Scharfschütze','Tireur d\'élite'],['Marauder','Plünderer','Maraudeur'],['Battering Ram','Rammbock','Bélier'],['Catapult','Katapult','Catapulte'],['Logades'],['Settler','Siedler','Colon']],
-  8: [['Hoplite','Hoplit'],['Sentinel','Schildwache'],['Shieldsman','Schildträger','Schilddrager'],['Twinsteel Therion'],['Elpida Rider','Elpida-Reiter'],['Corinthian Crusher','Korinthischer Zermalmer'],['Battering Ram','Rammbock','Bélier'],['Ballista','Balliste'],['Ephor','Éphore'],['Settler','Siedler','Colon']],
-  9: [['Thrall'],['Shield Maiden','Schildmaid','Schildmaagd'],['Berserker'],['Heimdall\'s Eye','Auge des Heimdall','Oeil de Heimdall'],['Huskarl Rider','Huskarlreiter'],['Valkyrie\'s Blessing','Segen der Walküre'],['Battering Ram','Rammbock','Bélier'],['Catapult','Katapult','Catapulte'],['Jarl'],['Settler','Siedler','Colon']]
+  1: [['Legionnaire','Legionär','Légionnaire','Legionario'],['Praetorian','Prätorianer','Prétorien','Pretoriano'],['Imperian','Imperianer','Impérian','Imperiano'],['Equites Legati'],['Equites Imperatoris'],['Equites Caesaris'],['Battering Ram','Rammbock','Bélier','Ariete'],['Fire Catapult','Feuerkatapult','Catapulte de feu','Catapulta da fuoco','Catapulta de fuego'],['Senator','Sénateur','Senatore','Senador'],['Settler','Siedler','Colon','Colono']],
+  2: [['Clubswinger','Keulenschwinger','Combattant au gourdin','Combattente con clava','Luchador de porra'],['Spearman','Speerkämpfer','Combattant à la lance','Combattente con lancia','Lancero'],['Axeman','Axtkämpfer','Combattant à la hache','Combattente con ascia','Hachero'],['Scout','Kundschafter','Eclaireur','Esploratore','Explorador'],['Paladin','Paladijn','Paladino','Paladín'],['Teutonic Knight','Teutonenreiter','Cavalier teuton','Cavaliere teutonico','Caballero teutón'],['Battering Ram','Rammbock','Bélier','Ariete'],['Catapult','Katapult','Catapulte','Catapulta'],['Chief','Stammesführer','Chef','Capo tribù','Cabecilla'],['Settler','Siedler','Colon','Colono']],
+  3: [['Phalange','Falange'],['Swordsman','Schwertkämpfer','Épéiste','Zwaardvechter','Spadaccino','Espadachín'],['Pathfinder','Pfadfinder','Éclaireur','Esploratore','Explorador'],['Theutates Thunder','Toetatis Donder','Theutates Blitz','Donder van Toetatis','Tuono di Toutatis','Trueno de Teutates'],['Druidrider','Druidenreiter','Druide','Druideruiter','Jinete druida'],['Haeduan','Haeduaner','Hédouin','Ediano','Heduano'],['Battering Ram','Rammbock','Bélier','Ariete'],['Trebuchet','Theurgischer Katapult','Trabucco'],['Chieftain','Häuptling','Chef','Capo','Jefe'],['Settler','Siedler','Colon','Colono']],
+  6: [['Slave Militia','Sklavenmiliz','Milice d\'esclaves','Milizia di schiavi','Milicia de esclavos'],['Ash Warden','Aschenwächter','Gardien de cendres','Waker van Ash','Asbewaker','Guardiano della Cenere','Guardián de cenizas'],['Khopesh Warrior','Khopesh-Krieger','Guerrier khopesh','Khopesh krijger','Guerriero khopesh','Guerrero jopesh'],['Sopdu Explorer','Sopdu-Entdecker','Explorateur Sopdu','Verkenner van Sopdu','Sopdu-verkenner','Esploratore di Sopdu','Explorador de Sopdu'],['Anhur Guard','Anhur-Wache','Garde Anhur','Wachter van Anhur','Anhur-wacht','Guardia di Anhur','Guardia de Anhur'],['Resheph Chariot','Resheph-Streitwagen','Char de Resheph','Strijdwagen van Resjef','Strijdwagen van Resheph','Resheph-strijdwagen','Carro di Resheph','Carro de Reshef'],['Battering Ram','Rammbock','Bélier','Ariete'],['Stone Catapult','Steinkatapult','Catapulte de pierre','Catapulta di pietra','Catapulta de piedra'],['Nomarch','Nomarque','Nomarca'],['Settler','Siedler','Colon','Colono']],
+  7: [['Mercenary','Söldner','Mercenaire','Mercenario'],['Bowman','Bogenschütze','Archer','Arciere','Arquero'],['Spotter','Späher','Observateur','Osservatore','Observador'],['Steppe Rider','Steppenreiter','Cavalier des steppes','Cavaliere delle steppe','Jinete de la estepa'],['Marksman','Scharfschütze','Tireur d\'élite','Cecchino','Tirador'],['Marauder','Plünderer','Maraudeur','Predone','Merodeador'],['Battering Ram','Rammbock','Bélier','Ariete'],['Catapult','Katapult','Catapulte','Catapulta'],['Logades'],['Settler','Siedler','Colon','Colono']],
+  8: [['Hoplite','Hoplit','Oplita','Hoplita'],['Sentinel','Schildwache','Sentinella','Centinela'],['Shieldsman','Schildträger','Schilddrager','Portascudo','Escudero'],['Twinsteel Therion'],['Elpida Rider','Elpida-Reiter','Cavaliere Elpida','Jinete Elpida'],['Corinthian Crusher','Korinthischer Zermalmer','Distruttore corinzio','Aplastador corintio'],['Battering Ram','Rammbock','Bélier','Ariete'],['Ballista','Balliste','Balista'],['Ephor','Éphore','Efoso','Éforo'],['Settler','Siedler','Colon','Colono']],
+  9: [['Thrall'],['Shield Maiden','Schildmaid','Schildmaagd','Scudiera','Doncella del escudo'],['Berserker'],['Heimdall\'s Eye','Auge des Heimdall','Oeil de Heimdall','Occhio di Heimdall','Ojo de Heimdall'],['Huskarl Rider','Huskarlreiter','Cavaliere Huskarl','Jinete Huskarl'],['Valkyrie\'s Blessing','Segen der Walküre','Benedizione della Valchiria','Bendición de la Valquiria'],['Battering Ram','Rammbock','Bélier','Ariete'],['Catapult','Katapult','Catapulte','Catapulta'],['Jarl'],['Settler','Siedler','Colon','Colono']]
 };
 
 const UNIT_SHORT = {
@@ -71,7 +72,7 @@ export function gameLink(host, type, x, y) {
   return 'https://' + host + '/' + paths[type] + 'x=' + x + '&y=' + y;
 }
 
-export function tribeName(t) { return (TRIBES[t] && TRIBES[t].name) || 'Onbekend'; }
+export function tribeName(id) { return tribeLabel(id); }
 
 export function units(t) { return (TRIBES[t] && TRIBES[t].units) || []; }
 
@@ -139,8 +140,6 @@ export function serverParts(ms, offsetMin = 0) {
   return { y: d.getUTCFullYear(), mo: d.getUTCMonth(), d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds(), wd: d.getUTCDay() };
 }
 
-const DAYS = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
-const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const p2 = n => String(n).padStart(2, '0');
 
 export function fmtClock(ms, offsetMin = 0) {
@@ -150,12 +149,12 @@ export function fmtClock(ms, offsetMin = 0) {
 
 export function fmtWhen(ms, offsetMin = 0, now = Date.now()) {
   if (!isFinite(ms)) return '–';
-  const t = serverParts(ms, offsetMin), n = serverParts(now, offsetMin);
-  const clock = p2(t.h) + ':' + p2(t.mi) + ':' + p2(t.s);
-  if (t.y === n.y && t.mo === n.mo && t.d === n.d) return 'vandaag ' + clock;
+  const at = serverParts(ms, offsetMin), n = serverParts(now, offsetMin);
+  const clock = p2(at.h) + ':' + p2(at.mi) + ':' + p2(at.s);
+  if (at.y === n.y && at.mo === n.mo && at.d === n.d) return t('time.today') + ' ' + clock;
   const tomorrow = serverParts(now + 86400000, offsetMin);
-  if (t.y === tomorrow.y && t.mo === tomorrow.mo && t.d === tomorrow.d) return 'morgen ' + clock;
-  return DAYS[t.wd] + ' ' + t.d + ' ' + MONTHS[t.mo] + ' ' + clock;
+  if (at.y === tomorrow.y && at.mo === tomorrow.mo && at.d === tomorrow.d) return t('time.tomorrow') + ' ' + clock;
+  return t('day.' + at.wd) + ' ' + at.d + ' ' + t('month.' + at.mo) + ' ' + clock;
 }
 
 // Waarde voor <input type="datetime-local" step="1"> in servertijd.
@@ -205,7 +204,7 @@ export function fmtXY(p) { return p ? '(' + p.x + '|' + p.y + ')' : '–'; }
 
 export function fmtNum(n) {
   if (!isFinite(n)) return '–';
-  return Math.round(n).toLocaleString('nl-NL');
+  return Math.round(n).toLocaleString(numberLocale());
 }
 
 // Opzettelijk één ondubbelzinnige regel per melding. Bij relatieve tijden blijft
@@ -217,15 +216,15 @@ export function parseIncoming(text, now, offset=0) {
     const matches = [...line.matchAll(/(?<!\d)(-?\d{1,3})\s*\|\s*(-?\d{1,3})(?!\d)/g)];
     const times = [...line.matchAll(/(?<!\d)(?:(\d{4}-\d{2}-\d{2})[ T])?(\d{1,2}):([0-5]\d):([0-5]\d)(?!\d)/g)];
     const p = matches.length === 1 && parseXY(matches[0][0]);
-    if (!p || times.length !== 1) { rows.push({raw,error:'Gebruik één coördinaat en één tijd.'}); continue; }
+    if (!p || times.length !== 1) { rows.push({raw,error:t('paste.oneCoord')}); continue; }
     const [full,day,h,m,s] = times[0];
-    const relative = /(?:\bover|\bin|\+)\s*$/i.test(line.slice(0,times[0].index));
+    const relative = /(?:\bover|\bin|\btra|\ben|\binnerhalb|\bdentro|\+)\s*$/i.test(line.slice(0,times[0].index));
     const dayString = day || toLocalInput(now,offset).slice(0,10);
     const timestamp = dayString+'T'+h.padStart(2,'0')+':'+m+':'+s;
     let arrival = relative ? now+parseDuration(h+':'+m+':'+s)*1000 : fromLocalInput(timestamp,offset);
-    if (!relative && timestamp!==toLocalInput(arrival,offset) || relative && day) { rows.push({raw,error:'Controleer datum en tijd.'}); continue; }
+    if (!relative && timestamp!==toLocalInput(arrival,offset) || relative && day) { rows.push({raw,error:t('paste.checkTime')}); continue; }
     if (!day && !relative && arrival <= now) arrival += 86400000;
-    if (arrival <= now) { rows.push({raw,error:'Aankomst is voorbij.'}); continue; }
+    if (arrival <= now) { rows.push({raw,error:t('paste.past')}); continue; }
     const attacker = line.split(';').at(1)?.trim() || '';
     rows.push({raw,...p,arrival,attacker});
   }
@@ -268,7 +267,12 @@ export function findUnit(name, tribe) {
   if (!n) return null;
   const order = [Number(tribe), ...PLAYABLE].filter((t, i, a) => TRIBES[t]?.units && a.indexOf(t) === i);
   for (const t of order) {
-    const i = TRIBES[t].units.findIndex(([u]) => u.toLowerCase() === n);
+    let i = TRIBES[t].units.findIndex(([u]) => u.toLowerCase() === n);
+    if (i >= 0) return { tribe: t, i };
+    i = TRIBES[t].units.findIndex((_, idx) => unitLabel(t, idx).toLowerCase() === n);
+    if (i >= 0) return { tribe: t, i };
+    const aliases = UNIT_ALIASES[t] || [];
+    i = aliases.findIndex(list => (list || []).some(a => String(a).toLowerCase() === n));
     if (i >= 0) return { tribe: t, i };
   }
   return null;
@@ -317,15 +321,15 @@ export function unitKind(tribe, i) {
 export function unitSpec(tribe, i) {
   const kind = unitKind(tribe, i);
   if (kind === 'hero') {
-    return { kind, name: 'Held', role: UNIT_ROLES.hero, tribe: Number(tribe) || 0, off: null, defInf: null, defCav: null, speed: null, upkeep: null };
+    return { kind, name: unitLabel(tribe, 'hero'), role: t('role.hero'), tribe: Number(tribe) || 0, off: null, defInf: null, defCav: null, speed: null, upkeep: null };
   }
   const n = Number(i);
   const u = units(tribe)[n];
   const c = (UNIT_COMBAT[tribe] || [])[n];
   return {
     kind,
-    name: u?.[0] || ('Eenheid ' + (n + 1)),
-    role: UNIT_ROLES[kind] || 'Eenheid',
+    name: unitLabel(tribe, n) || t('unit.generic', { n: n + 1 }),
+    role: t('role.' + kind) || t('role.unit'),
     tribe: Number(tribe) || 0,
     off: c ? c[0] : null,
     defInf: c ? c[1] : null,
@@ -427,10 +431,9 @@ export function helpPoints(resp, tribe) {
 }
 
 export function describeTroops(tribe, u, hero = 0) {
-  const names = units(tribe);
-  const parts = (u || []).map((n, i) => n ? fmtNum(n) + ' ' + (names[i]?.[0] || ('U' + (i + 1))) : '').filter(Boolean);
-  if (hero) parts.push(hero === 1 ? 'Held' : fmtNum(hero) + ' helden');
-  return parts.join(' · ') || 'geen eenheden';
+  const parts = (u || []).map((n, i) => n ? fmtNum(n) + ' ' + (unitLabel(tribe, i) || ('U' + (i + 1))) : '').filter(Boolean);
+  if (hero) parts.push(hero === 1 ? t('unit.hero') : t('units.heroMany', { n: fmtNum(hero) }));
+  return parts.join(' · ') || t('units.none');
 }
 
 export function troopCombat(tribe, u) {
@@ -449,8 +452,8 @@ export function troopCombat(tribe, u) {
 
 export function describeCombat(c, {short=false}={}) {
   if (!c) return '';
-  if (short) return fmtNum(c.off)+' off · '+fmtNum(c.defInf)+' def inf · '+fmtNum(c.defCav)+' def cav';
-  return fmtNum(c.off)+' offensief · '+fmtNum(c.defInf)+' def. infanterie · '+fmtNum(c.defCav)+' def. cavalerie · '+fmtNum(c.upkeep)+' onderhoud/u';
+  const vars = { off: fmtNum(c.off), defInf: fmtNum(c.defInf), defCav: fmtNum(c.defCav), upkeep: fmtNum(c.upkeep) };
+  return t(short ? 'combat.short' : 'combat.long', vars);
 }
 
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -527,7 +530,7 @@ function readTroopBlock(text, tribe) {
   return { u, hero, tribe: t };
 }
 
-const HOME_RE = /troepen in dit dorp|troops in this village|truppen in diesem dorf|troupes dans ce village|own troops|eigene truppen|troupes pr[ée]sentes/i;
+const HOME_RE = /troepen in dit dorp|troops in this village|truppen in diesem dorf|troupes dans ce village|tropas en (esta|esta) aldea|truppe in questo villaggio|own troops|eigene truppen|troupes pr[ée]sentes/i;
 const HEAD_RE = /(troepen in dit dorp|troops in this village|truppen in diesem dorf|troupes dans ce village|own troops|eigene truppen|troupes pr[ée]sentes|aanval op\b|overval op\b|verovering op\b|versterking voor\b|versterking van\b|terugkeer\b|terugkomst\b|kolonisatie\b|avontuur\b|aanval van\b|overval van\b|verovering van\b|attack against\b|raid against\b|reinforcement for\b|reinforcement from\b|return from\b|incoming\b|angriff auf\b|überfall auf\b|verstärkung für\b|verstärkung von\b|angriff von\b|rückkehr\b|attaque contre\b|pillage contre\b|renfort pour\b|renfort de\b|retour de\b)/gi;
 function isReturn(t) { return /terugkeer|terugkomst|return from|rückkehr|retour de/.test(t); }
 function isIncoming(t) {

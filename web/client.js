@@ -1,8 +1,9 @@
 import {createClient} from '@supabase/supabase-js';
+import { t } from '../public/i18n.js';
 
 export async function connect() {
   const response = await fetch('/api/config',{cache:'no-store'});
-  if (!response.ok) throw new Error('Kan geen verbinding maken.');
+  if (!response.ok) throw new Error(t('account.err.conn'));
   const config = await response.json();
   if (!config.url || !config.key) return null;
   const {auth} = createClient(config.url,config.key,{
@@ -13,7 +14,7 @@ export async function connect() {
     const current = await session();
     if (!current) {
       location.replace('/account/');
-      throw new Error('Log opnieuw in.');
+      throw new Error(t('account.err.relogin'));
     }
     const r = await fetch(path,{
       method:body?'POST':'GET', cache:'no-store',

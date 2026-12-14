@@ -1,5 +1,7 @@
 // Iedereen in het gekozen kanaal kan deze informatie lezen. Alleen leden
 // die hun profiel hebben gekoppeld, kunnen reageren.
+import { t } from './i18n.js';
+
 export const TOPICS = {
   announcements: ['Prikbord','Titel en tekst van nieuwe aankondigingen'],
   tasks: ['Groepstaken','Taken voor iedereen, met de deadline en voortgang'],
@@ -38,3 +40,11 @@ export const COMMANDS = [
   ['ontkoppel', 'Verbreek de koppeling met je spelersprofiel.'],
   ['help', 'Toon de commando’s en de manier van koppelen.']
 ];
+
+export function topicLabel(k) {
+  return [t('dc.topic.' + k), t('dc.topic.' + k + '.p')];
+}
+
+export function commandList() {
+  return COMMANDS.map(([k]) => [k, t('dc.cmd.' + k)]);
+}

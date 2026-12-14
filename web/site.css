@@ -24,9 +24,12 @@ svg{width:20px;height:20px;flex:none;vertical-align:middle}
 .brand{font-size:34px;gap:11px;letter-spacing:-.035em;font-weight:650;color:white}
 .brand img{filter:drop-shadow(0 1px 5px #ffd78b10)}
 .bar nav{gap:clamp(18px,3vw,45px);color:#e0e4eb;margin-left:4%}
-.bar nav a,.account>a:first-child{padding:10px 0}
-.bar nav a:hover,.account>a:first-child:hover,footer a:hover,.faq summary:hover{color:var(--gold)}
+.bar nav a,.account>a:not(.btn){padding:10px 0}
+.bar nav a:hover,.account>a:not(.btn):hover,footer a:hover,.faq summary:hover{color:var(--gold)}
 .account{gap:clamp(20px,2.4vw,34px)}
+.vh{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.lang-picker{display:flex;align-items:center;margin:0}
+.lang-picker select{appearance:none;background:#0a1322aa;border:1px solid #d6deed69;border-radius:7px;padding:7px 28px 7px 11px;min-height:36px;font-size:13px;font-weight:600;color:inherit;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 14px) 54%,calc(100% - 9px) 54%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
 #toggle{display:none;border:0;background:none;padding:6px}
 #toggle svg{width:25px;height:25px}
 #toggle[aria-expanded=true] svg:first-child,#toggle[aria-expanded=false] svg:last-child{display:none}
@@ -236,6 +239,11 @@ footer small{width:100%;font-size:12px}
   summary{font-size:16px}
   footer .wrap{gap:16px}
   footer .brand{width:100%}
+}
+@media(max-width:430px){
+  .bar{flex-wrap:wrap;height:auto;min-height:66px;row-gap:8px}
+  .account{margin-left:auto}
+  .lang-picker select{padding:6px 22px 6px 8px;font-size:12px;max-width:9.5rem}
 }
 @media(max-width:380px){
   .actions .btn{padding:0 13px;gap:6px}

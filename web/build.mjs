@@ -17,7 +17,7 @@ for (const tribe of [...ART_TRIBES,0]) {
 const SHOWCASE = [[1,0],[1,5],[2,2],[3,0],[3,3],[6,2],[6,5],[7,5],[8,0],[8,3],[9,2],[9,5]];
 const army = '<div class="roster" role="list">'+SHOWCASE.map(([tribe,slot]) => {
   const name = units(tribe)[slot][0];
-  return '<figure role="listitem"><img src="/assets/units/'+unitArtId(tribe,slot)+'.svg" width="96" height="96" loading="lazy" alt=""><figcaption><b>'+name+'</b>'+tribeName(tribe)+'</figcaption></figure>';
+  return '<figure role="listitem" data-unit="'+tribe+'.'+slot+'"><img src="/assets/units/'+unitArtId(tribe,slot)+'.svg" width="96" height="96" loading="lazy" alt=""><figcaption><b>'+name+'</b><span>'+tribeName(tribe)+'</span></figcaption></figure>';
 }).join('')+'</div>';
 for (const [family, file, name] of [
   ['inter','latin-wght','inter'], ['source-serif-4','latin-standard','serif']
@@ -47,6 +47,10 @@ async function page(folder, html) {
 await page('', await read('web/index.html'));
 await copyFile('web/site.css',dest+'site.css');
 await copyFile('web/site.js',dest+'site.js');
+await copyFile('public/i18n.js',dest+'i18n.js');
+await copyFile('public/locales.js',dest+'locales.js');
+await copyFile('public/locales-ui.js',dest+'locales-ui.js');
+await copyFile('public/locales-rest.js',dest+'locales-rest.js');
 await page('account/',await read('web/account.html'));
 await page('privacy/',await read('web/privacy.html'));
 await copyFile('web/account.css',dest+'account.css');

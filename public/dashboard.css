@@ -70,6 +70,10 @@ body.inside .workspace{margin-left:var(--rail)}
 .me small{color:var(--muted);font-size:12px;opacity:1}
 .me i{border:solid var(--muted);border-width:0 1.5px 1.5px 0;width:7px;height:7px;transform:rotate(45deg);margin:0 4px 3px 8px}
 .me-user b{overflow:hidden;text-overflow:ellipsis;max-width:170px;white-space:nowrap}
+.vh{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.lang-picker{display:flex;align-items:center;margin:0}
+.lang-picker select{appearance:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 28px 6px 10px;min-height:36px;font-size:13px;font-weight:600;color:inherit;cursor:pointer;width:auto;max-width:11rem}
+#lang-slot{display:flex;align-items:center}
 .clock{display:flex;flex-direction:row;align-items:center;gap:10px}
 .clock b{font-weight:650;letter-spacing:.02em;font-size:15px}
 .clock span{font-size:13px;color:var(--muted);opacity:1}

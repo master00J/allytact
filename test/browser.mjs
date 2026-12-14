@@ -46,7 +46,8 @@ async function submit(p) {
   if (await problem.count()) assert.fail(await problem.textContent());
 }
 async function account(width) {
-  const p = await browser.newPage({viewport:{width,height:900}});
+  const p = await browser.newPage({viewport:{width,height:900},locale:'nl-NL'});
+  await p.addInitScript(()=>localStorage.setItem('allytact.lang','nl'));
   p.setDefaultTimeout(6000);
   p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
   p.on('console',m=>{ if(m.type()==='error') console.error('Browser:',m.text()); });

@@ -1,6 +1,7 @@
 import { seedDemo } from '../demo.mjs';
 import { emptyState,put,member,syncState,writeState } from '../cloud/workspace.mjs';
 import { requireThat } from '../domain.mjs';
+import { t } from '../public/i18n.js';
 
 const db = emptyState();
 const world = seedDemo((...args)=>put(db,...args));
@@ -18,10 +19,10 @@ async function api(path,body) {
   if (pathname==='/api/write') {
     requireThat(!body.ops.some(op=>op.col==='members' && roles.includes(op.id) &&
       (op.op==='delete' || op.data?.role || op.data?.approved!==undefined)),
-      'De vijf vaste demorollen blijven beschikbaar.',403);
+      t('demo.keepRoles'),403);
     return writeState(db,me,body.ops);
   }
-  throw new Error('Alleen beschikbaar in je eigen alliantie.');
+  throw new Error(t('demo.ownOnly'));
 }
 globalThis.allytact = {api,demo:true,prefix:'allytact.demo.'};
 await import('../public/app.js');
