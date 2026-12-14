@@ -1,20 +1,35 @@
 {
-  "name": "alliantietool",
-  "version": "0.2.0",
+  "name": "allytact",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Alliantie-hoofdkwartier voor Travian Legends: organiseren en plannen, zonder het spel te automatiseren.",
   "scripts": {
     "start": "node server.mjs",
     "stop": "node beheer.mjs stop",
-    "test": "node test/run.mjs && node test/team.mjs && node test/automation.mjs && node test/discord.mjs && node test/gateway.mjs",
+    "test": "node test/run.mjs && node test/team.mjs && node test/automation.mjs && node test/discord.mjs && node test/gateway.mjs && node --test test/saas.mjs",
     "test:browser": "node test/browser.mjs",
-    "herstel": "node beheer.mjs herstel"
+    "herstel": "node beheer.mjs herstel",
+    "build": "node web/build.mjs",
+    "dev": "npm run build && node --env-file-if-exists=.env.local web/serve.mjs",
+    "preview": "node --env-file-if-exists=.env.local web/serve.mjs",
+    "test:site": "npm run build && node test/site.mjs",
+    "import:local": "node --env-file-if-exists=.env.local cloud/import-local.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": "24.x"
   },
   "dependencies": {
-    "discord.js": "14.28.1"
+    "@supabase/supabase-js": "^2.120.0",
+    "discord.js": "14.28.1",
+    "stripe": "^23.3.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/source-serif-4": "^5.3.2",
+    "esbuild": "^0.28.2",
+    "lucide": "^1.91.0",
+    "playwright": "^1.66.0"
   }
 }

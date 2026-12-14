@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090f19">
+  <title>Allytact – Jouw hoofdkwartier voor Travian Legends</title>
+  <meta name="description" content="Plan aanvallen, coördineer verdediging en beheer je Travian-alliantie vanuit één hoofdkwartier. Probeer Allytact {{days}} dagen gratis.">
+  <meta property="og:image" content="https://allytact.com/assets/citadel.webp">
+  <meta property="og:title" content="Allytact – Leid je Travian-alliantie">
+  <link rel="icon" href="/assets/crest.svg">
+  <link rel="preload" href="/assets/citadel.webp" as="image">
+  <link rel="preload" href="/assets/serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css">
+  <script defer src="/site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#inhoud">Naar inhoud</a>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="/" aria-label="Allytact home"><img width="40" height="45" src="/assets/crest.svg" alt="">Allytact</a>
+      <nav id="nav" aria-label="Hoofdnavigatie">
+        <a href="#functies">Functies</a>
+        <a href="#werkwijze">Hoe het werkt</a>
+        <a href="#prijzen">Prijzen</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="account">
+        <a href="/account/">Inloggen</a>
+        <a class="btn gold" href="/account/?start">Gratis starten {{ArrowRight}}</a>
+        <button id="toggle" aria-expanded="false" aria-controls="nav" aria-label="Menu">{{Menu}}{{X}}</button>
+      </div>
+    </div>
+  </header>
+  <main id="inhoud">
+    <div class="stage">
+      <div class="landscape"></div>
+      <div class="wrap">
+        <section class="intro">
+          <div class="eyebrow">{{Swords}} Voor Travian Legends <i></i></div>
+          <h1>Leid je alliantie.<br><em>Win de server.</em></h1>
+          <p>Plan aanvallen, coördineer de verdediging en beheer je leden. Alles voor je Travian-alliantie op één plek.</p>
+          <div class="actions">
+            <a class="btn gold" href="/account/?start">Start gratis {{ArrowRight}}</a>
+            <a class="btn glass" href="/demo/">{{CirclePlay}} Bekijk demo</a>
+          </div>
+          <div class="assurance">{{Check}} {{days}} dagen gratis <span></span>{{Check}} Geen creditcard nodig</div>
+        </section>
+
+        <section class="preview" aria-label="Voorbeeld van het dashboard. Open een onderdeel in de demo.">
+          <aside>
+            <a class="guild" href="/demo/"><img src="/assets/legio.svg" width="37" height="42" alt="">
+              <div><b>Legio Aurea</b><small>TS8 International</small></div>{{ChevronsUpDown}}
+            </a>
+            <nav aria-label="Demo-onderdelen">
+              <a class="selected" href="/demo/#overzicht">{{LayoutDashboard}} Overzicht</a>
+              <a href="/demo/#leden">{{Users}} Leden</a>
+              <a href="/demo/#aanvallen">{{Swords}} Aanvallen</a>
+              <a href="/demo/#verdediging">{{Shield}} Verdediging</a>
+              <a href="/demo/#troepen">{{Castle}} Troepen</a>
+              <a href="/demo/#kaart">{{Map}} Wereldkaart</a>
+              <a href="/demo/#agenda">{{CalendarDays}} Agenda</a>
+              <a href="/demo/#overleg">{{MessagesSquare}} Overleg</a>
+            </nav>
+          </aside>
+          <div class="panel">
+            <div class="panel-top">
+              <h2>Alliantieoverzicht</h2>
+              <span class="time">{{Clock3}} <time id="clock">00:00:00</time> <span>Servertijd</span></span>
+              <a class="bell" href="/demo/#prikbord" aria-label="Bekijk meldingen">{{Bell}}</a>
+              <a href="/demo/#leden" class="user"><span>AU</span>Aurelia {{ChevronDown}}</a>
+            </div>
+            <div class="metrics">
+              <a href="/demo/#leden"><i>{{Users}}</i><div>Leden<b>12 <small>/ 18</small></b></div></a>
+              <a href="/demo/#kaart"><i>{{Castle}}</i><div>Dorpen<b>20</b></div></a>
+              <a href="/demo/#aanvallen"><i>{{Swords}}</i><div>Operaties<b>1</b></div></a>
+              <a href="/demo/#verdediging"><i>{{Shield}}</i><div>Hulpoproepen<b>1</b></div></a>
+            </div>
+            <div class="panels">
+              <div class="operations">
+                <h3>Op de planning <a href="/demo/#agenda">Agenda {{ArrowRight}}</a></h3>
+                <a href="/demo/#verdediging"><i>{{Shield}}</i><span>Verdedig Veldzicht<small>Hulp nodig · (8 | −2)</small></span><time data-after="84"></time></a>
+                <a href="/demo/#aanvallen"><i>{{Swords}}</i><span>Operatie Dageraad<small>Zwarte Toren · (18 | −6)</small></span><time data-after="240"></time></a>
+                <a href="/demo/#agenda"><i>{{CalendarDays}}</i><span>Alliantieraad<small>Alliantiechat</small></span><time data-after="360"></time></a>
+              </div>
+              <a class="map" href="/demo/#kaart" aria-label="Open de wereldkaart in de demo">
+                <h3>Wereldkaart {{Maximize2}}</h3>
+                <div class="terrain">
+                  <i>{{Castle}}</i><i>{{Flag}}</i><i>{{Castle}}</i>
+                </div>
+              </a>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <section class="wrap block" id="functies">
+      <div class="eyebrow"><i></i> Functies <i></i></div>
+      <h2>Van de eerste nederzetting<br>tot het wereldwonder.</h2>
+      <div class="features">
+        <a href="/demo/#aanvallen">{{Swords}}<h3>Aanvallen plannen {{ArrowUpRight}}</h3><p>Stem golven af op één aankomsttijd. Iedere speler ziet wanneer zijn troepen moeten vertrekken.</p></a>
+        <a href="/demo/#verdediging">{{ShieldCheck}}<h3>Verdediging regelen {{ArrowUpRight}}</h3><p>Meld een aanval en zie direct hoeveel versterking en graan nog nodig zijn.</p></a>
+        <a href="/demo/#leden">{{Users}}<h3>Leden beheren {{ArrowUpRight}}</h3><p>Verdeel rollen en houd bij wie afwezig is en wie als sitter kan invallen.</p></a>
+        <a href="/demo/#kaart">{{Map}}<h3>Wereldkaart {{ArrowUpRight}}</h3><p>Bekijk de openbare dagkaart, markeer doelen en reserveer plekken voor nieuwe dorpen.</p></a>
+        <a href="/demo/#troepen">{{Castle}}<h3>Troepen bijhouden {{ArrowUpRight}}</h3><p>Verzamel opgaven per dorp. Alleen de speler zelf en de militaire leiding zien de aantallen.</p></a>
+        <a href="/demo/#overleg">{{MessagesSquare}}<h3>Overleg en stemmingen {{ArrowUpRight}}</h3><p>Bespreek plannen met je leden, houd een stemming of overleg apart met de leiding.</p></a>
+      </div>
+    </section>
+    <section id="werkwijze" class="steps">
+      <div class="wrap">
+        <div class="eyebrow">{{Flag}} Hoe het werkt <i></i></div>
+        <h2>Klaar in drie stappen.</h2>
+        <ol>
+          <li><b>Maak je alliantie aan</b><p>Log in met je e-mailadres en kies je Travian-wereld.</p></li>
+          <li><b>Nodig je leden uit</b><p>Deel je toegangscode en keur aanmeldingen zelf goed.</p></li>
+          <li><b>Plan samen je eerste operatie</b><p>Kies een doel en een aankomsttijd. Laat je spelers hun golven toevoegen.</p></li>
+        </ol>
+        <a href="/demo/" class="btn glass">{{CirclePlay}} Probeer de demo</a>
+      </div>
+    </section>
+    <section class="wrap block price" id="prijzen">
+      <div><div class="eyebrow">{{Crown}} Prijzen <i></i></div>
+        <h2>Eén abonnement voor je hele alliantie.</h2>
+        <p>De eigenaar betaalt. Alle leden doen mee zonder extra kosten. Probeer alles {{days}} dagen gratis, zonder creditcard.</p>
+      </div>
+      <article>
+        <h3><img src="/assets/crest.svg" width="30" height="35" alt=""> Allytact</h3>
+        <p><strong>{{price}}</strong> per maand</p>
+        <ul><li>{{Check}} Eén alliantie op één spelwereld</li><li>{{Check}} Alle online functies inbegrepen</li><li>{{Check}} Maandelijks opzegbaar via Stripe</li></ul>
+        <a class="btn gold" href="/account/?start">Start {{days}} dagen gratis {{ArrowRight}}</a>
+        <small>Na de proefperiode beslis je zelf of je doorgaat.</small>
+      </article>
+    </section>
+    <section class="wrap block faq" id="faq">
+      <h2>Veelgestelde vragen</h2>
+      <details><summary>Heb ik een Travian-wachtwoord nodig? {{Plus}}</summary><p>Nee. Je logt in met een code per e-mail. Allytact gebruikt alleen de openbare dagkaart van je spelwereld en wat jullie zelf invullen. Je voert alle spelacties zelf uit in Travian.</p></details>
+      <details><summary>Hoe sluit ik aan bij mijn alliantie? {{Plus}}</summary><p>Vraag je leider om de toegangscode. Kies na het inloggen voor ‘Lid worden’ en vul de code en je spelernaam in. Je leider keurt je aanvraag goed. Een bestaand beheerprofiel koppel je met een persoonlijke code.</p></details>
+      <details><summary>Wie kan onze gegevens zien? {{Plus}}</summary><p>Elke alliantie heeft een eigen omgeving. Je rol bepaalt wat je mag bekijken en wijzigen. Troepenopgaven zijn beperkt tot de speler, de leider, de aanvalsleider en de verdedigingsleider.</p></details>
+      <details><summary>Wat gebeurt er na {{days}} dagen? {{Plus}}</summary><p>Je proefperiode stopt automatisch. Alleen als de eigenaar een betaald abonnement afsluit, blijft de werkruimte beschikbaar. Je kunt later via je account alsnog activeren.</p></details>
+      <details><summary>Hoe kan ik opzeggen? {{Plus}}</summary><p>Als eigenaar open je in je account ‘Abonnement beheren’. In het Stripe-portaal kun je je betaalgegevens wijzigen of opzeggen tegen het einde van de betaalperiode.</p></details>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="/"><img src="/assets/crest.svg" width="31" height="35" alt="">Allytact</a>
+      <a href="#prijzen">Prijzen</a><a href="/demo/">Demo</a><a href="/account/">Mijn account</a><a href="/privacy/">Privacy</a>
+      <small>Allytact is een onafhankelijk hulpmiddel voor Travian Legends en is niet verbonden aan Travian Games GmbH.</small>
+    </div>
+  </footer>
+</body>
+</html>

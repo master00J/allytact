@@ -1,7 +1,6 @@
-import crypto from 'node:crypto';
 import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, allowed, editable, visible } from './public/policy.js';
 
-export const newId = () => crypto.randomBytes(8).toString('base64url');
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('');
 export const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{2,40}$/.test(id) && !(id in Object.prototype);
 export function requireThat(ok, message, status = 400) {
   if (!ok) throw Object.assign(new Error(message), { status });

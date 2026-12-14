@@ -1,0 +1,107 @@
+# Allytact.com online zetten
+
+Allytact kost € 4,99 per maand voor één alliantie in één spelwereld. De eigenaar krijgt 14 dagen gratis toegang zonder betaalkaart. Het proefabonnement start bij het aanmaken van de alliantie. De rest van de spelers kan kosteloos lid worden. Een account kan één alliantie bezitten en lid zijn van meerdere allianties.
+
+## 1. Lokaal bekijken
+
+Gebruik Node.js 24 en voer vanuit de projectmap de volgende opdrachten uit.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [de website](http://localhost:3000), [de demo](http://localhost:3000/demo/) of [de accountpagina](http://localhost:3000/account/). Na bronwijzigingen bouw je opnieuw met `npm run build`. De previewserver leest de bestanden uit `dist/`. Na wijzigingen in de servercode of de configuratie start je `npm run dev` opnieuw.
+
+De verkooppagina en demo werken zonder externe accounts. De demo draait in het tabblad van de bezoeker. Verversen zet de oefengegevens terug. Zonder Supabase-configuratie verwijst de accountpagina naar de demo. Zonder Stripe-configuratie blijft betalen uitgeschakeld. Voor de oorspronkelijke Windows-versie blijft `npm start` beschikbaar.
+
+## 2. Supabase
+
+1. Maak voor de test een eigen leeg Supabase-project. Kies een passende regio en bewaar het databasewachtwoord in een wachtwoordmanager.
+2. Open **SQL Editor** en voer [de migratie](supabase/migrations/202612140001_allytact.sql) één keer uit. Gebruik een apart project voor productie. Beide tabellen gebruiken Row Level Security en staan geen directe toegang toe vanuit een browser. De API controleert het geverifieerde account, het lidmaatschap, de abonnementsstatus en de spelrol.
+3. Schakel in **Authentication → Providers** e-mail en nieuwe registraties in. Gebruik eenmalige codes van 6 tot 10 cijfers. Laat anoniem inloggen uit. Stel bij **URL Configuration** de Site URL in voor deze omgeving.
+4. Zet in de e-mailsjablonen **Confirm signup** en **Magic Link** een code. Gebruik bijvoorbeeld de onderstaande HTML. De website verwacht dat de speler de code invoert.
+5. Richt voor externe gebruikers een eigen SMTP-afzender in. Controleer verzendlimieten en test met een adres buiten je projectteam. Stel de geldigheid van een code bijvoorbeeld in op 10 minuten.
+6. Kopieer de project-URL en de publishable key naar de configuratie. De secret key of oudere service_role-sleutel hoort alleen op de server. Deze sleutel geeft brede toegang binnen dit databaseproject.
+
+```html
+<h2>Inloggen bij Allytact</h2>
+<p>Je eenmalige inlogcode is <strong>{{ .Token }}</strong>.</p>
+<p>Deel deze code met niemand. Heb je hem niet aangevraagd? Dan kun je deze e-mail negeren.</p>
+```
+
+[Documentatie e-mailcodes](https://supabase.com/docs/guides/auth/auth-email-passwordless) · [API-sleutels](https://supabase.com/docs/guides/api/api-keys)
+
+## 3. Stripe
+
+1. Begin in een Stripe-sandbox. Maak een product **Allytact** met één vaste terugkerende prijs van **€ 4,99 per maand** in euro voor één eenheid. Laat de proefperiode op de prijs leeg. Kies de juiste btw-behandeling voor je bedrijf en controleer de eindprijs op de factuur. Het project schakelt Stripe Tax niet automatisch in.
+2. Activeer in de [Customer Portal](https://dashboard.stripe.com/settings/billing/portal) factuurgeschiedenis, beheer van betaalmethoden en opzegging aan het einde van de periode. Laat prijswissels en hoeveelheidswijzigingen uit.
+3. Bewaar de Stripe API-sleutel en prijs-ID in de juiste serveromgeving. Bij een beperkte sleutel heeft de API toegang nodig tot klanten, prijzen, abonnementen, Checkout-sessies en portaal-sessies. De browser ontvangt alleen de URL van Stripe Checkout of het klantportaal.
+4. Voeg in Stripe Workbench een webhook toe op het bereikbare adres van je installatie, bij productie `https://allytact.com/api/webhook`. Neem de ondertekeningssleutel van dit specifieke endpoint over. Kies de onderstaande gebeurtenissen. Controleer of de webhook bereikbaar is als je Vercel Deployment Protection gebruikt.
+
+```text
+checkout.session.completed
+checkout.session.async_payment_succeeded
+checkout.session.async_payment_failed
+customer.subscription.created
+customer.subscription.updated
+customer.subscription.deleted
+customer.subscription.paused
+customer.subscription.resumed
+invoice.paid
+invoice.payment_failed
+```
+
+Met de Stripe CLI kun je lokaal testen via `stripe listen --forward-to localhost:3000/api/webhook`. Gebruik dan de ondertekeningssleutel uit die tijdelijke sessie. De API verifieert de oorspronkelijke bytes en leest de actuele abonnementstoestand opnieuw bij Stripe. Een succesvolle terugkeer naar de site is op zichzelf onvoldoende om toegang te krijgen.
+
+Bij vroeg afsluiten neemt Checkout het einde van de gratis periode over. Stripe stelt een minimum aan een exacte eindtijd. In de laatste 49 uur rondt Allytact de resterende tijd naar boven af op hele dagen. Na afloop van de proefperiode start een nieuw abonnement meteen. Een abonnement met status `active` of `trialing` geeft toegang tot het vastgelegde periode-einde. Een verlopen proefperiode leidt zonder actief abonnement naar Mijn account.
+
+## 4. Vercel en domein
+
+Importeer [master00J/allytact](https://github.com/master00J/allytact) in een Vercel-project. Gebruik de branch met de SaaS-code. Controleer voor een productiedeploy welke branch Vercel volgt. De lokale Windows-server op de oorspronkelijke main-branch is ongeschikt voor publieke hosting.
+
+Gebruik de repositoryroot, Framework Preset **Other**, Node.js 24, installatie met `npm ci`, build met `npm run build` en outputmap `dist`. [vercel.json](vercel.json) configureert de build, de API en de beveiligingsheaders. Kies een Vercel-abonnement dat commercieel gebruik toestaat.
+
+Stel onder **Settings → Environment Variables** per omgeving de waarden hieronder in. Maak alleen voor lokale ontwikkeling een kopie van [.env.example](.env.example) als `.env.local`. Bewaar privécodes nooit in Git of in chatberichten. Gebruik testgegevens voor previews en afzonderlijke productiewaarden voor productie.
+
+| Naam | Waarde |
+| --- | --- |
+| `APP_URL` | Vaste basis-URL, lokaal `http://localhost:3000` en in productie `https://allytact.com` |
+| `SUPABASE_URL` | HTTPS-project-URL van Supabase |
+| `SUPABASE_ANON_KEY` | Publishable key of oudere publieke anon-sleutel |
+| `SUPABASE_SERVICE_ROLE_KEY` | Secret key of oudere service_role-sleutel, uitsluitend server |
+| `STRIPE_SECRET_KEY` | Server-API-sleutel van de juiste Stripe-omgeving |
+| `STRIPE_PRICE_ID` | De maandprijs met voorvoegsel `price_` |
+| `STRIPE_WEBHOOK_SECRET` | Ondertekeningssleutel met voorvoegsel `whsec_` |
+
+Zet bij Vercel de buildvariabele `NODEJS_HELPERS` op `0` zodat de Node-functie de onbewerkte webhook-body kan lezen. Deploy opnieuw na configuratiewijzigingen. Het standaardbeveiligingsbeleid staat verbindingen toe met `https://*.supabase.co`. Pas `connect-src` aan bij gebruik van een eigen Supabase-domein.
+
+Voeg **allytact.com** en eventueel **www.allytact.com** toe onder **Settings → Domains**. Stel bij de domeinbeheerder de DNS-records in die Vercel voor dit project opgeeft. Behoud bestaande mailrecords. Controleer TLS, de primaire domeinnaam en de doorverwijzing van www. Gebruik de primaire naam ook voor de webhook en `APP_URL`.
+
+## 5. Controle voor verkoop
+
+- Test alle drie de stappen met een nieuw adres. Controleer de code per e-mail, het aanmaken van de alliantie en de toegang tot de juiste spelwereld.
+- Nodig een tweede account uit via **Leden → Uitnodigen**. Controleer dat de leider eerst moet goedkeuren. Koppel een geïmporteerd beheerprofiel met een persoonlijke code uit het spelersprofiel.
+- Test in Stripe-sandbox een abonnement, een betaling, een mislukte verlenging en opzegging. Controleer webhooks op HTTP 200, de prijs op de factuur, de einddatum en het klantportaal. Zet pas daarna de productieprijs, live-sleutel en live-webhook in de productieomgeving.
+- Vul de juridische informatie aan met de bedrijfsnaam, contactgegevens, toepasselijke verkoopvoorwaarden, bewaartermijnen, privacyrechten en opzeggingsinformatie. [De privacypagina](web/privacy.html) beschrijft de technische gegevensstromen. Controleer btw, toestemmingen en de voorwaarden voor commercieel gebruik van de Travian-naam en kaartgegevens.
+- Stel back-ups en monitoring in. Spreek een procedure af voor verwijdering van accounts, eigendomsoverdracht en het bewaren of verwijderen van verlopen allianties. De applicatie verwijdert een werkruimte na de proefperiode niet automatisch.
+
+## Bestaande lokale alliantie overzetten
+
+De import is een beheerdershandeling voor de eigen vertrouwde Windows-database. Gebruik geen door klanten aangeleverde bestanden. Maak een privéback-up en stop de lokale server. Maak online een nieuwe alliantie met exact dezelfde naam, tag en leider op de juiste spelwereld. Bewerk nog niets. Noteer de UUID uit de dashboard-URL achter `?id=`. Stel de Supabase-variabelen in op een vertrouwde beheermachine.
+
+Voer eerst de controle uit en vergelijk de doelomgeving, het aantal spelers en de wereld. Alleen de tweede opdracht schrijft naar Supabase.
+
+```sh
+npm run import:local -- data/db.json ALLIANTIE-UUID "Spelernaam"
+npm run import:local -- data/db.json ALLIANTIE-UUID "Spelernaam" --apply
+```
+
+De import weigert een reeds gewijzigde doelalliantie. De eigenaar behoudt de toegang. Overige goedgekeurde leden worden beheerprofielen en extra leiders krijgen tijdelijk de rol Lid. Verstrek via **Leden → Account koppelen** per persoon een eenmalige code. Controleer de identiteit voor het herstellen van leidersrollen. Oude sessies, aanmeldverzoeken, lokale sleutels, Discord-instellingen, logboek en kaartcache gaan niet mee.
+
+## Techniek en grenzen
+
+- Het online dashboard hergebruikt de spelregels en rechten van de lokale tool. De online API gebruikt per alliantie een JSONB-document met een versienummer. Gelijktijdige wijzigingen kunnen een 409 geven. Het dashboard haalt dan opnieuw de gegevens op. Stripe gebruikt een aparte revisie.
+- De werkruimte heeft een technische limiet van 3 MB aan seriële JSON. Controleer de groei van chat, logboek en opgaven voor intensief gebruik. Splits bij grotere volumes de veelgebruikte collecties op in afzonderlijke tabellen.
+- De server actualiseert de openbare dagkaart op aanvraag. Met een actief dashboard controleert de browser de kaart ieder halfuur en gewone wijzigingen om de 15 seconden. Herhaaltaken worden bijgewerkt bij synchronisatie. De lokale Discord Gateway blijft een apart proces. Er draait geen permanente bot op Vercel.
+- `npm test` voert de lokale tests, de SaaS-tests en de SQL-migratie in tijdelijk PostgreSQL uit. `npm run test:site` en `npm run test:browser` gebruiken Playwright. Installeer zo nodig Chromium met `npx playwright install chromium` of wijs `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` naar een bestaande Chromium-installatie.

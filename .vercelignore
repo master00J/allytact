@@ -1,0 +1,13 @@
+data/
+.env*
+*.log
+test/
+*.bat
+*.cmd
+discord/
+beheer.mjs
+server.mjs
+dist/
+supabase/
+node_modules/
+.git/

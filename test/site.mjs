@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../web/serve.mjs';
+import { createApi } from '../api/[action].js';
+
+const server=serve(createApi({env:{}}));
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const base = 'http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined});
+const errors=[];
+try {
+  const page=await browser.newPage();
+  page.setDefaultTimeout(6000);
+  page.on('pageerror',err=>errors.push(err.message));
+  page.on('response',r=>{if(r.status()>=400) errors.push(r.url())});
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+  for (const width of [320,390,701,820,980,981,1024,1280,1440,1920]) {
+    await page.setViewportSize({width,height:900});
+    await page.goto(base,{waitUntil:'networkidle'});
+    await page.evaluate(()=>document.fonts.ready);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'layout at '+width);
+    assert.match(await page.innerText('#prijzen'),/4,99/);
+    if(width===390){
+      await page.click('#toggle');
+      await page.click('#nav a[href="#faq"]');
+      await page.click('details:first-of-type summary');
+      assert.ok(await page.locator('details[open] p').isVisible());
+    }
+  }
+  await page.click('.actions .gold');
+  await page.waitForSelector('.box .info');
+  await page.click('.box a[href="/demo/"]');
+  await page.waitForSelector('#map-mini .v');
+  for(const [role,name] of Object.entries({max:'Maximus',ida:'Iduna',luna:'Luna',finn:'Fenna',lea:'Aurelia'})) {
+    await page.selectOption('#demo-role',role);
+    await page.waitForFunction(name=>document.getElementById('me-name').textContent===name,name);
+  }
+  await page.click('#tabs a[href="#leden"]');
+  await page.click('[data-act=approve]');
+  await page.waitForSelector('[data-act=approve]',{state:'detached'});
+  await page.reload();
+  await page.waitForSelector('[data-act=approve]');
+  await page.click('#demo-tools a');
+  await page.click('.map');
+  await page.waitForSelector('#tabs a[href="#kaart"][aria-current]');
+  assert.deepEqual(errors,[]);
+  console.log('Verkoopsite, mobiele navigatie, FAQ, prijs, registratie zonder configuratie en interactieve demo geslaagd.');
+} finally {
+  await browser.close();
+  server.close();
+}

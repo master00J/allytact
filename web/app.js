@@ -1,0 +1,15 @@
+import {connect} from './client.js';
+
+const id = new URLSearchParams(location.search).get('id');
+const client = await connect().catch(()=>null);
+if (!id || !client || !await client.session()) {
+  location.replace('/account/');
+} else {
+  globalThis.allytact = {
+    prefix:'allytact.'+id+'.', api:(path,body)=>client.api(path,body,id),logout:client.logout
+  };
+  client.auth.onAuthStateChange((event,session)=>{
+    if (event==='SIGNED_OUT' || !session) location.replace('/account/');
+  });
+  await import('../public/app.js');
+}

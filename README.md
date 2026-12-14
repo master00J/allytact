@@ -1,4 +1,31 @@
-# Alliantie HQ voor Travian Legends
+# Allytact.com
+
+Allytact is een online hoofdkwartier voor Travian Legends. De eigenaar start een gratis proefperiode van 14 dagen zonder betaalkaart. Daarna kost één alliantie € 4,99 per maand. Leden betalen niets extra.
+
+## Website en SaaS
+
+[Installatie, Supabase, Stripe, Vercel en import van een bestaande alliantie](SAAS.md)
+
+Gebruik Node.js 24 vanuit de hoofdmap.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [de verkoopsite](http://localhost:3000), [de interactieve demo](http://localhost:3000/demo/) of [Mijn account](http://localhost:3000/account/). De demo heeft geen sleutels nodig. Configureer Supabase voor e-mailcodes en de gedeelde alliantiegegevens. Stripe Checkout en het klantportaal worden actief na het instellen van de prijs, webhook en API-sleutel.
+
+| Onderdeel | Locatie |
+| --- | --- |
+| Website, demo, accounts en build | [web](web) |
+| Vercel-functie | [api](api) |
+| Toegang, spelwerelden, import en betalingen | [cloud](cloud) |
+| Supabase-database | [Migratie](supabase/migrations/202612140001_allytact.sql) |
+| Gedeelde planning en rollen | [domain.mjs](domain.mjs) en [public](public) |
+
+## Lokale Windows-versie
+
+De rest van deze handleiding geldt voor de afzonderlijke lokale installatie met Discord. De online omgeving heeft eigen accounts en opslag. De Windows-installatie blijft beschikbaar via de bestaande starters of `npm start`.
 
 Een lokaal hoofdkwartier voor leden, afspraken, hulp en operatieplanning. Het dashboard stuurt geen spelacties naar Travian. Voor de openbare dagkaart is geen spelaccount nodig. Discord is apart en standaard uitgeschakeld.
 
@@ -96,7 +123,3 @@ npm stop
 | `DISCORD_TOKEN` | Leeg | Alternatief voor lokaal bewaren van het token. De leider activeert de verbinding. |
 
 `npm test` gebruikt afzonderlijke tijdelijke bestanden en nagebootste diensten. De extra browserproef draait met `npm run test:browser` als Playwright en Chromium beschikbaar zijn. Met `PLAYWRIGHT_MODULE` en `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` kan een bestaande installatie worden gebruikt. De tests versturen geen echte berichten.
-
-## Later naar Vercel en Supabase
-
-Deze versie werkt lokaal. Voor de online fase zijn authenticatie, rechten per alliantie, gegevensmigratie, databasebeleid en een aparte oplossing voor de continu verbonden Discord-bot nodig. Publiceer de lokale datamap en sleutels nooit als websitebestanden. Op dit moment zijn er geen cloudaccounts ingesteld en zijn er geen gegevens naar Vercel of Supabase gekopieerd.

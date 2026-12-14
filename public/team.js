@@ -19,7 +19,8 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     S[el.dataset.field] = el.dataset.id;
     render();
   };
-  installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,when,render,openForm,fld,opt,toast,button,head,section});
+  const CLOUD = globalThis.allytact;
+  if (!CLOUD) installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,when,render,openForm,fld,opt,toast,button,head,section});
   const names = ms => ms.map(m => esc(m.name)).join(', ') || '–';
   const recent = (a,b) => b.at - a.at;
   const posts = () => list('announcements').sort((a,b) => Number(!!b.pinned)-Number(!!a.pinned) || recent(a,b));
@@ -139,13 +140,13 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     const next = timeline().filter(i => i.time > Date.now()).slice(0,4);
     return `<section class="band home"><div class="wrap">
       <div class="panorama">
-        <div class="eyebrow">${esc(s.tag || 'Alliantie')} <span>◆</span> ${esc(S.world?.source || 'Lokaal')}</div>
+        <div class="eyebrow">${esc(s.tag || 'Alliantie')} <span>◆</span> ${esc(S.world?.source || S.gameHost || 'Lokaal')}</div>
         <h1>${esc(s.name)}</h1>
         <p>${online} van ${ms.length} ${ms.length===1?'lid':'leden'} recent actief · ${myTasks().length} open ${myTasks().length===1?'taak':'taken'} voor jou</p>
         <div class="row">${button('def-new',icon('verdediging')+'Aanval melden','alarm')}${button('quick',icon('plus')+'Snel toevoegen','glass')}</div>
       </div>
       <div class="scoreline">${metric('leden','leden','Leden',ms.length,cap?'/ '+cap:'')}${metric('kaart','dorpen','Dorpen',vills)}${metric('doelen','doelen','Inwoners',pop?N(pop):'–')}${metric('verdediging','verdediging','Oproepen',openDefense().length)}${metric('aanvallen','aanvallen','Operaties',openOps().length)}</div>
-      ${!meInfo().vills.length || lead && ms.length === 1 ? `<div class="panel first-steps"><div><b>Richt je hoofdkwartier verder in</b><p class="muted small">${!meInfo().vills.length ? 'Koppel je speler of vul je dorpen handmatig in.' : 'Neem je leden over van de kaart en koppel je team via Discord.'}</p></div><div class="row">${button('profile','Mijn profiel','small')}${lead ? (S.idx ? button('import-roster','Van kaart overnemen','small') : '') + button('invite','Leden uitnodigen','small primary') + '<a href="#discord" class="btn small">Discord</a>' : ''}</div></div>` : ''}
+      ${!meInfo().vills.length || lead && ms.length === 1 ? `<div class="panel first-steps"><div><b>Richt je hoofdkwartier verder in</b><p class="muted small">${!meInfo().vills.length ? 'Koppel je speler of vul je dorpen handmatig in.' : 'Neem je leden over van de kaart en nodig je team uit.'}</p></div><div class="row">${button('profile','Mijn profiel','small')}${lead ? (S.idx ? button('import-roster','Van kaart overnemen','small') : '') + button('invite','Leden uitnodigen','small primary') + (CLOUD ? '' : '<a href="#discord" class="btn small">Discord</a>') : ''}</div></div>` : ''}
       <div class="home-grid">
         <div class="panel queue">${section('Nu belangrijk <span class="counter">'+feed.length+'</span>',link('agenda','Agenda'))}
           ${feed.length ? feed.slice(0,5).map(dashboardItem).join('') : empty('Rustig aan het front','Geen openstaande acties.')}
@@ -165,9 +166,19 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     const actions = [['req-new','Grondstoffen vragen'],['troop-new','Troepen opgeven'],['event-new','Afspraak plannen','events'],['task-new','Taak toewijzen','tasks'],['ann-new','Aankondiging plaatsen','announcements'],['op-new','Operatie plannen','ops'],['poll-new','Stemming starten','polls'],['recruit-new','Kandidaat toevoegen']];
     openForm({title:'Snel toevoegen',submit:'',body:`<div class="quick">${actions.filter(([, ,c]) => !c || canCreate(c)).map(([a,l]) => button(a,icon('plus')+l)).join('')}</div>`});
   };
+  A.rotate = async () => {
+    await api('/api/rotate',{});
+    toast('De oude code is ingetrokken.');
+    await A.invite();
+  };
   A.invite = async () => {
     try {
+      if (CLOUD?.demo) return openForm({title:'Leden uitnodigen',submit:'',body:'<p>In je eigen alliantie vind je hier een privécode. Leden vragen daarmee toegang aan. Probeer het goedkeuren van een aanmelding op de ledenpagina.</p>'});
       const r = await api('/api/joincode');
+      if (CLOUD) return openForm({title:'Leden uitnodigen',submit:'',body:`<p>Deel deze code privé. Leden kiezen op ${esc(location.host)} bij Mijn account voor Lid worden. Je keurt elke aanvraag zelf goed.</p>
+        <div class="calc access-code">${esc(r.joinCode)}</div>
+        <p>Bestaat er al een beheerprofiel? Open het lid en kies Account koppelen voor een eenmalige code.</p>
+        <details><summary>Toegangscode wijzigen</summary><p>De oude code werkt daarna niet meer. Bestaande leden houden toegang.</p>${button('rotate','Nieuwe code maken','small')}</details>`});
       openForm({title:'Leden uitnodigen',submit:'',body:`<p>Deel deze code privé. Elke nieuwe speler meldt zich aan met een eigen naam. Je laat ze daarna toe bij Leden.</p>
         <div class="calc access-code">${esc(r.joinCode || 'Oefenwereld')}</div>
         <p class="muted small">Op deze pc kan een lid een ander browserprofiel of privévenster gebruiken. Het adres 127.0.0.1 werkt alleen op deze pc.</p>`});
@@ -485,7 +496,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     if (role()!=='leider') return '';
     const activity = S.activity || [];
     const selected = activity.filter(a => !S.logFilter || S.logFilter==='all' || S.logFilter===a.col);
-    return `<section class="band"><div class="wrap">${head('Logboek','De laatste 250 wijzigingen, alleen zichtbaar voor leiders.',(location.pathname.startsWith('/demo/') ? '' : button('backup','Lokale back-up'))+button('settings',icon('instellingen')+'Instellingen','primary'))}
+    return `<section class="band"><div class="wrap">${head('Logboek','De laatste 250 wijzigingen, alleen zichtbaar voor leiders.',(CLOUD?.demo || location.pathname.startsWith('/demo/') ? '' : button('backup',CLOUD?'Gegevens downloaden':'Lokale back-up'))+button('settings',icon('instellingen')+'Instellingen','primary'))}
       <div class="panel">${section('Recente wijzigingen',`<select data-chg="log" aria-label="Onderdeel">${opt('all','Alle onderdelen',S.logFilter)}${Object.entries(LABELS).map(([k,l])=>opt(k,l,S.logFilter)).join('')}</select>`)}
       ${selected.length ? `<div class="tbl"><table class="stack"><thead><tr><th>Servertijd</th><th>Door</th><th>Onderdeel</th><th>Actie</th><th>Betreft</th></tr></thead><tbody>
         ${selected.map(a => `<tr><td>${esc(when(a.at))}</td><td>${esc(a.who)}</td><td>${esc(LABELS[a.col])}</td><td>${esc(a.action)}</td><td>${esc(a.label)}</td></tr>`).join('')}</tbody></table></div>` :
@@ -494,6 +505,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
   A.backup = async () => {
     try {
       const r = await api('/api/backup',{});
+      if (CLOUD) return download('allytact.json', JSON.stringify(r), 'application/json');
       openForm({title:'Back-up gemaakt',submit:'',body:`<p>De kopie van de alliantiegegevens staat in de projectmap.</p><div class="note">data/${esc(r.file)}</div><p>Bewaar deze kopie privé. Ze bevat ook toegangscodes en sessiegegevens.</p>`});
     } catch (e) { toast(e.message,'err'); }
   };

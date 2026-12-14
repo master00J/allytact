@@ -1,8 +1,9 @@
 import * as C from './calc.js';
 import { ROLES, LEADS, allowed, editable } from './policy.js';
 import { installTeam } from './team.js';
-const DEMO = location.pathname.startsWith('/demo/');
-const prefix = DEMO ? 'ah.demo.' : 'ah.';
+const CLOUD = globalThis.allytact;
+const DEMO = /^\/demo(\/|$)/.test(location.pathname);
+const prefix = CLOUD ? CLOUD.prefix : DEMO ? 'ah.demo.' : 'ah.';
 
 {
 // ---------- kleine hulpjes ----------
@@ -70,7 +71,7 @@ const STEPS = [
 
 // ---------- toestand ----------
 const S = {
-  token: store.get('token'), me: null, rev: 0, docs: {}, booted: false, online: true,
+  token: CLOUD ? (DEMO ? null : 'account') : store.get('token'), me: null, rev: 0, docs: {}, booted: false, online: true,
   world: null, idx: null, view: 'overzicht', dirty: false,
   map: { cx: 0, cy: 0, span: 60, sel: null, centered: false, layers: { ours: 1, ally: 1, nap: 1, enemy: 1, other: 1, natar: 1, claims: 1, marks: 1 } },
   mini: { cx: 0, cy: 0, span: 46 },
@@ -115,6 +116,7 @@ function todayStr() { return C.toLocalInput(Date.now(),tz()).slice(0,10); }
 
 // ---------- server ----------
 async function api(path, body) {
+  if (CLOUD) return CLOUD.api(path,body);
   const r = await fetch((DEMO ? '/demo' : '') + path, {
     method: body ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', ...(S.token ? { Authorization: 'Bearer ' + S.token } : {}) },
@@ -183,13 +185,18 @@ function sync() {
       if (changed) {
         S.booted = true;
         if (r.reset) render(); else rerender();
+        if (CLOUD && r.reset && me().approved && !S.world) loadWorld(false);
         T.notify(Date.now(),true);
       }
     } catch (e) {
       if (token !== S.token) return;
+      if (CLOUD && !DEMO && [401,402,403].includes(e.status)) { location.replace('/account/'); return; }
       if (e.status === 401) { logout(true); return; }
+      if (CLOUD && !S.booted) {
+        $('#main').innerHTML = '<section class="band"><div class="empty"><b>Het laden is mislukt</b>We proberen het opnieuw. <a href="/account/">Terug naar je account</a></div></section>';
+      }
       if (!e.status && !(e instanceof TypeError && e.message.includes('fetch'))) console.error(e);
-      if (S.online) { S.online = false; renderNav(); toast('Geen verbinding met de lokale server. Ik probeer het opnieuw.', 'err'); }
+      if (S.online) { S.online = false; renderNav(); toast('Geen verbinding met de server. Ik probeer het opnieuw.', 'err'); }
     } finally { syncing = null; }
   })();
   return syncing;
@@ -318,7 +325,7 @@ const VIEWS = [
   ['verdediging','Verdediging'],['aanvallen','Aanvallen'],['troepen','Troepen'],['kaart','Kaart'],
   ['leden','Leden'],['grondstoffen','Grondstoffen'],['diplomatie','Diplomatie'],['doelen','Doelen'],['rapport','Dagrapport'],['discord','Discord'],['beheer','Logboek']
 ];
-const availableViews = () => VIEWS.filter(([k]) => k !== 'beheer' || role() === 'leider');
+const availableViews = () => VIEWS.filter(([k]) => (!CLOUD || k!=='discord') && (k !== 'beheer' || role() === 'leider'));
 const BOTTOM = ['overzicht','agenda','verdediging','overleg'];
 const V = {};
 
@@ -326,14 +333,14 @@ function renderHeader() {
   const s = settings(), m = me();
   $('#b-tag').textContent = s.tag || 'Alliantie';
   $('#b-name').textContent = s.name || 'Hoofdkwartier';
-  document.title = (s.tag ? s.tag + ' · ' : '') + 'Alliantie-hoofdkwartier';
+  document.title = (s.tag ? s.tag + ' · ' : '') + (CLOUD ? 'Allytact' : 'Alliantie-hoofdkwartier');
   const btn = $('#me-btn');
   btn.hidden = !S.token || !m.name;
   $('#me-name').textContent = m.name || '';
   $('#me-role').textContent = ROLES[m.role] || '';
   $('#me-av').innerHTML = avatar(m.name);
   document.body.classList.toggle('inside',!!m.approved);
-  $('#demo-tools').innerHTML = DEMO && m.approved ? `<select id="demo-role" aria-label="Demorol" data-chg="demo">${[['lea','Leider'],['luna','Lid'],['max','Aanvalsleider'],['ida','Verdedigingsleider'],['finn','Diplomaat']].map(([id,l]) => opt(id,'Demo · '+l,S.me)).join('')}</select><a href="/">Sluit demo</a>` : '';
+  $('#demo-tools').innerHTML = DEMO && m.approved ? `<select id="demo-role" aria-label="Demorol" data-chg="demo">${[['lea','Leider'],['luna','Lid'],['max','Aanvalsleider'],['ida','Verdedigingsleider'],['finn','Diplomaat']].map(([id,l]) => opt(id,'Demo · '+l,S.me)).join('')}</select><a href="/">Sluit demo</a>` : CLOUD && m.approved ? '<a href="/account/">Mijn account</a>' : '';
   $('#crumb').textContent = m.approved ? (availableViews().find(([k]) => S.view === k)?.[1] || 'Overzicht') : '';
 }
 
@@ -344,7 +351,7 @@ function renderNav() {
     (i%4 === 0 && i < 12 ? `<small>${['Hoofdkwartier','Operaties','Alliantie'][i/4]}</small>` : '') +
     `<a href="#${k}"${S.view === k ? ' aria-current="page"' : ''}>${icon(k)}${l}${b[k] ? ` <span class="badge" aria-label="${b[k]} open">${b[k]}</span>` : ''}</a>`).join('') : '';
   $('#rail-bottom').innerHTML = show ? `${role() === 'leider' ? `<button type="button" data-act="settings">${icon('instellingen')}Instellingen</button>` : ''}
-    <div class="server-label${S.online ? '' : ' offline'}"><i></i>${S.online ? (DEMO ? 'Oefenwereld' : 'Lokale server') : 'Geen verbinding'}</div>` : '';
+    <div class="server-label${S.online ? '' : ' offline'}"><i></i>${S.online ? (DEMO ? 'Oefenwereld' : CLOUD ? 'Allytact' : 'Lokale server') : 'Geen verbinding'}</div>` : '';
   const rest = availableViews().filter(([k]) => !BOTTOM.includes(k)).reduce((s, [k]) => s + (b[k] || 0), 0);
   $('#bottom').innerHTML = show ? BOTTOM.map(k => `<a href="#${k}"${S.view === k ? ' aria-current="page"' : ''}>${icon(k)}${VIEWS.find(v => v[0] === k)[1]}${b[k] ? `<span class="badge">${b[k]}</span>` : ''}</a>`).join('') +
     `<button type="button" data-act="more"${BOTTOM.includes(S.view) ? '' : ' aria-current="page"'}>${icon('meer')}Meer${rest ? `<span class="badge">${rest}</span>` : ''}</button>` : '';
@@ -1006,6 +1013,7 @@ async function gateSubmit(kind, f) {
 
 async function logout(silent) {
   if (DEMO) { location.href = '/'; return; }
+  if (CLOUD) return CLOUD.logout();
   if (!silent && me().approved && !await confirmBox('Afmelden?', 'Bewaar eerst je persoonlijke inlogsleutel of maak een koppelcode via je profiel. Als leider kun je ook Herstel leider.cmd gebruiken om terug binnen te komen.', 'Afmelden')) return;
   if (dlg.open) dlg.close();
   $('#menu').hidden = true; S.drafts = {}; S.channel = 'alliantie'; S.activity = [];
@@ -1447,7 +1455,7 @@ function profileForm(id = S.me) {
   const manual = (m.villages || []).map(v => `${v.name || 'Dorp'} ${xy(v.x, v.y)}`).join('\n');
   openForm({
     title: !id ? 'Lid toevoegen' : id === S.me ? 'Mijn profiel' : m.name+' bewerken',
-    body: `${!id ? '<p class="note">Beheer dit lid eerst lokaal. Met een koppelcode kan de speler later zelf inloggen. Er gaat geen uitnodiging naar het spel.</p>' : ''}
+    body: `${!id ? '<p class="note">Je kunt dit lid alvast inplannen. Met een koppelcode kan de speler later zelf inloggen. Er gaat geen uitnodiging naar het spel.</p>' : ''}
       ${fld('f-name', 'Naam in de tool', `<input id="f-name" name="name" required maxlength="40" value="${esc(m.name)}">`)}
       ${fld('f-player', 'Speler op de kaart', `<input id="f-player" name="player" list="dl-players" value="${esc(mi.player ? mi.player.player : '')}" autocomplete="off">`, mi.player ? `Gekoppeld: ${mi.player.villages.length} dorp(en), ${N(mi.player.pop)} inwoners.` : 'Kies je spelernaam, dan komen je dorpen en populatie vanzelf in de tool.')}
       <div class="fgrid">${fld('f-tribe', 'Volk', `<select id="f-tribe" name="tribe">${opt('', 'Volgens de kaart', m.tribe || '')}${C.PLAYABLE.map(t => opt(t, C.tribeName(t), m.tribe || '')).join('')}</select>`)}${fld('f-ts', 'Toernooiveld (hoofddorp)', tsInput(m.ts))}</div>
@@ -1482,7 +1490,7 @@ function memberDialog(id) {
         ${lead ? `<button type="button" class="btn small" data-act="member-res" data-member="${m.id}">Grondstoffen vragen</button>` : ''}</div>
       ${lead ? `<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">${fld('f-role', 'Rol in de alliantie', `<select id="f-role" name="role">${Object.entries(ROLES).map(([k, l]) => opt(k, l, m.role)).join('')}</select>`)}
         <div class="row"><button class="btn" type="button" data-act="member-edit" data-id="${m.id}">Profiel bewerken</button>
-        <button class="btn" type="button" data-act="linkcode" data-id="${m.id}">Koppelcode voor nieuw apparaat</button>${m.id !== S.me ? `<button class="btn quiet" type="button" data-act="kick" data-id="${m.id}">Uit de tool zetten</button>` : ''}</div><p class="muted small" id="lc-out" style="margin-top:8px"></p>` : ''}`,
+        ${!CLOUD || m.managed && !DEMO ? `<button class="btn" type="button" data-act="linkcode" data-id="${m.id}">${CLOUD?'Account koppelen':'Koppelcode voor nieuw apparaat'}</button>` : ''}${m.id !== S.me ? `<button class="btn quiet" type="button" data-act="kick" data-id="${m.id}">Uit de tool zetten</button>` : ''}</div><p class="muted small" id="lc-out" style="margin-top:8px"></p>` : ''}`,
     async onSubmit(fd) {
       if (!lead) return;
       const d = doc('members', id);
@@ -1494,7 +1502,9 @@ function memberDialog(id) {
 async function settingsForm() {
   const s = settings();
   let code = '';
-  try { code = (await api('/api/joincode')).joinCode; } catch { }
+  if (!CLOUD) {
+    try { code = (await api('/api/joincode')).joinCode; } catch { }
+  }
   const tzs = [];
   for (let h = -12; h <= 14; h += 0.5) tzs.push(h);
   openForm({
@@ -1502,10 +1512,10 @@ async function settingsForm() {
     body: `<div class="fgrid">${fld('f-name', 'Naam', `<input id="f-name" name="name" required maxlength="40" value="${esc(s.name || '')}">`)}${fld('f-tag', 'Tag', `<input id="f-tag" name="tag" maxlength="8" value="${esc(s.tag || '')}">`)}</div>
       ${fld('f-aid', 'Alliantie in het spel', `<input id="f-aid" name="aid" inputmode="numeric" value="${esc(s.aid || '')}" placeholder="id of tag na oprichting">`, 'Na de oprichting: tag of id. Dan herkent de tool spelers die in het spel lid zijn.')}
       <div class="fgrid">${fld('f-embassy', 'Ambassade oprichter', `<input id="f-embassy" name="embassy" type="number" min="0" max="20" inputmode="numeric" value="${Number(s.embassy) || 0}">`)}${fld('f-tz', 'Servertijd t.o.v. UTC', `<select id="f-tz" name="tz">${tzs.map(h => opt(h * 60, (h >= 0 ? 'UTC+' : 'UTC−') + String(Math.abs(h)).replace('.5', ':30'), Number(s.tzOffset) || 0)).join('')}</select>`)}${fld('f-speed', 'Wereldsnelheid', `<select id="f-speed" name="worldSpeed">${[1,2,3,5,10].map(v=>opt(v,"×"+v+" · troepen ×"+C.movementFactor(v),s.worldSpeed)).join("")}</select>`)}</div>
-      <label class="check"><input type="checkbox" name="autoRoster"${s.autoRoster ? ' checked' : ''}>Nieuwe leden van de dagkaart lokaal overnemen</label>
+      <label class="check"><input type="checkbox" name="autoRoster"${s.autoRoster ? ' checked' : ''}>Nieuwe leden van de dagkaart overnemen</label>
       <p class="muted small">Deze spelers krijgen een beheerprofiel zonder eigen toegang. Je laat nieuwe aanmeldingen zelf toe.</p>
       <label class="check"><input type="checkbox" name="founded"${s.founded ? ' checked' : ''}>De alliantie is in het spel opgericht</label>
-      ${fld('f-code', 'Toegangscode voor nieuwe leden', `<input id="f-code" name="joinCode" minlength="6" value="${esc(code)}" autocomplete="off">`, 'Wijzig hem als hij is uitgelekt. Leden die al binnen zijn, blijven binnen.')}`,
+      ${CLOUD ? '<p class="muted small">Beheer de toegangscode via Leden → Uitnodigen.</p>' : fld('f-code', 'Toegangscode voor nieuwe leden', `<input id="f-code" name="joinCode" minlength="6" value="${esc(code)}" autocomplete="off">`, 'Wijzig hem als hij is uitgelekt. Leden die al binnen zijn, blijven binnen.')}`,
     async onSubmit(fd) {
       let aid = fd.aid.trim();
       if (fd.joinCode && fd.joinCode.trim().length < 6) throw new Error('Gebruik minstens 6 tekens voor de toegangscode.');
@@ -1535,7 +1545,7 @@ async function linkDevice(memberId) {
   try {
     const r = await api('/api/linkcode', memberId ? { memberId } : {});
     const out = dlg.open && $('#lc-out');
-    const text = `Koppelcode ${r.code}, ${r.minutes} minuten geldig. Open de tool op het andere apparaat en vul hem in onder "Al lid?".`;
+    const text = CLOUD ? `Geef alleen deze speler de persoonlijke code voor Mijn account → Lid worden. De code is 15 minuten geldig. ${r.code}` : `Koppelcode ${r.code}, ${r.minutes} minuten geldig. Open de tool op het andere apparaat en vul hem in onder "Al lid?".`;
     if (out) out.textContent = text;
     else openForm({ title: 'Ander apparaat koppelen', submit: '', body: `<p style="font-size:34px;font-weight:800;letter-spacing:.12em;text-align:center;margin:8px 0" class="num">${esc(r.code)}</p><p>${esc(text)}</p>` });
   } catch (e) { toast(e.message, 'err'); }
@@ -1559,9 +1569,11 @@ const A = {
   delegate,
   more() { const b=badges();openMenu(availableViews().filter(([k]) => !BOTTOM.includes(k)).map(([k, l]) => [l+(b[k]?' ('+b[k]+' open)':''), () => { location.hash = k; }]), true); },
   me() {
-    const items = [['Mijn profiel', () => profileForm()], ['Ander apparaat koppelen', () => linkDevice()]];
+    const items = [['Mijn profiel', () => profileForm()]];
+    if (!CLOUD) items.push(['Ander apparaat koppelen', () => linkDevice()]);
+    if (CLOUD && !DEMO) items.push(['Mijn account', () => location.assign('/account/')]);
     if (me().approved) items.push(['Lokale meldingen',T.reminderForm]);
-    if (me().approved && !DEMO) items.push(['Persoonlijke inlogsleutel',personalKey]);
+    if (me().approved && !DEMO && !CLOUD) items.push(['Persoonlijke inlogsleutel',personalKey]);
     if (role() === 'leider' && me().approved) items.push(['Alliantie-instellingen',settingsForm]);
     if (isLead()) items.push(['Kaartgegevens verversen',() => loadWorld(true)]);
     items.push(['Afmelden',() => logout()]);
@@ -1687,6 +1699,7 @@ function route() {
   $('#menu').hidden = true;
   render();
   window.scrollTo(0, 0);
+  if (CLOUD && !DEMO && S.booted) sync();
 }
 window.addEventListener('hashchange', route);
 
@@ -1715,12 +1728,21 @@ async function enterDemo(as) {
 
 // ---------- start ----------
 setInterval(tick, 1000);
-setInterval(sync, 4000);
+if (!CLOUD) setInterval(sync,4000);
+else if (!DEMO) {
+  setInterval(() => { if (!document.hidden) sync(); },15000);
+  setInterval(() => { if (!document.hidden && me().approved) loadWorld(false); },1800000);
+}
 setInterval(() => T.notify(), 15000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    sync();
+    if (CLOUD && !DEMO && me().approved && (!S.world || Date.now()-S.world.fetchedAt>1800000)) loadWorld(false);
+  }
+});
 route();
 (async () => {
   if (DEMO) await enterDemo(store.get('actor') || 'lea'); else await sync();
-  await loadWorld(false);
+  if (!CLOUD) await loadWorld(false);
 })();
 }

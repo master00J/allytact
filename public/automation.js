@@ -21,7 +21,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     let preview, current;
     openForm({title:'Leden overnemen van de kaart',submit:'Selectie opslaan',body:
       fld('f-alliance','Alliantie op jouw wereld',`<select id="f-alliance" name="aid">${opt('','Kies een alliantie',chosen)}${alliances.map(a => opt(a.aid,a.tag+' · '+a.players.size+' spelers · #'+a.aid,chosen)).join('')}</select>`)+
-      `<p class="note small">Bestaande profielen blijven behouden. Een nieuwe speler krijgt een lokaal beheerprofiel zonder inlogrechten. Koppel later het apparaat van de speler via Leden.</p>
+      `<p class="note small">Bestaande profielen blijven behouden. Een nieuwe speler krijgt een beheerprofiel zonder inlogrechten. Geef de speler later toegang via Leden.</p>
       <div id="roster-preview"></div>
       <label class="check"><input type="checkbox" name="auto" ${s.autoRoster?'checked':''}>Ook toekomstige leden automatisch overnemen</label>
       <p class="muted small">Deze keuze koppelt het alliantie-id aan de instellingen. Met automatische import worden alle ontbrekende spelers van deze alliantie overgenomen. Controleer de tag.</p>`,

@@ -1,3 +1,5 @@
+import { worldHost, retrieveMap, growth } from './world.mjs';
+export { worldHost, parseMapSql } from './world.mjs';
 // Alliantietool – lokale server. Alleen de optionele Discord-koppeling vereist discord.js.
 // Serveert de webapp, bewaart gedeelde gegevens in data/db.json en leest de openbare kaart (map.sql) van de wereld.
 // Geen spelsessie, besturing of verzending naar Travian. Discord is apart en standaard uit.
@@ -24,12 +26,6 @@ let WORLD_URL = (process.env.WORLD_URL || 'https://ts8.x1.international.travian.
 let GAME_HOST = !OFFLINE && new URL(WORLD_URL).protocol === 'https:' ? new URL(WORLD_URL).hostname : '';
 const PUBLIC = path.join(ROOT, 'public');
 const isLocal=req=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && ['127.0.0.1','localhost','[::1]'].includes(new URL('http://'+req.headers.host).hostname);
-export function worldHost(input) {
-  const clean=String(input || '').trim().toLowerCase().replace(/^https:\/\//,'').replace(/\/$/,'');
-  requireThat(clean.length<150 && /^(?:[a-z0-9][a-z0-9-]{0,40}\.){2,5}travian\.com$/.test(clean),'Gebruik alleen de servernaam van je Travian-wereld, bijvoorbeeld ts8.x1.international.travian.com.');
-  return clean;
-}
-
 // Bewaar één volledig, consistent bestand. Alleen de echte werkruimte gaat naar schijf.
 let db = { rev: 0, docs: {}, auth: {}, secret: {}, activity: [] };
 let dirty = false, previous = JSON.stringify(db), backupDay = '';
@@ -167,46 +163,6 @@ let world = null; // {fetchedAt, villages, growth}
 let choosingWorld=false;
 let worldBusy = null, lastAttempt = 0, mapError = '';
 
-function parseTuple(s, i) {
-  const vals = [];
-  while (i < s.length) {
-    const ch = s[i];
-    if (ch === ' ' || ch === ',') { i++; continue; }
-    if (ch === ')') break;
-    if (ch === "'") {
-      let str = '';
-      i++;
-      while (i < s.length) {
-        const c = s[i];
-        if (c === '\\') { str += s[i + 1] || ''; i += 2; continue; }
-        if (c === "'") { if (s[i + 1] === "'") { str += "'"; i += 2; continue; } i++; break; }
-        str += c; i++;
-      }
-      vals.push(str);
-    } else {
-      let j = i;
-      while (j < s.length && s[j] !== ',' && s[j] !== ')') j++;
-      const raw = s.slice(i, j).trim();
-      vals.push(raw === 'NULL' ? null : raw === 'TRUE' ? true : raw === 'FALSE' ? false : Number(raw));
-      i = j;
-    }
-  }
-  return vals;
-}
-
-export function parseMapSql(text) {
-  const out = [];
-  for (const line of text.split('\n')) {
-    const i = line.indexOf('VALUES (');
-    if (i < 0) continue;
-    const v = parseTuple(line, i + 8);
-    if (v.length < 11) continue;
-    // id, x, y, volk, dorp-id, dorpnaam, speler-id, speler, alliantie-id, tag, inwoners, regio, hoofddorp, ...
-    out.push([v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9] || '', v[10], v[12] ? 1 : 0]);
-  }
-  return out;
-}
-
 const dayKey = ms => new Date(ms).toISOString().slice(0, 10);
 
 function worldDay(ms = Date.now()) {
@@ -227,33 +183,6 @@ function syncRoster() {
   } catch (e) { console.warn('Ledenlijst kon niet worden bijgewerkt:',e.message); }
 }
 
-function growth(hist, villages) {
-  const now = {};
-  for (const v of villages) now[v[5]] = (now[v[5]] || 0) + v[9];
-  const days = Object.keys(hist.days || {}).sort();
-  const today = worldDay();
-  const back = n => worldDay(Date.now()-n*86400000);
-  const d1 = back(1), d3 = back(3);
-  const out = {};
-  for (const uid of Object.keys(now)) {
-    const g = { pop: now[uid] };
-    if (hist.days[d1]?.[uid] != null) g.d1 = now[uid] - hist.days[d1][uid];
-    if (hist.days[d3]?.[uid] != null) g.d3 = now[uid] - hist.days[d3][uid];
-    let still = 0;
-    for (let i = 1; i <= 21 && hist.days[back(i)]?.[uid] === now[uid]; i++) still++;
-    g.still = still;
-    out[uid] = g;
-  }
-  return { growth: out, historyDays: days.includes(today) ? days.length : days.length+1 };
-}
-
-async function retrieveMap(base) {
-  const res = await fetch(base + '/map.sql', { redirect:'error',headers: { 'User-Agent': 'alliantietool/1.0' }, signal: AbortSignal.timeout(30000) });
-  if (!res.ok) throw new Error('Kaart ophalen mislukt: HTTP ' + res.status);
-  const villages = parseMapSql(await res.text());
-  if (!villages.length) throw new Error('De kaart was leeg.');
-  return villages;
-}
 async function fetchWorld(villages) {
   villages ||= await retrieveMap(WORLD_URL);
   const histFile = path.join(DATA, 'world-hist.json');
@@ -261,7 +190,7 @@ async function fetchWorld(villages) {
   try { hist = JSON.parse(await fs.readFile(histFile, 'utf8')); } catch { }
   if (hist.source && hist.source !== new URL(WORLD_URL).host) hist = {days:{}};
   hist.source = new URL(WORLD_URL).host;
-  const g = growth(hist, villages);
+  const g = growth(hist, villages, worldDay);
   const snap = {};
   for (const v of villages) snap[v[5]] = (snap[v[5]] || 0) + v[9];
   hist.days[worldDay()] = snap;

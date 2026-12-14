@@ -1,0 +1,171 @@
+import { prepareImport } from '../cloud/import-local.mjs';
+import { createApi } from '../api/[action].js';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import { billing, checkPrice, stripeClient, webhook } from '../cloud/billing.mjs';
+import { hasAccess, saveTeam } from '../cloud/db.mjs';
+import { emptyState, member, addPlayer, put, syncState, writeState } from '../cloud/workspace.mjs';
+import { plan } from '../cloud/plan.mjs';
+import { dashboard } from '../cloud/teams.mjs';
+
+const env = {APP_URL:'https://allytact.com',STRIPE_SECRET_KEY:'sk_test_example',
+  STRIPE_WEBHOOK_SECRET:'whsec_example',STRIPE_PRICE_ID:'price_allytact'};
+const fee = {id:env.STRIPE_PRICE_ID,active:true,currency:'eur',unit_amount:499,
+  billing_scheme:'per_unit',type:'recurring',recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};
+const tomorrow = new Date(Date.now()+86400000).toISOString();
+const yesterday = new Date(Date.now()-86400000).toISOString();
+
+test('The migration isolates both tables from browser roles and limits creation to one trial per owner', async()=>{
+  const pg = new PGlite();
+  try {
+    await pg.exec('create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated; create role service_role bypassrls;');
+    await pg.exec(await readFile(new URL('../supabase/migrations/202612140001_allytact.sql',import.meta.url),'utf8'));
+    const user = randomUUID();
+    await pg.query('insert into auth.users values($1)',[user]);
+    const q = `insert into public.alliances(owner_id,accounts,world,name,tag,state,invite_code)
+      values($1,array[$1]::uuid[],'example','Legio','LEG','{"docs":{}}',$2) returning id,trial_until-created_at as trial`;
+    await pg.exec('set role service_role');
+    const {rows:[team]} = await pg.query(q,[user,'a']);
+    assert.equal(team.trial,plan.trialDays+' days');
+    await assert.rejects(pg.query(q,[user,'b']),{code:'23505'});
+    for (const role of ['anon','authenticated']) {
+      await pg.exec('set role '+role);
+      for (const table of ['alliances','day_maps']) {
+        await assert.rejects(pg.query('select * from public.'+table),{code:'42501'});
+        await assert.rejects(pg.query('delete from public.'+table),{code:'42501'});
+      }
+    }
+  } finally { await pg.close(); }
+});
+
+test('Pending members see only themselves. Removed members lose access and owners stay leaders',()=>{
+  const db=emptyState();
+  const leadId=addPlayer(db,'founder','Ada',true);
+  const lead=member(db,leadId);
+  const pendingId=addPlayer(db,'new','Boris');
+  writeState(db,lead,[{op:'set',col:'messages',data:{body:'privé',channel:'leiding'}}],'founder');
+  assert.equal(syncState(db,member(db,pendingId),new URLSearchParams()).changes.length,1);
+  writeState(db,lead,[{op:'merge',col:'members',id:pendingId,data:{approved:true}}],'founder');
+  const visible=syncState(db,member(db,pendingId),new URLSearchParams());
+  assert.equal(visible.changes.length,2);
+  assert.equal(visible.activity,undefined);
+  writeState(db,lead,[{op:'merge',col:'members',id:pendingId,data:{role:'leider'}}],'founder');
+  assert.throws(()=>writeState(structuredClone(db),lead,[{op:'merge',col:'members',id:leadId,data:{role:'lid'}}],'founder'),{status:403});
+  writeState(db,lead,[{op:'delete',col:'members',id:pendingId}],'founder');
+  assert.equal(db.auth.new,undefined);
+});
+
+test('Access ends at trial or payment expiry, including after a missed webhook',async()=>{
+  const team={trial_until:yesterday,stripe_state:'active',paid_until:yesterday};
+  assert.equal(hasAccess(team),false);
+  assert.equal(hasAccess({...team,paid_until:tomorrow}),true);
+  assert.equal(hasAccess({...team,paid_until:tomorrow,stripe_state:'past_due'}),false);
+  assert.equal(hasAccess({...team,trial_until:tomorrow}),true);
+  await assert.rejects(dashboard(null,team,'a','sync'),{status:402});
+  await assert.rejects(dashboard(null,team,'a','write'),{status:402});
+});
+
+function database(row) {
+  return {from(){
+    let matches=true, patch;
+    return {
+      select(){return this;},
+      update(p){patch=p;return this;},
+      eq(k,v){matches &&= row[k]===v;return this;},
+      maybeSingle(){
+        if (!matches) return {data:null};
+        if (patch) Object.assign(row,patch);
+        return {data:{...row}};
+      }
+    };
+  }};
+}
+
+test('Conflicting saves cannot overwrite a newer revision or change billing',async()=>{
+  const state=emptyState();
+  put(state,'settings','alliance',{name:'Legio',tag:'LEG'});
+  const row={id:'one',revision:4,stripe_state:'active'};
+  const db=database(row), edit={id:'one',revision:4,stripe_state:'canceled',state};
+  await saveTeam(db,edit);
+  assert.equal(row.stripe_state,'active');
+  await assert.rejects(saveTeam(db,edit),{status:409});
+});
+
+test('Only owners can start the configured EUR monthly price. Checkout retains free time',async()=>{
+  const team={owner_id:'leader',id:'team',stripe_customer:'cus_demo',trial_until:tomorrow};
+  const user={id:'leader'};
+  let captured;
+  const stripe={
+    subscriptions:{list:async()=>({data:[]})},
+    prices:{retrieve:async()=>fee},
+    checkout:{sessions:{list:async()=>({data:[]}),create:async body=>{captured=body;return {url:'stripe'};}}}
+  };
+  assert.throws(()=>checkPrice({...fee,unit_amount:999}),{status:503});
+  assert.throws(()=>checkPrice({...fee,currency:'usd'}),{status:503});
+  assert.throws(()=>checkPrice({...fee,recurring:{...fee.recurring,interval:'year'}}),{status:503});
+  await assert.rejects(billing(null,stripe,env,{id:'member'},team,'checkout'),{status:403});
+  await assert.rejects(billing(null,stripe,env,{id:'member'},team,'portal'),{status:403});
+  await billing(null,stripe,env,user,team,'checkout');
+  assert.equal(captured.subscription_data.trial_period_days,1);
+  assert.equal(captured.line_items[0].price,fee.id);
+  assert.equal(captured.mode,'subscription');
+  assert.equal(captured.customer,team.stripe_customer);
+  await billing(null,stripe,env,user,{...team,trial_until:yesterday},'checkout');
+  assert.equal(captured.subscription_data.trial_period_days,undefined);
+  stripe.subscriptions.list=async()=>({data:[{status:'active',items:{data:[{price:fee}]}}]});
+  await assert.rejects(billing(null,stripe,env,user,team,'checkout'),{status:409});
+});
+
+test('Stripe signatures are verified and stale events cannot re-enable canceled subscriptions',async()=>{
+  const stripe = stripeClient(env);
+  const row = {id:'team',stripe_customer:'cus_test',billing_rev:0,trial_until:yesterday};
+  const db = database(row);
+  const sub = {id:'sub_test',status:'active',items:{data:[{price:fee,current_period_end:Date.parse(tomorrow)/1000}]}};
+  stripe.subscriptions.list=async()=>({data:[sub]});
+  const payload = JSON.stringify({id:'evt_test',type:'invoice.paid',data:{object:{customer:row.stripe_customer}}});
+  const signature = stripe.webhooks.generateTestHeaderString({payload,secret:env.STRIPE_WEBHOOK_SECRET});
+  const send=bytes=>webhook(db,stripe,env,Buffer.from(bytes),signature);
+  await assert.rejects(send(payload+' '),{status:400});
+  await send(payload);
+  assert.ok(hasAccess(row));
+  sub.status='canceled';
+  await send(payload);
+  assert.equal(hasAccess(row),false);
+  await send(payload);
+  assert.equal(row.stripe_state,'canceled');
+});
+
+test('Import omits sessions, invitations, pending profiles and Discord settings',()=>{
+  const local=emptyState();
+  put(local,'settings','alliance',{name:'Legio',tag:'LEG'});
+  const ada=addPlayer(local,'old-owner','Ada',true);
+  const bob=addPlayer(local,'old-member','Boris',true);
+  addPlayer(local,'pending','Celeste');
+  local.secret.joinCode='old';
+  local.discord={token:'secret'};
+  const team={name:'Legio',tag:'LEG',owner_id:'new',revision:0,accounts:['new'],state:emptyState()};
+  addPlayer(team.state,'new','Ada',true);
+  const state=prepareImport(local,team,'Ada');
+  assert.deepEqual(state.auth,{new:{memberId:ada}});
+  assert.equal(state.docs.members[bob].data.managed,true);
+  assert.equal(state.docs.members[bob].data.role,'lid');
+  assert.equal(Object.keys(state.docs.members).length,2);
+  assert.deepEqual(state.secret,{});
+  assert.equal(state.discord,undefined);
+  assert.throws(()=>prepareImport(local,{...team,revision:1},'Ada'));
+});
+
+test('Public config never returns the service key and works with the Vercel dynamic route',async()=>{
+  for (const key of ['sb_secret_example','sb_publishable_public']) {
+    const env={SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:key,SUPABASE_SERVICE_ROLE_KEY:'sb_secret_example'};
+    let config;
+    await createApi({env})({url:'/api/[action]?action=config',method:'GET'},{
+      setHeader(){},end(data){config=JSON.parse(data);}
+    });
+    assert.equal(config.key,key==='sb_publishable_public'?key:undefined);
+    assert.ok(!JSON.stringify(config).includes(env.SUPABASE_SERVICE_ROLE_KEY));
+  }
+});

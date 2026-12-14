@@ -1,0 +1,61 @@
+import { newId, applyOps, log, requireThat, renewTasks, validId } from '../domain.mjs';
+import { visible } from '../public/policy.js';
+
+export function emptyState() {
+  return { rev:0, docs:{}, activity:[], auth:{}, secret:{} };
+}
+
+export function put(db, col, id, data) {
+  const table = db.docs[col] ||= {};
+  table[id] = {data, rev:++db.rev, v:(table[id]?.v || 0)+1};
+}
+
+export function addPlayer(db, userId, playerName, creator=false) {
+  requireThat(typeof playerName === 'string' && playerName.trim().length >= 2 && playerName.trim().length <= 40,
+    'Kies een spelernaam van 2 tot 40 tekens.');
+  const name = playerName.trim();
+  const members = Object.values(db.docs.members || {}).filter(m=>!m.del);
+  requireThat(!members.some(m=>m.data.name.toLowerCase()===name.toLowerCase()),
+    'Deze speler bestaat al. Vraag je leider om een persoonlijke koppelcode.',409);
+  requireThat(members.length < 3000, 'De ledenlijst is vol.');
+  const id = newId(), now = Date.now();
+  put(db,'members',id,{name, role:creator?'leider':'lid', approved:creator,
+    status:'actief', joined:now, lastSeen:now, by:id, at:now});
+  db.auth[userId] = {memberId:id};
+  log(db,name,'members',creator?'opgericht':'aangemeld',name);
+  return id;
+}
+
+export function member(db,id) {
+  const row = validId(id) && db.docs.members?.[id]?.data;
+  requireThat(row,'Je hebt geen toegang meer tot deze alliantie.',403);
+  return {...row,id};
+}
+
+export function syncState(db, me, params, gameHost='') {
+  renewTasks(db);
+  const scope = [me.id,me.approved,me.role].join('.');
+  const since = Number(params.get('since'));
+  const reset = !Number.isSafeInteger(since) || since<=0 || since>db.rev || scope!==params.get('scope');
+  const changes = [];
+  if (reset || since !== db.rev) {
+    for (const [col, rows] of Object.entries(db.docs)) {
+      for (const [id, row] of Object.entries(rows)) {
+        if (!reset && row.rev <= since) continue;
+        if (!row.del && visible(me,col,id,row.data)) changes.push({col,id,v:row.v,data:row.data});
+        else if (!reset && me.approved && (row.del || col === 'members')) changes.push({col,id,deleted:true});
+      }
+    }
+  }
+  const activity = me.approved && me.role==='leider' && (reset || since!==db.rev) ? db.activity : undefined;
+  return {rev:db.rev,reset,scope,me:me.id,gameHost,changes,activity};
+}
+
+export function writeState(db,me,ops,ownerId) {
+  const result = applyOps(db,me,ops);
+  if (ownerId) {
+    const owner = member(db,db.auth[ownerId]?.memberId);
+    requireThat(owner.approved && owner.role==='leider','De eigenaar moet actief leider blijven.',403);
+  }
+  return result;
+}

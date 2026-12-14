@@ -1,0 +1,51 @@
+import { gzipSync, gunzipSync } from 'node:zlib';
+import { gameDay, mapChanges, rosterPlan } from '../public/insights.js';
+import { LEADS } from '../public/policy.js';
+import { worldHost, retrieveMap, growth } from '../world.mjs';
+import { applyOps, requireThat } from '../domain.mjs';
+import { member } from './workspace.mjs';
+import { result, requireAccess, saveTeam } from './db.mjs';
+
+async function dayMap(db,host,offset,force) {
+  const source = host+':'+offset;
+  const dayAt = (ms=Date.now())=>gameDay(ms,offset);
+  const day = dayAt();
+  const cached = await result(db.from('day_maps').select('snapshot').eq('source',source).maybeSingle());
+  const {world:old,history={days:{}}} = cached
+    ? JSON.parse(gunzipSync(Buffer.from(cached.snapshot,'base64')).toString()) : {};
+  if (old?.day===day && (!force || Date.now()-old.fetchedAt<600000)) return old;
+
+  let villages;
+  try {
+    villages = await retrieveMap('https://'+worldHost(host));
+  } catch {
+    return {...(old || {unavailable:true}),warning:'Dagkaart niet bereikbaar. Controleer je spelwereld of probeer het later opnieuw.'};
+  }
+  const world = {
+    day,source:host,villages,fetchedAt:Date.now(),...growth(history,villages,dayAt),
+    compareDay:old?.day===day ? old.compareDay : old?.day,
+    changes:old?.day===day ? old.changes : mapChanges(old?.villages,villages)
+  };
+  history.days[day] = Object.fromEntries(Object.entries(world.growth).map(([id,v])=>[id,v.pop]));
+  for (const key of Object.keys(history.days).sort().slice(0,-21)) delete history.days[key];
+  const snapshot = gzipSync(JSON.stringify({world,history})).toString('base64');
+  await result(db.from('day_maps').upsert({source,fetched_at:world.fetchedAt,snapshot}));
+  return world;
+}
+
+export async function getWorld(db,team,userId,refresh) {
+  requireAccess(team);
+  const state = team.state, s = state.docs.settings.alliance.data;
+  const me = member(state,state.auth[userId]?.memberId);
+  requireThat(me.approved,'Wacht op de goedkeuring van de leider.',403);
+  const world = await dayMap(db,team.world,s.tzOffset,refresh && LEADS.includes(me.role));
+  if (world.villages && s.autoRoster && s.aid && state.rosterAt!==world.fetchedAt) {
+    const people = Object.entries(state.docs.members).filter(([,d])=>!d.del).map(([id,d])=>({...d.data,id,_v:d.v}));
+    const plan = rosterPlan(world.villages,s.aid,people).filter(r=>!state.skipRoster?.[r.uid]);
+    const leader = member(state,state.auth[team.owner_id].memberId);
+    if (plan.length) applyOps(state,{...leader,name:'Dagkaart'},plan.map(r=>r.op));
+    state.rosterAt = world.fetchedAt;
+    await saveTeam(db,team);
+  }
+  return world;
+}
