@@ -13,8 +13,15 @@ import { dashboard } from '../cloud/teams.mjs';
 
 const env = {APP_URL:'https://allytact.com',STRIPE_SECRET_KEY:'sk_test_example',
   STRIPE_WEBHOOK_SECRET:'whsec_example',STRIPE_PRICE_ID:'price_allytact'};
-const fee = {id:env.STRIPE_PRICE_ID,active:true,currency:'eur',unit_amount:499,
+const fee = {id:env.STRIPE_PRICE_ID,active:true,currency:'eur',unit_amount:499,tax_behavior:'exclusive',
+  product:{active:true,tax_code:'txcd_10103000'},
   billing_scheme:'per_unit',type:'recurring',recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};
+function taxFixture(status='active',data=[{status:'active'}]) {
+  return {settings:{retrieve:async()=>({status})},registrations:{list:async params=>{
+    assert.deepEqual(params,{status:'active',limit:1});
+    return {data};
+  }}};
+}
 const tomorrow = new Date(Date.now()+86400000).toISOString();
 const yesterday = new Date(Date.now()-86400000).toISOString();
 
@@ -94,11 +101,26 @@ test('Conflicting saves cannot overwrite a newer revision or change billing',asy
   await assert.rejects(saveTeam(db,edit),{status:409});
 });
 
+test('Checkout fails before customer creation when tax setup or the tax-exclusive price is missing',async()=>{
+  const team={owner_id:'leader',id:'team',trial_until:tomorrow};
+  for (const [tax,price] of [
+    [taxFixture('pending'),fee],
+    [taxFixture('active',[]),fee],
+    [taxFixture('active',[{status:'expired'}]),fee],
+    [taxFixture(),{...fee,tax_behavior:'inclusive'}],
+    [taxFixture(),{...fee,recurring:{...fee.recurring,trial_period_days:14}}]
+  ]) {
+    const stripe={tax,prices:{retrieve:async()=>price},customers:{create:()=>assert.fail('customer created')}};
+    await assert.rejects(billing(null,stripe,env,{id:'leader'},team,'checkout'),{status:503});
+  }
+});
+
 test('Only owners can start the configured EUR monthly price. Checkout retains free time',async()=>{
   const team={owner_id:'leader',id:'team',stripe_customer:'cus_demo',trial_until:tomorrow};
   const user={id:'leader'};
   let captured;
   const stripe={
+    tax:taxFixture(),
     subscriptions:{list:async()=>({data:[]})},
     prices:{retrieve:async()=>fee},
     checkout:{sessions:{list:async()=>({data:[]}),create:async body=>{captured=body;return {url:'stripe'};}}}
@@ -112,7 +134,12 @@ test('Only owners can start the configured EUR monthly price. Checkout retains f
   assert.equal(captured.subscription_data.trial_period_days,1);
   assert.equal(captured.line_items[0].price,fee.id);
   assert.equal(captured.mode,'subscription');
+  assert.equal(captured.automatic_tax.enabled,true);
+  assert.deepEqual(captured.customer_update,{address:'auto'});
   assert.equal(captured.customer,team.stripe_customer);
+  const trial_until=new Date(Date.now()+14*86400000).toISOString();
+  await billing(null,stripe,env,user,{...team,trial_until},'checkout');
+  assert.equal(captured.subscription_data.trial_end,Math.floor(Date.parse(trial_until)/1000));
   await billing(null,stripe,env,user,{...team,trial_until:yesterday},'checkout');
   assert.equal(captured.subscription_data.trial_period_days,undefined);
   stripe.subscriptions.list=async()=>({data:[{status:'active',items:{data:[{price:fee}]}}]});
@@ -194,6 +221,7 @@ test('Launch check exercises actual HTTP routes and raw webhook signatures witho
     }})})
   });
   const stripe=stripeClient(vars);
+  stripe.tax=taxFixture();
   stripe.prices.retrieve=async()=>fee;
   stripe.billingPortal.configurations.list=async()=>({data:[{features:{
     invoice_history:{enabled:true},payment_method_update:{enabled:true},subscription_cancel:{enabled:true,mode:'at_period_end'}
@@ -205,15 +233,18 @@ test('Launch check exercises actual HTTP routes and raw webhook signatures witho
   vars.APP_URL='http://127.0.0.1:'+server.address().port;
   const send=async(url,params)=>{
     if (url===vars.SUPABASE_URL+'/auth/v1/settings') return Response.json({external:{email:true},disable_signup:false,mailer_autoconfirm:false});
-    if (url===vars.APP_URL+'/') return new Response('Allytact € 4,99');
+    if (url===vars.APP_URL+'/') return new Response('Allytact € 4,99 per maand excl. btw');
     assert.equal(new URL(url).origin,vars.APP_URL);
     return fetch(url,params);
   };
   try {
     const results=await inspect(vars,{connect,payments,send});
-    assert.equal(results.length,10);
+    assert.equal(results.length,11);
     assert.deepEqual(results.filter(r=>!r.ok),[]);
     const broken=await inspect({...vars,STRIPE_WEBHOOK_SECRET:'other'},{connect,payments,send});
     assert.equal(broken.at(-1).ok,false);
+    stripe.tax=taxFixture('active',[]);
+    const noTax=await inspect(vars,{connect,payments,send});
+    assert.equal(noTax.find(t=>t.label.startsWith('Stripe Tax')).ok,false);
   } finally {server.close();}
 });

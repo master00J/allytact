@@ -19,7 +19,7 @@ try {
     await page.goto(base,{waitUntil:'networkidle'});
     await page.evaluate(()=>document.fonts.ready);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'layout at '+width);
-    assert.match(await page.innerText('#prijzen'),/4,99/);
+    assert.match(await page.innerText('#prijzen'),/4,99\s+per maand\s+excl\. btw/);
     if(width===390){
       await page.click('#toggle');
       await page.click('#nav a[href="#faq"]');
@@ -29,6 +29,7 @@ try {
   }
   await page.click('.actions .gold');
   await page.waitForSelector('.box .info');
+  assert.match(await page.innerText('.box'),/4,99 per maand excl\. btw/);
   await page.click('.box a[href="/demo/"]');
   await page.waitForSelector('#map-mini .v');
   for(const [role,name] of Object.entries({max:'Maximus',ida:'Iduna',luna:'Luna',finn:'Fenna',lea:'Aurelia'})) {

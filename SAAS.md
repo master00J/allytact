@@ -1,6 +1,6 @@
 # Allytact.com online zetten
 
-Allytact kost € 4,99 per maand voor één alliantie in één spelwereld. De eigenaar krijgt 14 dagen gratis toegang zonder betaalkaart. Het proefabonnement start bij het aanmaken van de alliantie. De rest van de spelers kan kosteloos lid worden. Een account kan één alliantie bezitten en lid zijn van meerdere allianties.
+Allytact kost € 4,99 per maand excl. btw voor één alliantie in één spelwereld. De eigenaar krijgt 14 dagen gratis toegang zonder betaalkaart. Het proefabonnement start bij het aanmaken van de alliantie. De rest van de spelers kan kosteloos lid worden. Een account kan één alliantie bezitten en lid zijn van meerdere allianties.
 
 ## 1. Lokaal bekijken
 
@@ -34,9 +34,9 @@ De verkooppagina en demo werken zonder externe accounts. De demo draait in het t
 
 ## 3. Stripe
 
-1. Begin in een Stripe-sandbox. Maak een product **Allytact** met één vaste terugkerende prijs van **€ 4,99 per maand** in euro voor één eenheid. Laat de proefperiode op de prijs leeg. Kies de juiste btw-behandeling voor je bedrijf en controleer de eindprijs op de factuur. Het project schakelt Stripe Tax niet automatisch in.
+1. Begin in een Stripe-sandbox. Maak een product **Allytact** met één vaste terugkerende prijs van **€ 4,99 per maand excl. btw** voor één eenheid. Gebruik de categorie **Software as a service (SaaS) – personal use** (txcd_10103000) en kies **exclusive** op de prijs. De gratis periode begint in Allytact, dus laat de proefperiode op de prijs leeg.
 2. Activeer in de [Customer Portal](https://dashboard.stripe.com/settings/billing/portal) factuurgeschiedenis, beheer van betaalmethoden en opzegging aan het einde van de periode. Laat prijswissels en hoeveelheidswijzigingen uit.
-3. Bewaar de Stripe API-sleutel en prijs-ID in de juiste serveromgeving. Bij een beperkte sleutel heeft de API toegang nodig tot klanten, prijzen, abonnementen, Checkout-sessies en portaal-sessies. De browser ontvangt alleen de URL van Stripe Checkout of het klantportaal.
+3. Bewaar de Stripe API-sleutel en prijs-ID in de juiste serveromgeving. Bij een beperkte sleutel heeft de API toegang nodig tot klanten, prijzen, abonnementen, Checkout-sessies en portaal-sessies. Geef ook leestoegang tot de Stripe Tax-instellingen en registraties. Voor de verkoopcontrole is leestoegang tot producten nodig. De browser ontvangt alleen de URL van Stripe Checkout of het klantportaal.
 4. Voeg in Stripe Workbench een webhook toe op het bereikbare adres van je installatie, bij productie `https://allytact.com/api/webhook`. Neem de ondertekeningssleutel van dit specifieke endpoint over. Kies de onderstaande gebeurtenissen. Controleer of de webhook bereikbaar is als je Vercel Deployment Protection gebruikt.
 
 ```text
@@ -51,6 +51,16 @@ customer.subscription.resumed
 invoice.paid
 invoice.payment_failed
 ```
+
+### Btw en internationale verkoop
+
+Checkout vraagt Stripe Tax om belasting te berekenen aan de hand van het factuuradres. Allytact controleert de instellingen en blokkeert nieuwe aankopen als Stripe Tax nog niet klaar is of er geen actieve registratie is. Een actieve registratie in één land garandeert geen dekking in andere landen. Stripe houdt alleen rekening met de locaties waar je actief geregistreerd bent en de lokale regels voor het product.
+
+Controleer met je boekhouder in welke landen je belasting moet innen. Stel in [Stripe Tax](https://dashboard.stripe.com/tax) het vestigingsadres en de toepasselijke registraties in. Bekijk de [EU-regels voor Stripe Tax](https://docs.stripe.com/tax/supported-countries/european-union). Controleer per land welke totaalprijs je consumenten inclusief belasting moet tonen. Houd rekening met de kosten van Stripe Tax.
+
+Gebruik voor tests een eigen sandbox met een testadres en testregistraties. Controleer het belastingbedrag en de reden voor de berekening op een testfactuur, ook bij verlenging. Instellingen en registraties voor tests staan los van de liveomgeving.
+
+### Lokale webhooks en proefperiode
 
 Met de Stripe CLI kun je lokaal testen via `stripe listen --forward-to localhost:3000/api/webhook`. Gebruik dan de ondertekeningssleutel uit die tijdelijke sessie. De API verifieert de oorspronkelijke bytes en leest de actuele abonnementstoestand opnieuw bij Stripe. Een succesvolle terugkeer naar de site is op zichzelf onvoldoende om toegang te krijgen.
 

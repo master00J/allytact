@@ -13,10 +13,22 @@ export function stripeClient(env) {
 
 export function checkPrice(price) {
   requireThat(price.active && price.type==='recurring' && price.currency===plan.currency &&
-    price.unit_amount===plan.cents && price.recurring.interval==='month' &&
+    price.tax_behavior==='exclusive' && !price.recurring?.trial_period_days &&
+    price.unit_amount===plan.cents && price.recurring?.interval==='month' &&
     price.recurring.interval_count===1 && price.recurring.usage_type==='licensed' &&
     !price.transform_quantity && price.billing_scheme==='per_unit' && !price.currency_options?.eur?.custom_unit_amount,
     'Het maandbedrag is nog niet correct ingesteld. Er is niets afgeschreven.',503);
+}
+
+// Stripe will accept automatic_tax without collecting anything if no location
+// is registered. Check before creating a customer, including after setup changes.
+export async function checkTax(stripe) {
+  const [settings,registrations] = await Promise.all([
+    stripe.tax.settings.retrieve(),
+    stripe.tax.registrations.list({status:'active',limit:1})
+  ]);
+  requireThat(settings.status==='active' && registrations.data.some(r=>r.status==='active'),
+    'De belastingberekening is nog niet beschikbaar. Er is niets afgeschreven.',503);
 }
 
 function activeSubscription(list,priceId) {
@@ -89,12 +101,13 @@ export async function billing(db,stripe,env,user,team,action) {
     return {ok:true};
   }
   checkPrice(await stripe.prices.retrieve(price));
+  await checkTax(stripe);
   const customer = await customerFor(db,stripe,team,user.email);
   const sub = await current(stripe,customer,price);
   requireThat(!sub || ['canceled','incomplete_expired'].includes(sub.status),
     'Er is al een abonnement. Beheer je betaling in het Stripe-portaal.',409);
   const sessions = await stripe.checkout.sessions.list({customer,status:'open',limit:10});
-  const existing = sessions.data.find(s=>s.mode==='subscription' && s.metadata?.price===price);
+  const existing = sessions.data.find(s=>s.mode==='subscription' && s.metadata?.price===price && s.automatic_tax?.enabled);
   if (existing) return {url:existing.url};
 
   // Stripe requires 48 hours for an absolute trial_end. Keep a margin for
@@ -106,9 +119,11 @@ export async function billing(db,stripe,env,user,team,action) {
   const metadata = {alliance_id:team.id,price};
   const {url} = await stripe.checkout.sessions.create({
     mode:'subscription',customer,client_reference_id:team.id,metadata,locale:'nl',
+    integration_identifier:'allytact_kijmdidg',
+    automatic_tax:{enabled:true},customer_update:{address:'auto'},
     line_items:[{price,quantity:1}],
     subscription_data:{metadata,...trial},
     success_url:base+'?billing=success',cancel_url:base+'?billing=cancel'
-  },{idempotencyKey:['checkout',team.id,price,sub?.id || 'first',remaining,Math.floor(Date.now()/600000)].join('-')});
+  },{idempotencyKey:['checkout-tax',team.id,price,sub?.id || 'first',remaining,Math.floor(Date.now()/600000)].join('-')});
   return {url};
 }

@@ -11,7 +11,7 @@ const field = (name,label,placeholder,attrs='') => `<label>${label}<input name="
 const button = (action,text,cls='gold',id='')=>`<button type="button" class="btn ${cls}" data-action="${action}" data-id="${id}">${text}</button>`;
 const submit = text => `<button type="submit" class="btn gold">${text}</button>`;
 const back = '<button type="button" data-action="home" class="link">Terug naar mijn account</button>';
-const note = `${plan.trialDays} dagen gratis zonder betaalkaart. Daarna kies je zelf of je doorgaat voor ${price} per maand.`;
+const note = `${plan.trialDays} dagen gratis zonder betaalkaart. Daarna kies je zelf of je doorgaat voor ${price} per maand excl. btw.`;
 let client, email;
 
 function show(title,html,tag='Mijn account') {
@@ -62,7 +62,8 @@ function billing(team) {
     : subscribed ? 'Controleer je betaling in Stripe.'
     : trial ? 'Gratis proefperiode tot '+date(team.trial) : 'Je hebt geen actief abonnement.';
   const actions = client.billing
-    ? (!subscribed ? button('checkout','Abonneren voor '+price+' per maand','glass',team.id) : '') +
+    ? (!subscribed ? '<p>'+price+' per maand excl. btw. Stripe toont het totaal voordat je bevestigt.</p>' +
+      button('checkout','Naar Stripe','glass',team.id) : '') +
       (team.customer ? button('portal',subscribed?'Abonnement beheren':'Facturen bekijken','glass',team.id) : '')
     : '<small>Online betalen is nog niet beschikbaar.</small>';
   return `<p>${status}</p>${actions}`;

@@ -1,7 +1,7 @@
 // Run from a trusted release environment. No credentials or response bodies are printed.
 import { pathToFileURL } from 'node:url';
 import { database } from './db.mjs';
-import { stripeClient, checkPrice, webhookEvents } from './billing.mjs';
+import { stripeClient, checkPrice, checkTax, webhookEvents } from './billing.mjs';
 import { price } from './plan.mjs';
 
 const settings = ['APP_URL','SUPABASE_URL','SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY',
@@ -32,7 +32,7 @@ export async function inspect(env, {connect=database,payments=stripeClient,send=
   await probe('Website en maandprijs',async()=>{
     const page=await request('/');
     const html=await page.text();
-    return page.ok && html.includes('Allytact') && html.includes(price);
+    return page.ok && html.includes('Allytact') && html.includes(price) && html.includes('excl. btw');
   });
   await probe('Actieve configuratie van de website',async()=>{
     const config=await (await request('/api/config')).json();
@@ -52,8 +52,13 @@ export async function inspect(env, {connect=database,payments=stripeClient,send=
       return !admin.error && anon.error?.code==='42501';
     });
   }
-  await probe('Stripe-prijs van '+price+' per maand',async()=>{
-    checkPrice(await stripe.prices.retrieve(env.STRIPE_PRICE_ID));
+  await probe('Stripe-prijs van '+price+' per maand excl. btw voor online software',async()=>{
+    const fee=await stripe.prices.retrieve(env.STRIPE_PRICE_ID,{expand:['product']});
+    checkPrice(fee);
+    return fee.product?.active && fee.product.tax_code==='txcd_10103000';
+  });
+  await probe('Stripe Tax is ingesteld met ten minste één actieve registratie',async()=>{
+    await checkTax(stripe);
     return true;
   });
   await probe('Stripe-portaal met facturen en opzegging',async()=>{
