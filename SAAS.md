@@ -80,6 +80,10 @@ Voeg **allytact.com** en eventueel **www.allytact.com** toe onder **Settings →
 
 ## 5. Controle voor verkoop
 
+Voer `npm run check:launch` uit met de configuratie van de bedoelde omgeving. De opdracht controleert de website, de maandprijs, de Supabase-instellingen en tabelrechten, het Stripe-portaal en de webhook. De test stuurt een melding van het type `allytact.check` met een geldige en een ongeldige handtekening. Er worden geen gebruikers aangemaakt, e-mails verstuurd of kosten in rekening gebracht. De uitvoer bevat geen sleutelwaarden.
+
+Voor de externe controles moet de URL bereikbaar zijn. Een afgeschermde Vercel-preview kan hiervoor een fout geven. Bij gebruik van een beperkte Stripe-sleutel hebben de controles ook leestoegang tot de portaalconfiguratie en webhook-endpoints nodig. Houd de productiebeveiliging intact en controleer zo nodig deze onderdelen apart.
+
 - Test alle drie de stappen met een nieuw adres. Controleer de code per e-mail, het aanmaken van de alliantie en de toegang tot de juiste spelwereld.
 - Nodig een tweede account uit via **Leden → Uitnodigen**. Controleer dat de leider eerst moet goedkeuren. Koppel een geïmporteerd beheerprofiel met een persoonlijke code uit het spelersprofiel.
 - Test in Stripe-sandbox een abonnement, een betaling, een mislukte verlenging en opzegging. Controleer webhooks op HTTP 200, de prijs op de factuur, de einddatum en het klantportaal. Zet pas daarna de productieprijs, live-sleutel en live-webhook in de productieomgeving.

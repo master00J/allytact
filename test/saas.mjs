@@ -169,3 +169,41 @@ test('Public config never returns the service key and works with the Vercel dyna
     assert.ok(!JSON.stringify(config).includes(env.SUPABASE_SERVICE_ROLE_KEY));
   }
 });
+
+test('Launch check exercises actual HTTP routes and raw webhook signatures without charges or email',async()=>{
+  const {inspect}=await import('../cloud/check-launch.mjs');
+  const {webhookEvents}=await import('../cloud/billing.mjs');
+  const {serve}=await import('../web/serve.mjs');
+  const missing=await inspect({});
+  assert.equal(missing[0].ok,false);
+  const vars={...env,SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:'sb_publishable_public',SUPABASE_SERVICE_ROLE_KEY:'server-example'};
+  const connect=({SUPABASE_SERVICE_ROLE_KEY:key})=>({
+    from:()=>({select:()=>({limit:n=>{
+      assert.equal(n,0);
+      return key===vars.SUPABASE_ANON_KEY?{error:{code:'42501'}}:{data:[]};
+    }})})
+  });
+  const stripe=stripeClient(vars);
+  stripe.prices.retrieve=async()=>fee;
+  stripe.billingPortal.configurations.list=async()=>({data:[{features:{
+    invoice_history:{enabled:true},payment_method_update:{enabled:true},subscription_cancel:{enabled:true,mode:'at_period_end'}
+  }}]});
+  stripe.webhookEndpoints.list=async()=>({data:[{url:vars.APP_URL+'/api/webhook',enabled_events:webhookEvents,status:'enabled'}]});
+  const payments=()=>stripe;
+  const server=serve(createApi({env:vars,connect,payments}));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  vars.APP_URL='http://127.0.0.1:'+server.address().port;
+  const send=async(url,params)=>{
+    if (url===vars.SUPABASE_URL+'/auth/v1/settings') return Response.json({external:{email:true},disable_signup:false,mailer_autoconfirm:false});
+    if (url===vars.APP_URL+'/') return new Response('Allytact € 4,99');
+    assert.equal(new URL(url).origin,vars.APP_URL);
+    return fetch(url,params);
+  };
+  try {
+    const results=await inspect(vars,{connect,payments,send});
+    assert.equal(results.length,10);
+    assert.deepEqual(results.filter(r=>!r.ok),[]);
+    const broken=await inspect({...vars,STRIPE_WEBHOOK_SECRET:'other'},{connect,payments,send});
+    assert.equal(broken.at(-1).ok,false);
+  } finally {server.close();}
+});

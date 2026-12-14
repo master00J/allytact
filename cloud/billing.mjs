@@ -50,13 +50,15 @@ export async function reconcile(db,stripe,customer,priceId) {
   requireThat(false,'Probeer de status opnieuw op te halen.',503);
 }
 
+export const webhookEvents = ['customer.subscription.created','customer.subscription.updated','customer.subscription.deleted',
+    'customer.subscription.paused','customer.subscription.resumed','invoice.paid','invoice.payment_failed',
+    'checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed'];
+
 export async function webhook(db,stripe,env,raw,signature) {
   let event;
   try { event = stripe.webhooks.constructEvent(raw,signature,env.STRIPE_WEBHOOK_SECRET); }
   catch { requireThat(false,'Ongeldige Stripe-handtekening.',400); }
-  if (['customer.subscription.created','customer.subscription.updated','customer.subscription.deleted',
-    'customer.subscription.paused','customer.subscription.resumed','invoice.paid','invoice.payment_failed',
-    'checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed'].includes(event.type)) {
+  if (webhookEvents.includes(event.type)) {
     const customer = event.data.object.customer;
     if (customer) await reconcile(db,stripe,customer.id || customer,env.STRIPE_PRICE_ID);
   }

@@ -14,7 +14,8 @@
     "dev": "npm run build && node --env-file-if-exists=.env.local web/serve.mjs",
     "preview": "node --env-file-if-exists=.env.local web/serve.mjs",
     "test:site": "npm run build && node test/site.mjs",
-    "import:local": "node --env-file-if-exists=.env.local cloud/import-local.mjs"
+    "import:local": "node --env-file-if-exists=.env.local cloud/import-local.mjs",
+    "check:launch": "node --env-file-if-exists=.env.local cloud/check-launch.mjs"
   },
   "engines": {
     "node": "24.x"
