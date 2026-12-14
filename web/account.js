@@ -37,7 +37,13 @@ function login() {
 
 async function sendCode(data) {
   email=data.email.trim();
-  const response = await client.auth.signInWithOtp({email,options:{shouldCreateUser:true}});
+  const response = await client.auth.signInWithOtp({
+    email,
+    options:{
+      shouldCreateUser:true,
+      emailRedirectTo:location.origin+'/account/'+(signup?'?start':'')
+    }
+  });
   if (response.error) throw new Error('Versturen mislukt. Controleer je e-mailadres en probeer het over een minuut opnieuw.');
   show('Controleer je inbox',`<p>Vul de code in die we naar <b>${escape(email)}</b> hebben gestuurd. Onderwerp: <b>Je inlogcode voor Allytact</b>.</p>
     <form data-action="verify">
@@ -60,7 +66,10 @@ function billing(team) {
   const trial = Date.parse(team.trial)>Date.now();
   const status = paying ? (team.ending?'Opgezegd, toegang tot ':team.status==='trialing'?'Eerste betaling op ':'Volgende betaling op ')+date(team.until)
     : subscribed ? 'Controleer je betaling in Stripe.'
-    : trial ? 'Gratis proefperiode tot '+date(team.trial) : 'Je hebt geen actief abonnement.';
+    : trial ? 'Gratis proefperiode tot '+date(team.trial)+'. Daarna kies je zelf of je doorgaat.' : 'Je hebt geen actief abonnement.';
+  // Account creation and the free period stay on Allytact. Checkout is only
+  // offered after the trial, never as a step in signup.
+  if (trial && !subscribed) return `<p>${status}</p>`;
   const checkout = subscribed ? '' : client.billing
     ? '<p>'+price+' per maand excl. btw. Stripe toont het totaal voordat je bevestigt.</p>' +
       button('checkout','Naar Stripe','glass',team.id)
