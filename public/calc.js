@@ -17,6 +17,17 @@ export const TRIBES = {
 
 export const PLAYABLE = [1, 2, 3, 6, 7, 8, 9];
 
+// Basiswaarden Travian Legends, smidse 0: aanval, def. infanterie, def. cavalerie, graanverbruik.
+export const UNIT_COMBAT = {
+  1: [[40,35,50,1],[30,65,35,1],[70,40,25,1],[0,20,10,2],[120,65,50,3],[180,80,105,4],[60,30,75,3],[75,60,10,6],[50,40,30,5],[0,80,80,1]],
+  2: [[40,20,5,1],[10,35,60,1],[60,30,30,1],[0,10,5,1],[55,100,40,2],[150,50,75,3],[65,30,80,3],[50,60,10,6],[40,60,40,4],[10,80,80,1]],
+  3: [[15,40,50,1],[65,35,20,1],[0,20,10,2],[100,25,40,2],[45,115,55,2],[140,60,165,3],[50,30,105,3],[70,45,10,6],[40,50,50,4],[0,80,80,1]],
+  6: [[10,30,20,1],[30,55,40,1],[65,50,20,1],[0,20,10,2],[50,110,50,2],[110,120,150,3],[55,30,95,3],[65,55,10,6],[40,50,50,4],[0,80,80,1]],
+  7: [[35,40,30,1],[50,30,10,1],[0,20,10,2],[120,30,15,2],[110,80,70,2],[180,60,40,3],[65,30,90,3],[45,55,10,6],[50,40,30,4],[10,80,80,1]],
+  8: [[50,35,30,1],[0,40,22,1],[40,85,45,1],[90,55,40,1],[55,120,90,2],[195,80,75,3],[65,30,80,3],[50,60,10,6],[40,60,40,4],[10,80,80,1]],
+  9: [[45,22,5,1],[20,50,30,1],[70,30,25,2],[0,10,5,1],[45,95,100,2],[160,50,75,2],[65,30,80,3],[50,60,10,6],[40,40,60,4],[10,80,80,1]]
+};
+
 // inf/cav/scout voeden de hulpvoorstellen; atk en siege tellen als aanval.
 export const UNIT_CLASS = {
   1: ['atk','inf','atk','scout','atk','atk','siege','siege','chief','settler'],
@@ -279,6 +290,26 @@ export function describeTroops(tribe, u, hero = 0) {
   const parts = (u || []).map((n, i) => n ? fmtNum(n) + ' ' + (names[i]?.[0] || ('U' + (i + 1))) : '').filter(Boolean);
   if (hero) parts.push(hero === 1 ? 'Held' : fmtNum(hero) + ' helden');
   return parts.join(' · ') || 'geen eenheden';
+}
+
+export function troopCombat(tribe, u) {
+  const stats = UNIT_COMBAT[tribe];
+  if (!stats) return null;
+  const out = { off: 0, defInf: 0, defCav: 0, upkeep: 0 };
+  stats.forEach((s, i) => {
+    const n = Number(u?.[i]) || 0;
+    out.off += n * s[0];
+    out.defInf += n * s[1];
+    out.defCav += n * s[2];
+    out.upkeep += n * s[3];
+  });
+  return out;
+}
+
+export function describeCombat(c, {short=false}={}) {
+  if (!c) return '';
+  if (short) return fmtNum(c.off)+' off · '+fmtNum(c.defInf)+' def inf · '+fmtNum(c.defCav)+' def cav';
+  return fmtNum(c.off)+' offensief · '+fmtNum(c.defInf)+' def. infanterie · '+fmtNum(c.defCav)+' def. cavalerie · '+fmtNum(c.upkeep)+' onderhoud/u';
 }
 
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

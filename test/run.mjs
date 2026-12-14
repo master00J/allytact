@@ -54,6 +54,13 @@ await t('bakjes volgen uit exacte Gallische eenheden', () => {
   assert.equal(C.troopSpeed(3, u), 7);
   assert.match(C.describeTroops(3, u, 1), /1\.234 Phalanx/);
 });
+await t('offensieve en defensieve punten uit exacte eenheden', () => {
+  assert.deepEqual(C.troopCombat(6, [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]), { off: 30, defInf: 90, defCav: 60, upkeep: 3 });
+  const u = [1234, 0, 12, 20, 450, 50, 0, 0, 0, 2];
+  assert.deepEqual(C.troopCombat(3, u), { off: 47760, defInf: 105010, defCav: 95780, upkeep: 2350 });
+  assert.match(C.describeCombat(C.troopCombat(6, [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]), { short: true }), /30 off/);
+  assert.equal(C.troopCombat(0, u), null);
+});
 await t('oude zes-kolomstabel blijft werken', () => {
   const parsed = C.parseTroopPaste('12|-3; 300; 50; 150; 20; 1000\n13|-4\t100\t0\t0\t0\t500');
   assert.equal(parsed.kind, 'table');

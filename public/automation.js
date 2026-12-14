@@ -315,8 +315,9 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
         data = {memberId:member.id,x,y,vName:village.name || '',infantry:row.infantry,cavalry:row.cavalry,attack:row.attack,scouts:row.scouts,crop:row.crop,detail:false,hero:0};
         for (let i=1;i<=10;i++) data['u'+i]=0;
       }
+      const combat = row.detail ? C.troopCombat(tribe,row.u) : null;
       const summary = row.detail
-        ? member.name+' '+xy(x,y)+' · '+C.describeTroops(tribe,row.u,row.hero)
+        ? member.name+' '+xy(x,y)+' · '+C.describeTroops(tribe,row.u,row.hero)+(combat?' · '+C.describeCombat(combat,{short:true}):'')
         : member.name+' '+xy(x,y)+' · '+N(row.infantry+row.cavalry)+' verdedigers · '+N(row.attack)+' aanval · '+N(row.scouts)+' verkenners · '+N(row.crop)+' graan';
       return {summary, op:old?{op:'merge',col:'troops',id:old.id,ifV:old._v,data}:{op:'set',col:'troops',data:{...data,available:true}}};
     };
