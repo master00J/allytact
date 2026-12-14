@@ -36,8 +36,8 @@ De verkooppagina en demo werken zonder externe accounts. De demo draait in het t
 
 1. Begin in een Stripe-sandbox. Maak een product **Allytact** met één vaste terugkerende prijs van **€ 4,99 per maand excl. btw** voor één eenheid. Gebruik de categorie **Software as a service (SaaS) – personal use** (txcd_10103000) en kies **exclusive** op de prijs. De gratis periode begint in Allytact, dus laat de proefperiode op de prijs leeg.
 2. Activeer in de [Customer Portal](https://dashboard.stripe.com/settings/billing/portal) factuurgeschiedenis, beheer van betaalmethoden en opzegging aan het einde van de periode. Laat prijswissels en hoeveelheidswijzigingen uit.
-3. Bewaar de Stripe API-sleutel en prijs-ID in de juiste serveromgeving. Bij een beperkte sleutel heeft de API toegang nodig tot klanten, prijzen, abonnementen, Checkout-sessies en portaal-sessies. Geef ook leestoegang tot de Stripe Tax-instellingen en registraties. Voor de verkoopcontrole is leestoegang tot producten nodig. De browser ontvangt alleen de URL van Stripe Checkout of het klantportaal.
-4. Voeg in Stripe Workbench een webhook toe op het bereikbare adres van je installatie, bij productie `https://allytact.com/api/webhook`. Neem de ondertekeningssleutel van dit specifieke endpoint over. Kies de onderstaande gebeurtenissen. Controleer of de webhook bereikbaar is als je Vercel Deployment Protection gebruikt.
+3. Maak een beperkte Stripe-sleutel voor de server. Geef schrijftoegang voor klanten, Checkout-sessies en het klantenportaal. Geef leestoegang voor prijzen, producten, abonnementen, Stripe Tax-instellingen en registraties. Sla de sleutel in Vercel op als `STRIPE_SECRET_KEY` van het type **Secret**. Gebruik voor productie uitsluitend de livesleutel van Allytact en de bijbehorende prijs-ID.
+4. Voeg in Stripe Workbench een webhook toe op `/api/webhook` onder de huidige publieke `APP_URL`. Bewaar de ondertekeningssleutel van dit specifieke endpoint als `STRIPE_WEBHOOK_SECRET` van het type **Secret**. Kies de onderstaande gebeurtenissen. Controleer of de webhook bereikbaar is als je Vercel Deployment Protection gebruikt.
 
 ```text
 checkout.session.completed
@@ -61,6 +61,10 @@ Controleer met je boekhouder in welke landen je belasting moet innen. Stel in [S
 Gebruik voor tests een eigen sandbox met een testadres en testregistraties. Controleer het belastingbedrag en de reden voor de berekening op een testfactuur, ook bij verlenging. Instellingen en registraties voor tests staan los van de liveomgeving.
 
 ### Lokale webhooks en proefperiode
+
+De API controleert de handtekening ook als de Stripe API-sleutel nog ontbreekt. Een ongeldige handtekening geeft HTTP 400. Als een echte abonnementswijziging nog niet verwerkt kan worden, geeft de API HTTP 503 zodat Stripe later opnieuw probeert. Controleer na herstel in Workbench of de melding succesvol is verwerkt.
+
+Bij een domeinwissel pas je de bestaande webhook, de terugkeer- en privacylinks in het klantenportaal en `APP_URL` aan. Controleer dat de webhook rechtstreeks op het nieuwe adres antwoordt zonder doorverwijzing.
 
 Met de Stripe CLI kun je lokaal testen via `stripe listen --forward-to localhost:3000/api/webhook`. Gebruik dan de ondertekeningssleutel uit die tijdelijke sessie. De API verifieert de oorspronkelijke bytes en leest de actuele abonnementstoestand opnieuw bij Stripe. Een succesvolle terugkeer naar de site is op zichzelf onvoldoende om toegang te krijgen.
 

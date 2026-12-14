@@ -107,12 +107,68 @@ test('Checkout fails before customer creation when tax setup or the tax-exclusiv
     [taxFixture('pending'),fee],
     [taxFixture('active',[]),fee],
     [taxFixture('active',[{status:'expired'}]),fee],
+    [taxFixture(),{...fee,product:{...fee.product,active:false}}],
+    [taxFixture(),{...fee,product:{...fee.product,tax_code:null}}],
     [taxFixture(),{...fee,tax_behavior:'inclusive'}],
     [taxFixture(),{...fee,recurring:{...fee.recurring,trial_period_days:14}}]
   ]) {
     const stripe={tax,prices:{retrieve:async()=>price},customers:{create:()=>assert.fail('customer created')}};
     await assert.rejects(billing(null,stripe,env,{id:'leader'},team,'checkout'),{status:503});
   }
+});
+
+test('A missing registration blocks sales without blocking an owner from opening the customer portal',async()=>{
+  const vars={...env,SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:'sb_publishable_public',SUPABASE_SERVICE_ROLE_KEY:'server-example'};
+  const connect=()=>({from:()=>({select:()=>({limit:()=>({data:[]})})})});
+  let checks=0,portal;
+  const stripe={
+    prices:{retrieve:async(id,options)=>{
+      checks++;
+      assert.equal(id,fee.id);
+      assert.deepEqual(options.expand,['product']);
+      return fee;
+    }},
+    tax:taxFixture('active',[]),
+    billingPortal:{sessions:{create:async body=>{portal=body;return {url:'stripe'};}}}
+  };
+  const handler=createApi({env:vars,connect,payments:()=>stripe});
+  async function config() {
+    let response;
+    await handler({url:'/api/config',method:'GET'},{setHeader(){},end(data){response=JSON.parse(data);}});
+    return response;
+  }
+  const results=await Promise.all([config(),config()]);
+  assert.equal(checks,1);
+  for (const result of results) {
+    assert.equal(result.billing,false);
+    assert.equal(result.portal,true);
+    assert.equal(result.key,vars.SUPABASE_ANON_KEY);
+    assert.ok(!JSON.stringify(result).includes(vars.STRIPE_SECRET_KEY));
+  }
+  await billing(null,stripe,vars,{id:'leader'},{owner_id:'leader',stripe_customer:'cus_example'},'portal');
+  assert.deepEqual(portal,{customer:'cus_example',return_url:vars.APP_URL+'/account/?billing=return'});
+});
+
+test('Webhook signatures work independently of the API key and real changes wait for reconciliation',async()=>{
+  const stripe=stripeClient(env);
+  async function deliver(type,invalid=false) {
+    const payload=JSON.stringify({type,data:{object:{customer:'cus_example'}}});
+    const signature=stripe.webhooks.generateTestHeaderString({payload,secret:env.STRIPE_WEBHOOK_SECRET});
+    return webhook(null,null,env,Buffer.from(payload+(invalid?' ':'')),signature);
+  }
+  await assert.rejects(deliver('invoice.paid',true),{status:400});
+  assert.deepEqual(await deliver('allytact.check'),{received:true});
+  await assert.rejects(deliver('invoice.paid'),{status:503});
+  await assert.rejects(webhook(null,null,{},Buffer.alloc(0),''),{status:503});
+});
+
+test('Deployment checks distinguish missing tax registrations from missing key permissions without exposing data',async()=>{
+  const {inspectProductionStripe}=await import('../cloud/check-stripe.mjs');
+  const stripe={prices:{retrieve:async()=>({...fee,livemode:true})},tax:taxFixture('active',[])};
+  const check=()=>inspectProductionStripe(env,()=>stripe);
+  assert.deepEqual(await check(),['Liveprijs en product OK','Stripe Tax-instellingen OK','Actieve belastingregistratie ontbreekt of inactief']);
+  stripe.tax.registrations.list=async()=>{throw Object.assign(new Error('private data'),{statusCode:403});};
+  assert.equal((await check())[2],'Actieve belastingregistratie geen leestoegang');
 });
 
 test('Only owners can start the configured EUR monthly price. Checkout retains free time',async()=>{

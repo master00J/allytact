@@ -31,6 +31,18 @@ export async function checkTax(stripe) {
     'De belastingberekening is nog niet beschikbaar. Er is niets afgeschreven.',503);
 }
 
+export async function checkProduct(stripe,priceId) {
+  const fee=await stripe.prices.retrieve(priceId,{expand:['product']});
+  checkPrice(fee);
+  requireThat(fee.product?.active && fee.product.tax_code==='txcd_10103000',
+    'Het abonnement is nog niet beschikbaar. Er is niets afgeschreven.',503);
+  return fee;
+}
+
+export async function checkCheckout(stripe,priceId) {
+  await Promise.all([checkProduct(stripe,priceId),checkTax(stripe)]);
+}
+
 function activeSubscription(list,priceId) {
   const items = list.data.filter(s=>s.items.data.some(i=>i.price.id===priceId));
   return items.find(s=>['active','trialing'].includes(s.status)) ||
@@ -67,12 +79,17 @@ export const webhookEvents = ['customer.subscription.created','customer.subscrip
     'checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.async_payment_failed'];
 
 export async function webhook(db,stripe,env,raw,signature) {
+  requireThat(env.STRIPE_WEBHOOK_SECRET,'De webhook is nog niet ingesteld.',503);
   let event;
-  try { event = stripe.webhooks.constructEvent(raw,signature,env.STRIPE_WEBHOOK_SECRET); }
+  try { event = Stripe.webhooks.constructEvent(raw,signature,env.STRIPE_WEBHOOK_SECRET); }
   catch { requireThat(false,'Ongeldige Stripe-handtekening.',400); }
   if (webhookEvents.includes(event.type)) {
     const customer = event.data.object.customer;
-    if (customer) await reconcile(db,stripe,customer.id || customer,env.STRIPE_PRICE_ID);
+    if (customer) {
+      // Return a retryable error instead of acknowledging a change we cannot verify.
+      requireThat(stripe,'De abonnementsstatus is tijdelijk niet beschikbaar.',503);
+      await reconcile(db,stripe,customer.id || customer,env.STRIPE_PRICE_ID);
+    }
   }
   return {received:true};
 }
@@ -100,8 +117,7 @@ export async function billing(db,stripe,env,user,team,action) {
     if (team.stripe_customer) await reconcile(db,stripe,team.stripe_customer,price);
     return {ok:true};
   }
-  checkPrice(await stripe.prices.retrieve(price));
-  await checkTax(stripe);
+  await checkCheckout(stripe,price);
   const customer = await customerFor(db,stripe,team,user.email);
   const sub = await current(stripe,customer,price);
   requireThat(!sub || ['canceled','incomplete_expired'].includes(sub.status),

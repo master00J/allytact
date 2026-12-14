@@ -49,3 +49,8 @@ const styles = await Promise.all(['public/style','public/dashboard','web/app'].m
 await writeFile(dest+'dashboard.css',styles.join('\n').replaceAll("url('burcht.svg')","url('/assets/citadel.webp')"));
 await build({entryPoints:['web/account.js','web/app.js','web/demo.js'],bundle:true,
   format:'esm',splitting:true,chunkNames:'assets/[hash]',minify:true,target:'es2022',outdir:dest,logLevel:'info'});
+
+if (process.env.VERCEL_ENV==='production') {
+  const {inspectProductionStripe}=await import('../cloud/check-stripe.mjs');
+  for (const result of await inspectProductionStripe(process.env)) console.log('Stripe-check · '+result);
+}

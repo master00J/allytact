@@ -44,6 +44,24 @@ try {
   await page.click('#demo-tools a');
   await page.click('.map');
   await page.waitForSelector('#tabs a[href="#kaart"][aria-current]');
+  // A returning subscriber must be able to cancel even when new sales are disabled.
+  await page.route('**/api/config', route=>route.fulfill({json:{
+    url:'https://example.supabase.co',key:'sb_publishable_test',billing:false,portal:true
+  }}));
+  await page.route('**/api/teams',route=>route.fulfill({json:[
+    {id:'active',name:'Legio',tag:'LEG',owner:true,customer:true,status:'active',until:'2030-01-01'},
+    {id:'trial',name:'Nova',tag:'NOV',owner:true,customer:false,trial:'2030-01-01'}
+  ]}));
+  await page.evaluate(()=>localStorage.setItem('allytact.session',JSON.stringify({
+    access_token:'example',refresh_token:'example',expires_at:Math.floor(Date.now()/1000)+3600,
+    user:{id:'owner',email:'owner@example.com'}
+  })));
+  await page.goto(base+'/account/');
+  await page.waitForSelector('[data-action="portal"]');
+  assert.equal(await page.locator('[data-action="checkout"]').count(),0);
+  assert.equal(await page.locator('[data-action="portal"]').count(),1);
+  assert.equal(await page.innerText('[data-action="portal"]'),'Abonnement beheren');
+  assert.match(await page.innerText('.box'),/Online betalen is momenteel niet beschikbaar/);
   assert.deepEqual(errors,[]);
   console.log('Verkoopsite, mobiele navigatie, FAQ, prijs, registratie zonder configuratie en interactieve demo geslaagd.');
 } finally {

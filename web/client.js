@@ -30,5 +30,5 @@ export async function connect() {
     await auth.signOut({scope:'local'});
     location.replace('/');
   }
-  return {auth,session,api,logout,billing:config.billing};
+  return {auth,session,api,logout,billing:config.billing,portal:config.portal};
 }

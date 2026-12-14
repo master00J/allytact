@@ -2,7 +2,7 @@ import { gzipSync } from 'node:zlib';
 import { requireThat } from '../domain.mjs';
 import { database, loadTeam, uuid } from '../cloud/db.mjs';
 import { createTeam, joinTeam, listTeams, dashboard } from '../cloud/teams.mjs';
-import { billingReady, stripeClient, billing, webhook } from '../cloud/billing.mjs';
+import { billingReady, stripeClient, billing, webhook, checkCheckout } from '../cloud/billing.mjs';
 import { getWorld } from '../cloud/maps.mjs';
 
 const gets = ['config','teams','sync','world','joincode'];
@@ -40,6 +40,22 @@ async function parseBody(req) {
 
 export function createApi({env=process.env,connect=database,payments=stripeClient}={}) {
   let checkedUntil = 0;
+  // Share the storefront check across concurrent logins. A purchase always
+  // rechecks the price and tax settings, even if the cached result is positive.
+  let nextCheckoutCheck = 0, checkoutStatus;
+  function canSell() {
+    if (!billingReady(env)) return false;
+    if (Date.now() >= nextCheckoutCheck) {
+      nextCheckoutCheck = Date.now()+60000;
+      // A slow payments provider must not block email login or the dashboard.
+      const check = Promise.resolve().then(()=>checkCheckout(payments(env),env.STRIPE_PRICE_ID))
+        .then(()=>true,()=>false);
+      let timeout;
+      const deadline = new Promise(resolve=>{timeout=setTimeout(()=>resolve(false),2500);});
+      checkoutStatus = Promise.race([check,deadline]).finally(()=>clearTimeout(timeout));
+    }
+    return checkoutStatus;
+  }
   async function route(req) {
     const {pathname,searchParams} = new URL(req.url,'http://localhost');
     const endpoint = pathname.split('/').filter(Boolean).at(-1);
@@ -58,12 +74,12 @@ export function createApi({env=process.env,connect=database,payments=stripeClien
         requireThat(checks.every(r=>!r.error),'De database is tijdelijk niet bereikbaar.',503);
         checkedUntil = Date.now()+60000;
       }
-      return {url:env.SUPABASE_URL,key:env.SUPABASE_ANON_KEY,billing:billingReady(env)};
+      return {url:env.SUPABASE_URL,key:env.SUPABASE_ANON_KEY,billing:await canSell(),portal:billingReady(env)};
     }
     const db = connect(env);
     if (action==='webhook') {
       // Stripe must receive the original bytes. Do not access req.body.
-      return webhook(db,payments(env),env,await rawBody(req,1000000),req.headers['stripe-signature']);
+      return webhook(db,billingReady(env)?payments(env):null,env,await rawBody(req,1000000),req.headers['stripe-signature']);
     }
     const bearer = /^Bearer (\S+)$/.exec(req.headers.authorization || '');
     requireThat(bearer,'Log opnieuw in.',401);

@@ -61,12 +61,13 @@ function billing(team) {
   const status = paying ? (team.ending?'Opgezegd, toegang tot ':team.status==='trialing'?'Eerste betaling op ':'Volgende betaling op ')+date(team.until)
     : subscribed ? 'Controleer je betaling in Stripe.'
     : trial ? 'Gratis proefperiode tot '+date(team.trial) : 'Je hebt geen actief abonnement.';
-  const actions = client.billing
-    ? (!subscribed ? '<p>'+price+' per maand excl. btw. Stripe toont het totaal voordat je bevestigt.</p>' +
-      button('checkout','Naar Stripe','glass',team.id) : '') +
-      (team.customer ? button('portal',subscribed?'Abonnement beheren':'Facturen bekijken','glass',team.id) : '')
-    : '<small>Online betalen is nog niet beschikbaar.</small>';
-  return `<p>${status}</p>${actions}`;
+  const checkout = subscribed ? '' : client.billing
+    ? '<p>'+price+' per maand excl. btw. Stripe toont het totaal voordat je bevestigt.</p>' +
+      button('checkout','Naar Stripe','glass',team.id)
+    : '<small>Online betalen is momenteel niet beschikbaar.</small>';
+  const portal = team.customer && client.portal
+    ? button('portal',subscribed?'Abonnement beheren':'Facturen bekijken','glass',team.id) : '';
+  return `<p>${status}</p>${checkout}${portal}`;
 }
 
 async function home(first=false) {
@@ -79,7 +80,7 @@ async function home(first=false) {
     history.replaceState(null,'','/account/');
     params.delete('billing');
     if (bill==='cancel') message='Betaling afgebroken. Er is niets gewijzigd.';
-    else if (['return','success'].includes(bill) && client.billing) {
+    else if (['return','success'].includes(bill) && client.portal) {
       const owned=teams.find(t=>t.owner);
       if (owned) {
         await client.api('/api/refresh',{},owned.id);
