@@ -89,6 +89,9 @@ export function seedDemo(put, lang = 'nl') {
     if (villages.some(v => v[0]===x && v[1]===y) || (x===18 && y===-6)) continue;
     const tag = ['RAV','NOVA','SOL','','',''][i%6];
     villages.push([x,y,1+i%3,300+i,T.village+' '+i,1000+i,T.player+' '+i,tag?11+i%6:0,tag,Math.floor(random()*790),1]);
+    // Een deel van de spelers groeit, een deel ligt al dagen stil: zo heeft de doelwittenzoeker iets te tonen.
+    if (i%4===0) growth[1000+i]={d1:0,still:3+i%5};
+    else if (i%4===1) growth[1000+i]={d1:4+i%25,still:0};
   }
   villages.push([18,-6,2,900,T.tower,900,'Raven',11,'RAV',850,1]);
   for (const [i,tag] of ['RAV','NOVA','SOL'].entries()) add('diplo','dip'+i,{tag,aid:11+i,status:['vijand','bondgenoot','nap'][i],contact:['Raven','Felix','Helios'][i],since:date(-5),review:date(3+i)},'finn');

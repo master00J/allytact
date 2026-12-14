@@ -511,7 +511,7 @@ export async function start({discordAdapter,discordSecret}={}) {
   if (renewTasks(db)) persist();
   commit();
   refreshWorld(false);
-  discord=createDiscord({read:()=>db,world:()=>world,save(){persist();commit();},dir:DATA,offline:OFFLINE && !discordAdapter,adapter:discordAdapter,secret:discordSecret});
+  discord=createDiscord({read:()=>db,world:()=>world,host:()=>GAME_HOST,save(){persist();commit();},dir:DATA,offline:OFFLINE && !discordAdapter,adapter:discordAdapter,secret:discordSecret});
   discord.activate().catch(()=>console.warn('Discord kon niet worden gestart.'));
   const timer = setInterval(() => {
     try { if (renewTasks(db) | housekeep(db)) { persist(); commit(); } } catch (e) { console.error(e.message); }

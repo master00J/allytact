@@ -2,7 +2,8 @@ import * as C from './calc.js';
 import { ROLES, LEADS, allowed, editable } from './policy.js';
 import { installTeam } from './team.js';
 import { unitArt } from './unit-art.js';
-import { t, tn, onLang, setLang, langPicker, labeled, tribeLabel, roleLabel, applyDom, serverText } from './i18n.js';
+import { findTargets, TARGET_KINDS } from './insights.js';
+import { t, tn, onLang, setLang, langPicker, labeled, tribeLabel, roleLabel, applyDom, serverText, numberLocale } from './i18n.js';
 const CLOUD = globalThis.allytact;
 const DEMO = /^\/demo(\/|$)/.test(location.pathname);
 const prefix = CLOUD ? CLOUD.prefix : DEMO ? 'ah.demo.' : 'ah.';
@@ -71,9 +72,11 @@ const S = {
   world: null, idx: null, view: 'overzicht', dirty: false,
   map: { cx: 0, cy: 0, span: 60, sel: null, centered: false, layers: { ours: 1, ally: 1, nap: 1, enemy: 1, other: 1, natar: 1, claims: 1, marks: 1 } },
   mini: { cx: 0, cy: 0, span: 46 },
-  radius: Number(store.get('radius')) || 25
+  radius: Number(store.get('radius')) || 25,
+  targets: { kind: 'inactive', dist: 25, pop: 'any' }
 };
 try { Object.assign(S.map.layers, JSON.parse(store.get('layers') || '{}')); } catch { }
+try { Object.assign(S.targets, JSON.parse(store.get('targets') || '{}')); } catch { }
 
 const list = c => Object.entries(S.docs[c] || {}).map(([id, d]) => ({ ...d.data, id, _v: d.v }));
 const doc = (c, id) => { const d = S.docs[c] && S.docs[c][id]; return d ? { ...d.data, id, _v: d.v } : null; };
@@ -522,8 +525,31 @@ V.aanvallen = () => {
     <p>${t('op.lead')}</p></div>
     <div class="stack-sm">${open.length ? open.map(opHTML).join('') : `<div class="empty"><b>${t('op.emptyH')}</b>${canCreate('ops') ? t('op.emptyLead') : t('op.emptyWait')}</div>`}</div>
     ${past.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('op.past', { n: past.length })}</summary><div class="stack-sm" style="margin-top:12px">${past.map(opHTML).join('')}</div></details>` : ''}
+    <div class="panel targets" style="margin-top:22px">${targetsHTML()}</div>
   </div></section>`;
 };
+
+// Doelwitten uit de openbare dagkaart, gemeten vanaf het dichtstbijzijnde dorp van de alliantie.
+const POP_RANGES = { any: [0, Infinity], small: [0, 199], mid: [200, 600], big: [601, Infinity] };
+function targetsHTML() {
+  const f = S.targets;
+  const sel = (k, label, opts) => `<label class="row" style="margin:0;font-weight:600">${esc(label)} <select data-chg="targets" data-k="${k}" style="width:auto">${opts.map(([v, l]) => `<option value="${v}"${String(f[k]) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+  const head = `<div class="section-title"><h3>${t('tgt.title')}</h3></div><p class="muted small">${t('tgt.lead')}</p>
+    <div class="row" style="flex-wrap:wrap;gap:10px 16px;margin:10px 0">${sel('kind', t('tgt.kind'), TARGET_KINDS.map(k => [k, t('tgt.kind.' + k)]))}${sel('dist', t('tgt.within'), [10, 15, 25, 40, 60].map(n => [n, t('tgt.fields', { n })]))}${sel('pop', t('form.pop'), Object.keys(POP_RANGES).map(k => [k, t('tgt.pop.' + k)]))}</div>`;
+  if (!S.idx) return head + `<p class="muted">${S.worldError ? esc(S.worldError) : t('common.loading')}</p>`;
+  const ours = members().flatMap(m => m.vills.map(v => ({ ...v, owner: m.name })));
+  const [minPop, maxPop] = POP_RANGES[f.pop] || POP_RANGES.any;
+  const { rows, total } = findTargets(S.idx.byXY.values(), { rel: relations(), ours, growth: S.world?.growth || {}, kind: f.kind, minPop, maxPop, maxDist: Number(f.dist) || 25 });
+  if (!rows.length) return head + `<p class="muted">${ours.length ? t('tgt.none') : t('tgt.noVillages')}</p>`;
+  const km = d => d.toLocaleString(numberLocale(), { maximumFractionDigits: 1 });
+  return head + `<div class="tbl"><table class="stack"><thead><tr><th>${t('map.village')}</th><th class="r">${t('form.pop')}</th><th class="r">${t('mem.distance')}</th><th>${t('map.activity')}</th><th></th></tr></thead><tbody>${rows.map(({ v, d, home, g }) => `<tr>
+    <td><a href="#kaart" data-act="goto" data-x="${v.x}" data-y="${v.y}">${esc(v.name)}</a> <span class="muted">${xy(v.x, v.y)}</span><br><span class="muted small">${esc(v.player)}${v.tag ? ' · ' + esc(v.tag) : ''} · ${esc(tribeLabel(v.tid))}</span></td>
+    <td class="r num">${N(v.pop)}</td>
+    <td class="r num">${km(d)}<br><span class="muted small">${esc(t('tgt.from', { village: home.name || xy(home.x, home.y), owner: home.owner }))}</span></td>
+    <td>${activityTag(g)}</td>
+    <td class="r">${game('tile', v.x, v.y)}${canCreate('ops') ? ` <button class="btn small" type="button" data-act="op-new" data-x="${v.x}" data-y="${v.y}">${t('tgt.op')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    ${total > rows.length ? `<p class="muted small">${t('tgt.more', { n: rows.length, total: N(total) })}</p>` : ''}`;
+}
 
 // Klein portret naast een opgeslagen eenheidsnaam, zoals bij golven en hulp.
 // Opgeslagen eenheidsnamen en troepenlijsten in de taal van wie kijkt, niet van wie ze invoerde.
@@ -1761,6 +1787,7 @@ const CHG = {
   lang: el => { setLang(el.value); },
   layer: el => { S.map.layers[el.dataset.k] = el.checked ? 1 : 0; store.set('layers', JSON.stringify(S.map.layers)); el.blur(); render(); },
   radius: el => { S.radius = Number(el.value); store.set('radius', S.radius); el.blur(); render(); },
+  targets: el => { S.targets[el.dataset.k] = el.value; store.set('targets', JSON.stringify(S.targets)); render(); },
   'rec-status': el => { const r = doc('recruits', el.dataset.id); el.blur(); patch('recruits', r, { status: el.value }).catch(() => { }); },
   step: el => { const s = settings(); el.blur(); write([{ op: 'merge', col: 'settings', id: 'alliance', ifV: s._v, data: { checklist: { ...(s.checklist || {}), [el.dataset.k]: el.checked } } }]).catch(() => render()); }
 };

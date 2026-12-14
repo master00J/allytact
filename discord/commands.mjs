@@ -2,7 +2,7 @@ import { requireThat,validId } from '../domain.mjs';
 import { BALLOT,LEADS } from '../public/policy.js';
 import { COMMANDS } from '../public/discord-options.js';
 import { fmtXY,parseXY,parseDuration,fromLocalInput,toLocalInput } from '../public/calc.js';
-import { clean,stamp,message,resourceNames } from './cards.mjs';
+import { clean,stamp,message,resourceNames,gameButton } from './cards.mjs';
 
 const str=(name,description,max_length=100,required=true,autocomplete=false)=>({type:3,name,description,max_length,required,autocomplete});
 const num=(name,description,required=false,min_value=0,max_value=1000000000)=>({type:4,name,description,required,min_value,max_value});
@@ -74,7 +74,7 @@ function overview(v,me,cmd,page=0) {
     const section=cmd==='operaties'?'ops_part':'defense_resp';
     const own=v.departures(me.id).filter(p=>p.key===section);
     items.unshift(...own.map(p=>()=>message(p.title,'Vertrek '+stamp(p.time)+'\nMarkeer pas na je eigen verzending in Travian.',[
-      {type:2,style:3,label:'Als verstuurd markeren',custom_id:'ah:'+p.key+':'+p.id+':'+p.rev+':sent'}])));
+      ...gameButton(p.link),{type:2,style:3,label:'Als verstuurd markeren',custom_id:'ah:'+p.key+':'+p.id+':'+p.rev+':sent'}])));
   }
   if (cmd==='grondstoffen') {
     const mine=v.list('respledge').filter(p=>p.memberId===me.id && !p.sent && !p.received && v.current('resreq',v.get('resreq',p.reqId)));

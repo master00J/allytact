@@ -286,6 +286,23 @@ await t('spellink naar de verzamelplaats met exacte troepen, volgens de officië
   assert.equal(C.plannedUnits({ units: 5 }), null);
 });
 
+await t('doelwitten uit de dagkaart: nooit eigen, bondgenoot of NAP, afstand over de kaartrand', async () => {
+  const { findTargets } = await import('../public/insights.js');
+  const V = (x, y, uid, aid, pop) => ({ x, y, uid, aid, pop, player: 'p' + uid, name: 'v' + uid });
+  const vills = [V(1, 1, 1, 0, 100), V(5, 0, 2, 9, 400), V(3, 0, 3, 0, 50), V(30, 30, 4, 9, 900), V(-199, 0, 5, 9, 300), V(0, 2, 6, 7, 10), V(1, 0, 7, 8, 10), V(2, 2, 8, 5, 500)];
+  const rel = v => v.aid === 9 ? 'enemy' : v.aid === 7 ? 'ally' : v.aid === 8 ? 'nap' : v.aid === 5 ? 'ours' : 'other';
+  const ids = o => findTargets(vills, { rel, ours: [{ x: 0, y: 0 }], ...o }).rows.map(r => r.v.uid);
+  assert.deepEqual(ids({ kind: 'enemy' }), [2]);
+  assert.deepEqual(ids({ kind: 'open' }), [1, 3, 2]);
+  assert.deepEqual(ids({ kind: 'open', minPop: 60 }), [1, 2]);
+  assert.deepEqual(ids({ kind: 'inactive', growth: { 1: { still: 3 }, 3: { still: 2 } } }), [1]);
+  assert.deepEqual(findTargets(vills, { rel, ours: [{ x: 200, y: 0 }], kind: 'enemy', maxDist: 5 }).rows.map(r => [r.v.uid, r.d]), [[5, 2]]);
+  assert.deepEqual(findTargets(vills, { rel, ours: [], kind: 'open' }), { rows: [], total: 0 });
+  const many = findTargets(Array.from({ length: 40 }, (_, i) => V(i % 7, Math.floor(i / 7), 100 + i, 0, 50)), { rel, ours: [{ x: 0, y: 0 }], kind: 'open' });
+  assert.equal(many.rows.length, 25);
+  assert.equal(many.total, 40);
+});
+
 console.log('Talen');
 await t('elke taal heeft elke tekst, met dezelfde invulvelden', async () => {
   const { catalogs } = await import('../public/locales.js');

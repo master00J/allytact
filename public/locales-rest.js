@@ -708,5 +708,23 @@ export function registerRest(add) {
   add('game.sendPlain', 'Opent de verzamelplaats van {from} met het doel ingevuld. Vul de troepen in en druk zelf op Versturen.', 'Opens the rally point of {from} with the target filled in. Add the troops and press Send yourself.', 'Öffnet den Versammlungsplatz von {from} mit dem Ziel. Trage die Truppen ein und drücke selbst auf Abschicken.', 'Apre il punto di raduno di {from} con l’obiettivo inserito. Aggiungi le truppe e premi tu Invia.', 'Abre el punto de reunión de {from} con el objetivo rellenado. Añade las tropas y pulsa tú Enviar.');
   add('op.exactTroops', 'Exacte troepen (optioneel)', 'Exact troops (optional)', 'Genaue Truppen (optional)', 'Truppe esatte (facoltativo)', 'Tropas exactas (opcional)');
   add('op.exactTroopsHint', 'Met exacte aantallen vult Openen in Travian de verzamelplaats helemaal in. De traagste eenheid volgt vanzelf.', 'With exact numbers, Open in Travian fills in the whole rally point. The slowest unit follows automatically.', 'Mit genauen Zahlen füllt „In Travian öffnen“ den ganzen Versammlungsplatz aus. Die langsamste Einheit ergibt sich von selbst.', 'Con numeri esatti, Apri in Travian compila tutto il punto di raduno. L’unità più lenta si ricava da sola.', 'Con cifras exactas, Abrir en Travian rellena todo el punto de reunión. La unidad más lenta se deduce sola.');
+  add('tgt.title', 'Doelwitten zoeken', 'Find targets', 'Ziele finden', 'Trova obiettivi', 'Buscar objetivos');
+  add('tgt.lead', 'Uit de openbare dagkaart van je wereld. De afstand geldt vanaf het dichtstbijzijnde dorp van de alliantie. Bondgenoten en NAP’s staan er nooit tussen.', 'From the public daily map of your world. Distance counts from the nearest alliance village. Allies and NAPs never appear.', 'Aus der öffentlichen Tageskarte deiner Welt. Die Entfernung gilt ab dem nächsten Dorf der Allianz. Verbündete und NAPs erscheinen nie.', 'Dalla mappa pubblica del giorno del tuo mondo. La distanza parte dal villaggio dell’alleanza più vicino. Alleati e PNA non compaiono mai.', 'Del mapa público del día de tu mundo. La distancia cuenta desde la aldea de la alianza más cercana. Los aliados y los PNA nunca aparecen.');
+  add('tgt.kind', 'Soort', 'Kind', 'Art', 'Tipo', 'Tipo');
+  add('tgt.kind.enemy', 'Vijanden', 'Enemies', 'Feinde', 'Nemici', 'Enemigos');
+  add('tgt.kind.inactive', 'Inactief (3+ dagen geen groei)', 'Inactive (no growth for 3+ days)', 'Inaktiv (3+ Tage kein Wachstum)', 'Inattivi (3+ giorni senza crescita)', 'Inactivos (3+ días sin crecer)');
+  add('tgt.kind.open', 'Vijanden en zonder verdrag', 'Enemies and no treaty', 'Feinde und ohne Vertrag', 'Nemici e senza patto', 'Enemigos y sin pacto');
+  add('tgt.kind.natar', 'Nataren', 'Natars', 'Natare', 'Natar', 'Natares');
+  add('tgt.within', 'Binnen', 'Within', 'Innerhalb', 'Entro', 'A menos de');
+  add('tgt.fields', '{n} velden', '{n} fields', '{n} Felder', '{n} campi', '{n} casillas');
+  add('tgt.pop.any', 'Alle', 'Any', 'Alle', 'Tutti', 'Todos');
+  add('tgt.pop.small', 'Tot 200', 'Up to 200', 'Bis 200', 'Fino a 200', 'Hasta 200');
+  add('tgt.pop.mid', '200 – 600', '200 – 600', '200 – 600', '200 – 600', '200 – 600');
+  add('tgt.pop.big', 'Meer dan 600', 'Over 600', 'Über 600', 'Oltre 600', 'Más de 600');
+  add('tgt.from', 'vanaf {village} ({owner})', 'from {village} ({owner})', 'ab {village} ({owner})', 'da {village} ({owner})', 'desde {village} ({owner})');
+  add('tgt.op', 'Plan operatie', 'Plan operation', 'Operation planen', 'Pianifica operazione', 'Planificar operación');
+  add('tgt.none', 'Geen dorpen gevonden met deze filters.', 'No villages match these filters.', 'Keine Dörfer passen zu diesen Filtern.', 'Nessun villaggio corrisponde a questi filtri.', 'Ninguna aldea coincide con estos filtros.');
+  add('tgt.noVillages', 'Er staan nog geen dorpen van leden op de kaart.', 'No member villages are on the map yet.', 'Noch keine Dörfer von Mitgliedern auf der Karte.', 'Ancora nessun villaggio dei membri sulla mappa.', 'Aún no hay aldeas de miembros en el mapa.');
+  add('tgt.more', 'De dichtstbijzijnde {n} van {total}.', 'The nearest {n} of {total}.', 'Die nächsten {n} von {total}.', 'I {n} più vicini su {total}.', 'Los {n} más cercanos de {total}.');
   add('demo.ownOnly', 'Alleen beschikbaar in je eigen alliantie.', 'Only available in your own alliance.', 'Nur in deiner eigenen Allianz verfügbar.', 'Disponibile solo nella tua alleanza.', 'Solo disponible en tu propia alianza.');
 }

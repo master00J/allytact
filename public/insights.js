@@ -1,4 +1,6 @@
 // Daggegevens uit de openbare kaart. Geen toegang tot spelsessies.
+import { dist } from './calc.js';
+
 export function gameDay(ms, offset = 0) {
   // Na middernacht heeft de wereld even nodig om de kaart te publiceren.
   return new Date(ms + (offset - 1) * 60000).toISOString().slice(0,10);
@@ -48,4 +50,34 @@ export function rosterPlan(villages, aid, people) {
     ids.add(uid); names.set(lower(name),{uid});
   }
   return plan.sort((a,b) => a.name.localeCompare(b.name));
+}
+
+// Doelwitten uit de openbare dagkaart (map.sql): dorpen buiten de eigen alliantie, bondgenoten en
+// NAP's, met het dichtstbijzijnde dorp van de alliantie. Alleen openbare gegevens; geen spelsessie.
+// kind: 'enemy' (vijanden), 'inactive' (vijand of zonder verdrag, minstens 3 dagen zonder groei),
+// 'open' (vijand of zonder verdrag) of 'natar'.
+export const TARGET_KINDS = ['enemy', 'inactive', 'open', 'natar'];
+export function findTargets(villages, { rel, ours, growth = {}, kind = 'enemy', minPop = 0, maxPop = Infinity, maxDist = 25, limit = 25 } = {}) {
+  const homes = (ours || []).filter(v => Number.isFinite(v.x) && Number.isFinite(v.y));
+  if (!homes.length || !TARGET_KINDS.includes(kind)) return { rows: [], total: 0 };
+  const xs = homes.map(v => v.x), ys = homes.map(v => v.y);
+  const box = { x0: Math.min(...xs) - maxDist, x1: Math.max(...xs) + maxDist, y0: Math.min(...ys) - maxDist, y1: Math.max(...ys) + maxDist };
+  const wraps = box.x0 < -200 || box.x1 > 200 || box.y0 < -200 || box.y1 > 200;
+  const rows = [];
+  for (const v of villages) {
+    if (!wraps && (v.x < box.x0 || v.x > box.x1 || v.y < box.y0 || v.y > box.y1)) continue;
+    const pop = Number(v.pop) || 0;
+    if (pop < minPop || pop > maxPop) continue;
+    const r = rel(v);
+    if (kind === 'enemy' && r !== 'enemy') continue;
+    if (kind === 'natar' && r !== 'natar') continue;
+    if ((kind === 'open' || kind === 'inactive') && r !== 'enemy' && r !== 'other') continue;
+    const g = growth[v.uid];
+    if (kind === 'inactive' && !(g && g.still >= 3)) continue;
+    let near = null;
+    for (const h of homes) { const d = dist(h, v); if (!near || d < near.d) near = { d, home: h }; }
+    if (near.d <= maxDist) rows.push({ v, d: near.d, home: near.home, g, rel: r });
+  }
+  rows.sort((a, b) => a.d - b.d || b.v.pop - a.v.pop);
+  return { rows: rows.slice(0, limit), total: rows.length };
 }

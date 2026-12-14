@@ -12,8 +12,8 @@ const code=()=>randomBytes(8).toString('hex').toUpperCase();
 const leader=me=>requireThat(me?.approved && me.role==='leider','Dit kan alleen de leider beheren.',403);
 const nowIso=()=>new Date().toISOString();
 const denied=()=>message('Alliantie HQ','Gebruik je persoonlijke Discord-code via /alliantie koppel. Vraag de leider om hulp als je al gekoppeld bent.',[],0xa84335);
-export function createDiscord({read,world,save,dir,offline=false,adapter=connect,secret=secretStore(dir),now=Date.now}) {
-  const view=()=>viewOf(read(),world(),now());
+export function createDiscord({read,world,save,dir,offline=false,adapter=connect,secret=secretStore(dir),now=Date.now,host=()=>''}) {
+  const view=()=>viewOf(read(),world(),now(),host());
   const config=()=>read().discord || fresh();
   const limited=new Map(),codes=new Map(),interactions=new Map(),failed=new Map();
   let api=null,version=0,stopped=false,pumping=false,timer,rerun=false,retry=0;

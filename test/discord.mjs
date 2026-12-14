@@ -4,6 +4,8 @@ import { mkdtemp,rm,readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createDiscord } from '../discord/service.mjs';
+import { viewOf, gameButton } from '../discord/cards.mjs';
+import { deliveries } from '../discord/plan.mjs';
 import { secretStore } from '../discord/secret.mjs';
 import { command } from '../discord/commands.mjs';
 import { applyOps } from '../domain.mjs';
@@ -267,6 +269,29 @@ try {
     click(firstButton(departure));
     assert.equal(rows('ops_part')[0].sent,true);
     await service.pump();
+  });
+  await test('vertrekherinnering opent de verzamelplaats in Travian met troepen en vertrekdorp',()=>{
+    const at=Date.UTC(2030,0,1,12);
+    const db={rev:1,docs:{
+      settings:{alliance:{v:1,data:{worldSpeed:1,tzOffset:0}}},
+      members:{m1:{v:1,data:{name:'Ada',uid:501,approved:true,role:'lid',tribe:1}}},
+      ops:{o1:{v:1,data:{name:'Dawn',tx:20,ty:20,landing:at+6*3600000,status:'gepland'}}},
+      ops_part:{p1:{v:2,data:{opId:'o1',memberId:'m1',fx:14,fy:9,speed:3,u8:40,hero:1,sent:false}}}
+    }};
+    const world={villages:[[14,9,1,777,'Thuis',501,'Ada',0,'',300,1],[15,9,1,778,'Ander',999,'Bob',0,'',300,1]]};
+    const host='ts1.x1.europe.travian.com';
+    const [p]=viewOf(db,world,at,host).departures('m1');
+    assert.equal(p.link,'https://'+host+'/build.php?newdid=777&id=39&tt=2&x=20&y=20&troop[t8]=40&troop[t11]=1&c=3&gid=16&eventType=3');
+    assert.equal(gameButton(p.link)[0].style,5);
+    assert.match(gameButton(p.link)[0].url,/troop%5Bt8%5D=40/);
+    assert.equal(viewOf(db,world,at,'').departures('m1')[0].link,'');
+    db.docs.ops_part.p1.data.fx=15;
+    assert.doesNotMatch(viewOf(db,world,at,host).departures('m1')[0].link,/newdid/,'nooit het dorp van een ander');
+    db.docs.ops_part.p1.data.fx=14;
+    const sec=Math.round(Math.hypot(6,11)/3*3600);
+    const v=viewOf(db,world,at+6*3600000-sec*1000-60000,host);
+    const dm=[...deliveries(v,{links:{u1:{memberId:'m1',dm:1}},minutes:10,receipts:{}})].find(d=>d.uid==='u1');
+    assert.equal(dm.payload.components[0].components[0].label,'Openen in Travian');
   });
   await test('dagbericht in servertijd, herstart zonder dubbele melding en intrekken van toegang',async()=>{
     now+=86400000;

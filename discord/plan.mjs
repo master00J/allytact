@@ -1,6 +1,6 @@
 import { shipment } from '../public/calc.js';
 import { TOPICS } from '../public/discord-options.js';
-import { message,signature,stamp,clean } from './cards.mjs';
+import { message,signature,stamp,clean,gameButton } from './cards.mjs';
 
 export const shareable=(topic,d)=>!!d && topic!=='report' && Object.hasOwn(TOPICS,topic)
   && (topic!=='tasks' || d.assignee==='iedereen') && (topic!=='goals' || d.metric==='donation');
@@ -64,7 +64,7 @@ export function* deliveries(v,c) {
     }
     for (const p of v.departures(link.memberId)) {
       const key=base+p.key+':'+p.id+':'+p.time;
-      if (soon(p.time) && !receipts[key]) yield sendOnce(key,dest,message('Je vertrektijd nadert',p.title+'\n'+stamp(p.time)+'\nControleer de planning en verstuur zelf in Travian.'),p.time+86400000);
+      if (soon(p.time) && !receipts[key]) yield sendOnce(key,dest,message('Je vertrektijd nadert',p.title+'\n'+stamp(p.time)+'\nControleer de planning en verstuur zelf in Travian.',gameButton(p.link)),p.time+86400000);
     }
     for (const p of v.list('respledge').filter(p=>!p.received)) {
       const r=v.get('resreq',p.reqId),sender=p.memberId || p.by;

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { dist, estimateTrip, fmtXY, fmtNum, toLocalInput, defenseValue, helpPoints, VS } from '../public/calc.js';
+import { dist, estimateTrip, fmtXY, fmtNum, toLocalInput, defenseValue, helpPoints, VS, sendLink, plannedUnits } from '../public/calc.js';
 import { TOPICS } from '../public/discord-options.js';
 
 export const stamp = ms => '<t:'+Math.floor(ms/1000)+':f> · <t:'+Math.floor(ms/1000)+':R>';
@@ -15,7 +15,9 @@ const sum = (rs,k) => rs.reduce((n,r)=>n+(r[k] || 0),0);
 export const message = (title,description,buttons=[],color=0x4863bd) => ({
   content:'', allowed_mentions:noPing, embeds:[{title:title.slice(0,245),description:description.slice(0,3900) || '–',color}], components:rows(buttons)
 });
-export const viewOf = (db,world,now=Date.now()) => {
+// Linkknop naar de verzamelplaats in Travian. Discord wil een nette URL, dus de haken worden gecodeerd.
+export const gameButton = url => url ? [{type:2,style:5,label:'Openen in Travian',url:url.replace(/\[/g,'%5B').replace(/\]/g,'%5D')}] : [];
+export const viewOf = (db,world,now=Date.now(),host='') => {
   const cache={};
   const get=(col,id)=>db.docs[col]?.[id]?.data;
   const list=col=>cache[col] ||= Object.entries(db.docs[col] || {}).flatMap(([id,r])=>r.data?[{...r.data,id}]:[]);
@@ -102,6 +104,13 @@ export const viewOf = (db,world,now=Date.now()) => {
     }
     return message((live?'':'Afgesloten · ')+title,text.filter(Boolean).join('\n'),live?buttons:[],live?colors[col]:0x747b83);
   }
+  // Vertrekdorp in het spel (newdid), alleen als het dorp volgens de kaart van dit lid is.
+  const did=(id,p)=>{
+    const uid=get('members',id)?.uid;
+    const v=uid && (world?.villages || []).find(v=>v[0]===p.fx && v[1]===p.fy && v[5]===uid);
+    return v ? v[3] : 0;
+  };
+  const link=(id,p,x,y,move)=>sendLink(host,{x,y,move,units:plannedUnits(p) || [],hero:p.hero,did:did(id,p)});
   const departures=id=>{
     const items=[];
     for (const p of list('ops_part').filter(p=>p.memberId===id && !p.sent)) {
@@ -109,11 +118,11 @@ export const viewOf = (db,world,now=Date.now()) => {
       if (!current('ops',op)) continue;
       const sec=estimateTrip(dist({x:p.fx,y:p.fy},{x:op.tx,y:op.ty}),p,s.worldSpeed || 1);
       const departure=op.landing+((p.offset || 0)-sec)*1000;
-      items.push({key:'ops_part',id:p.id,time:departure,title:clean(op.name)+' · '+fmtXY({x:p.fx,y:p.fy}),rev:db.docs.ops_part[p.id].v});
+      items.push({key:'ops_part',id:p.id,time:departure,title:clean(op.name)+' · '+fmtXY({x:p.fx,y:p.fy}),rev:db.docs.ops_part[p.id].v,link:link(id,p,op.tx,op.ty,'attack')});
     }
     for (const p of list('defense_resp').filter(p=>p.memberId===id && !p.sent)) {
       const call=get('defense',p.callId);
-      if (current('defense',call)) items.push({key:'defense_resp',id:p.id,time:p.sendAt,title:'Verdediging '+fmtXY(call)+' vanuit '+fmtXY({x:p.fx,y:p.fy}),rev:db.docs.defense_resp[p.id].v});
+      if (current('defense',call)) items.push({key:'defense_resp',id:p.id,time:p.sendAt,title:'Verdediging '+fmtXY(call)+' vanuit '+fmtXY({x:p.fx,y:p.fy}),rev:db.docs.defense_resp[p.id].v,link:link(id,p,call.x,call.y,'reinforce')});
     }
     return items.sort((a,b)=>a.time-b.time);
   };
