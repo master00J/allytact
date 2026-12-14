@@ -20,7 +20,7 @@ Open [de verkoopsite](http://localhost:3000), [de interactieve demo](http://loca
 | Website, demo, accounts en build | [web](web) |
 | Vercel-functie | [api](api) |
 | Toegang, spelwerelden, import en betalingen | [cloud](cloud) |
-| Supabase-database | [Migratie](supabase/migrations/202612140001_allytact.sql) |
+| Supabase-database | [Migratie](supabase/migrations/20261214104243_allytact.sql) |
 | Gedeelde planning en rollen | [domain.mjs](domain.mjs) en [public](public) |
 
 ## Lokale Windows-versie

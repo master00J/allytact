@@ -22,7 +22,7 @@ test('The migration isolates both tables from browser roles and limits creation 
   const pg = new PGlite();
   try {
     await pg.exec('create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated; create role service_role bypassrls;');
-    await pg.exec(await readFile(new URL('../supabase/migrations/202612140001_allytact.sql',import.meta.url),'utf8'));
+    await pg.exec(await readFile(new URL('../supabase/migrations/20261214104243_allytact.sql',import.meta.url),'utf8'));
     const user = randomUUID();
     await pg.query('insert into auth.users values($1)',[user]);
     const q = `insert into public.alliances(owner_id,accounts,world,name,tag,state,invite_code)

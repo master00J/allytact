@@ -18,9 +18,9 @@ De verkooppagina en demo werken zonder externe accounts. De demo draait in het t
 ## 2. Supabase
 
 1. Maak voor de test een eigen leeg Supabase-project. Kies een passende regio en bewaar het databasewachtwoord in een wachtwoordmanager.
-2. Open **SQL Editor** en voer [de migratie](supabase/migrations/202612140001_allytact.sql) één keer uit. Gebruik een apart project voor productie. Beide tabellen gebruiken Row Level Security en staan geen directe toegang toe vanuit een browser. De API controleert het geverifieerde account, het lidmaatschap, de abonnementsstatus en de spelrol.
+2. Open **SQL Editor** en voer [de migratie](supabase/migrations/20261214104243_allytact.sql) één keer uit. Gebruik een apart project voor productie. Beide tabellen gebruiken Row Level Security en staan geen directe toegang toe vanuit een browser. De API controleert het geverifieerde account, het lidmaatschap, de abonnementsstatus en de spelrol.
 3. Schakel in **Authentication → Providers** e-mail en nieuwe registraties in. Gebruik eenmalige codes van 6 tot 10 cijfers. Laat anoniem inloggen uit. Stel bij **URL Configuration** de Site URL in voor deze omgeving.
-4. Zet in de e-mailsjablonen **Confirm signup** en **Magic Link** een code. Gebruik bijvoorbeeld de onderstaande HTML. De website verwacht dat de speler de code invoert.
+4. Zet in de e-mailsjablonen **Confirm signup** en **Magic Link** een code. Gebruik het [Allytact-sjabloon](supabase/templates/sign-in.html) voor beide e-mails. Kies als onderwerp **Je inlogcode voor Allytact**. De website verwacht dat de speler de code invoert. De korte HTML hieronder werkt ook.
 5. Richt voor externe gebruikers een eigen SMTP-afzender in. Controleer verzendlimieten en test met een adres buiten je projectteam. Stel de geldigheid van een code bijvoorbeeld in op 10 minuten.
 6. Kopieer de project-URL en de publishable key naar de configuratie. De secret key of oudere service_role-sleutel hoort alleen op de server. Deze sleutel geeft brede toegang binnen dit databaseproject.
 
@@ -60,7 +60,7 @@ Bij vroeg afsluiten neemt Checkout het einde van de gratis periode over. Stripe 
 
 Importeer [master00J/allytact](https://github.com/master00J/allytact) in een Vercel-project. Gebruik de branch met de SaaS-code. Controleer voor een productiedeploy welke branch Vercel volgt. De lokale Windows-server op de oorspronkelijke main-branch is ongeschikt voor publieke hosting.
 
-Gebruik de repositoryroot, Framework Preset **Other**, Node.js 24, installatie met `npm ci`, build met `npm run build` en outputmap `dist`. [vercel.json](vercel.json) configureert de build, de API en de beveiligingsheaders. Kies een Vercel-abonnement dat commercieel gebruik toestaat.
+Gebruik de repositoryroot, Framework Preset **Other**, Node.js 24, installatie met `npm ci`, build met `npm run build` en outputmap `dist`. [vercel.json](vercel.json) configureert de build, de API in Frankfurt en de beveiligingsheaders. Kies een Vercel-abonnement dat commercieel gebruik toestaat.
 
 Stel onder **Settings → Environment Variables** per omgeving de waarden hieronder in. Maak alleen voor lokale ontwikkeling een kopie van [.env.example](.env.example) als `.env.local`. Bewaar privécodes nooit in Git of in chatberichten. Gebruik testgegevens voor previews en afzonderlijke productiewaarden voor productie.
 
