@@ -61,7 +61,7 @@ try {
   assert.equal(await page.locator('[data-action="checkout"]').count(),0);
   assert.equal(await page.locator('[data-action="portal"]').count(),1);
   assert.equal(await page.innerText('[data-action="portal"]'),'Abonnement beheren');
-  assert.match(await page.innerText('.box'),/Online betalen is momenteel niet beschikbaar/);
+  assert.match(await page.innerText('.box'),/Nieuwe betalingen zijn tijdelijk uit/);
   assert.deepEqual(errors,[]);
   console.log('Verkoopsite, mobiele navigatie, FAQ, prijs, registratie zonder configuratie en interactieve demo geslaagd.');
 } finally {

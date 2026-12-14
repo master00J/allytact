@@ -16,9 +16,9 @@ const env = {APP_URL:'https://allytact.com',STRIPE_SECRET_KEY:'sk_test_example',
 const fee = {id:env.STRIPE_PRICE_ID,active:true,currency:'eur',unit_amount:499,tax_behavior:'exclusive',
   product:{active:true,tax_code:'txcd_10103000'},
   billing_scheme:'per_unit',type:'recurring',recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};
-function taxFixture(status='active',data=[{status:'active'}]) {
+function taxFixture(status='active',data=[{status:'active',country:'NL',country_options:{nl:{type:'standard'}}}]) {
   return {settings:{retrieve:async()=>({status})},registrations:{list:async params=>{
-    assert.deepEqual(params,{status:'active',limit:1});
+    assert.deepEqual(params,{status:'active',limit:100});
     return {data};
   }}};
 }
@@ -117,6 +117,20 @@ test('Checkout fails before customer creation when tax setup or the tax-exclusiv
   }
 });
 
+test('A slow Stripe Tax check must not hide Checkout after the storefront timeout',async()=>{
+  const vars={...env,SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:'sb_publishable_public',SUPABASE_SERVICE_ROLE_KEY:'server-example'};
+  const connect=()=>({from:()=>({select:()=>({limit:()=>({data:[]})})})});
+  const stripe={
+    prices:{retrieve:()=>new Promise(()=>{})},
+    tax:taxFixture()
+  };
+  const handler=createApi({env:vars,connect,payments:()=>stripe});
+  let response;
+  await handler({url:'/api/config',method:'GET'},{setHeader(){},end(data){response=JSON.parse(data);}});
+  assert.equal(response.billing,true);
+  assert.equal(response.portal,true);
+});
+
 test('A missing registration blocks sales without blocking an owner from opening the customer portal',async()=>{
   const vars={...env,SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:'sb_publishable_public',SUPABASE_SERVICE_ROLE_KEY:'server-example'};
   const connect=()=>({from:()=>({select:()=>({limit:()=>({data:[]})})})});
@@ -187,11 +201,21 @@ test('Only owners can start the configured EUR monthly price. Checkout retains f
   await assert.rejects(billing(null,stripe,env,{id:'member'},team,'checkout'),{status:403});
   await assert.rejects(billing(null,stripe,env,{id:'member'},team,'portal'),{status:403});
   await billing(null,stripe,env,user,team,'checkout');
+  stripe.checkout.sessions.list=async()=>({data:[{
+    mode:'subscription',metadata:{price:fee.id},automatic_tax:{enabled:true},
+    tax_id_collection:{enabled:false},locale:'nl',url:'stale'
+  }]});
+  let created=false;
+  stripe.checkout.sessions.create=async body=>{created=true;captured=body;return {url:'stripe'};};
+  await billing(null,stripe,env,user,team,'checkout');
+  assert.equal(created,true);
   assert.equal(captured.subscription_data.trial_period_days,1);
   assert.equal(captured.line_items[0].price,fee.id);
   assert.equal(captured.mode,'subscription');
   assert.equal(captured.automatic_tax.enabled,true);
-  assert.deepEqual(captured.customer_update,{address:'auto'});
+  assert.equal(captured.tax_id_collection.enabled,true);
+  assert.equal(captured.locale,'auto');
+  assert.deepEqual(captured.customer_update,{address:'auto',name:'auto'});
   assert.equal(captured.customer,team.stripe_customer);
   const trial_until=new Date(Date.now()+14*86400000).toISOString();
   await billing(null,stripe,env,user,{...team,trial_until},'checkout');
@@ -295,8 +319,10 @@ test('Launch check exercises actual HTTP routes and raw webhook signatures witho
   };
   try {
     const results=await inspect(vars,{connect,payments,send});
-    assert.equal(results.length,11);
+    assert.equal(results.length,12);
     assert.deepEqual(results.filter(r=>!r.ok),[]);
+    assert.equal(results.find(t=>t.label.startsWith('Actieve Stripe Tax-registraties')).label,
+      'Actieve Stripe Tax-registraties · NL (standard)');
     const broken=await inspect({...vars,STRIPE_WEBHOOK_SECRET:'other'},{connect,payments,send});
     assert.equal(broken.at(-1).ok,false);
     stripe.tax=taxFixture('active',[]);

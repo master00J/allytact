@@ -4,6 +4,9 @@
   "regions": ["fra1"],
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "env": {
+    "NODEJS_HELPERS": "0"
+  },
   "functions": {
     "api/*.js": { "maxDuration": 60 }
   },

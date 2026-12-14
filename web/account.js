@@ -64,7 +64,7 @@ function billing(team) {
   const checkout = subscribed ? '' : client.billing
     ? '<p>'+price+' per maand excl. btw. Stripe toont het totaal voordat je bevestigt.</p>' +
       button('checkout','Naar Stripe','glass',team.id)
-    : '<small>Online betalen is momenteel niet beschikbaar.</small>';
+    : '<small>Nieuwe betalingen zijn tijdelijk uit. Bestaande abonnementen kun je nog beheren.</small>';
   const portal = team.customer && client.portal
     ? button('portal',subscribed?'Abonnement beheren':'Facturen bekijken','glass',team.id) : '';
   return `<p>${status}</p>${checkout}${portal}`;

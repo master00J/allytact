@@ -1,7 +1,7 @@
 // Run from a trusted release environment. No credentials or response bodies are printed.
 import { pathToFileURL } from 'node:url';
 import { database } from './db.mjs';
-import { stripeClient, checkProduct, checkTax, webhookEvents } from './billing.mjs';
+import { stripeClient, checkProduct, activeRegistrations, registrationLabel, webhookEvents } from './billing.mjs';
 import { price } from './plan.mjs';
 
 const settings = ['APP_URL','SUPABASE_URL','SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY',
@@ -56,10 +56,12 @@ export async function inspect(env, {connect=database,payments=stripeClient,send=
     await checkProduct(stripe,env.STRIPE_PRICE_ID);
     return true;
   });
+  let taxCoverage='';
   await probe('Stripe Tax is ingesteld met ten minste één actieve registratie',async()=>{
-    await checkTax(stripe);
+    taxCoverage=(await activeRegistrations(stripe)).map(registrationLabel).join(', ');
     return true;
   });
+  if (taxCoverage) checks.push({ok:true,label:'Actieve Stripe Tax-registraties · '+taxCoverage});
   await probe('Stripe-portaal met facturen en opzegging',async()=>{
     const {data}=await stripe.billingPortal.configurations.list({is_default:true,active:true,limit:1});
     const options=data[0]?.features;

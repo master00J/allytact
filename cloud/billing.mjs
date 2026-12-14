@@ -6,6 +6,13 @@ import { result } from './db.mjs';
 export const billingReady = env => !!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID &&
   env.STRIPE_WEBHOOK_SECRET && env.APP_URL);
 
+export const checkoutTax = {
+  locale: 'auto',
+  automatic_tax: { enabled: true },
+  tax_id_collection: { enabled: true },
+  customer_update: { address: 'auto', name: 'auto' }
+};
+
 export function stripeClient(env) {
   requireThat(billingReady(env),'Betalen is nog niet beschikbaar.',503);
   return new Stripe(env.STRIPE_SECRET_KEY,{maxNetworkRetries:2,timeout:10000});
@@ -20,15 +27,27 @@ export function checkPrice(price) {
     'Het maandbedrag is nog niet correct ingesteld. Er is niets afgeschreven.',503);
 }
 
+export function registrationLabel(reg) {
+  const option = Object.values(reg.country_options || {})[0];
+  const type = option?.type;
+  return type ? `${reg.country} (${type})` : reg.country;
+}
+
+export async function activeRegistrations(stripe) {
+  const [settings, registrations] = await Promise.all([
+    stripe.tax.settings.retrieve(),
+    stripe.tax.registrations.list({status:'active',limit:100})
+  ]);
+  const active = registrations.data.filter(r => r.status==='active');
+  requireThat(settings.status==='active' && active.length,
+    'De belastingberekening is nog niet beschikbaar. Er is niets afgeschreven.',503);
+  return active;
+}
+
 // Stripe will accept automatic_tax without collecting anything if no location
 // is registered. Check before creating a customer, including after setup changes.
 export async function checkTax(stripe) {
-  const [settings,registrations] = await Promise.all([
-    stripe.tax.settings.retrieve(),
-    stripe.tax.registrations.list({status:'active',limit:1})
-  ]);
-  requireThat(settings.status==='active' && registrations.data.some(r=>r.status==='active'),
-    'De belastingberekening is nog niet beschikbaar. Er is niets afgeschreven.',503);
+  await activeRegistrations(stripe);
 }
 
 export async function checkProduct(stripe,priceId) {
@@ -41,6 +60,12 @@ export async function checkProduct(stripe,priceId) {
 
 export async function checkCheckout(stripe,priceId) {
   await Promise.all([checkProduct(stripe,priceId),checkTax(stripe)]);
+}
+
+function usableCheckout(session,price) {
+  return session.mode==='subscription' && session.metadata?.price===price &&
+    session.automatic_tax?.enabled && session.tax_id_collection?.enabled &&
+    session.customer_update?.name==='auto' && session.locale==='auto';
 }
 
 function activeSubscription(list,priceId) {
@@ -123,7 +148,7 @@ export async function billing(db,stripe,env,user,team,action) {
   requireThat(!sub || ['canceled','incomplete_expired'].includes(sub.status),
     'Er is al een abonnement. Beheer je betaling in het Stripe-portaal.',409);
   const sessions = await stripe.checkout.sessions.list({customer,status:'open',limit:10});
-  const existing = sessions.data.find(s=>s.mode==='subscription' && s.metadata?.price===price && s.automatic_tax?.enabled);
+  const existing = sessions.data.find(s=>usableCheckout(s,price));
   if (existing) return {url:existing.url};
 
   // Stripe requires 48 hours for an absolute trial_end. Keep a margin for
@@ -134,12 +159,12 @@ export async function billing(db,stripe,env,user,team,action) {
   const trial = seconds > 49*3600 ? {trial_end:end} : remaining ? {trial_period_days:remaining} : {};
   const metadata = {alliance_id:team.id,price};
   const {url} = await stripe.checkout.sessions.create({
-    mode:'subscription',customer,client_reference_id:team.id,metadata,locale:'nl',
+    mode:'subscription',customer,client_reference_id:team.id,metadata,
     integration_identifier:'allytact_kijmdidg',
-    automatic_tax:{enabled:true},customer_update:{address:'auto'},
+    ...checkoutTax,
     line_items:[{price,quantity:1}],
     subscription_data:{metadata,...trial},
     success_url:base+'?billing=success',cancel_url:base+'?billing=cancel'
-  },{idempotencyKey:['checkout-tax',team.id,price,sub?.id || 'first',remaining,Math.floor(Date.now()/600000)].join('-')});
+  },{idempotencyKey:['checkout-vat',team.id,price,sub?.id || 'first',remaining,Math.floor(Date.now()/600000)].join('-')});
   return {url};
 }

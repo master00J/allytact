@@ -42,16 +42,17 @@ export function createApi({env=process.env,connect=database,payments=stripeClien
   let checkedUntil = 0;
   // Share the storefront check across concurrent logins. A purchase always
   // rechecks the price and tax settings, even if the cached result is positive.
-  let nextCheckoutCheck = 0, checkoutStatus;
+  let nextCheckoutCheck = 0, checkoutStatus, lastSell = true;
   function canSell() {
     if (!billingReady(env)) return false;
     if (Date.now() >= nextCheckoutCheck) {
       nextCheckoutCheck = Date.now()+60000;
       // A slow payments provider must not block email login or the dashboard.
+      // Timeouts keep the last known result instead of hiding Checkout.
       const check = Promise.resolve().then(()=>checkCheckout(payments(env),env.STRIPE_PRICE_ID))
-        .then(()=>true,()=>false);
+        .then(()=>{ lastSell=true; return true; },()=>{ lastSell=false; return false; });
       let timeout;
-      const deadline = new Promise(resolve=>{timeout=setTimeout(()=>resolve(false),2500);});
+      const deadline = new Promise(resolve=>{timeout=setTimeout(()=>resolve(lastSell),2500);});
       checkoutStatus = Promise.race([check,deadline]).finally(()=>clearTimeout(timeout));
     }
     return checkoutStatus;

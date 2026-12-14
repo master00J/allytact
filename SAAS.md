@@ -54,9 +54,9 @@ invoice.payment_failed
 
 ### Btw en internationale verkoop
 
-Checkout vraagt Stripe Tax om belasting te berekenen aan de hand van het factuuradres. Allytact controleert de instellingen en blokkeert nieuwe aankopen als Stripe Tax nog niet klaar is of er geen actieve registratie is. Een actieve registratie in één land garandeert geen dekking in andere landen. Stripe houdt alleen rekening met de locaties waar je actief geregistreerd bent en de lokale regels voor het product.
+Checkout vraagt Stripe Tax om belasting te berekenen aan de hand van het factuuradres. De kassa volgt de taal van de browser, verzamelt optioneel een btw-nummer voor zakelijke klanten en past dan de verleggingsregeling toe als Stripe Tax dat voor dat land ondersteunt. Allytact controleert de instellingen en blokkeert nieuwe aankopen als Stripe Tax nog niet klaar is of er geen actieve registratie is. Een actieve registratie in één land garandeert geen dekking in andere landen. Stripe houdt alleen rekening met de locaties waar je actief geregistreerd bent en de lokale regels voor het product.
 
-Controleer met je boekhouder in welke landen je belasting moet innen. Stel in [Stripe Tax](https://dashboard.stripe.com/tax) het vestigingsadres en de toepasselijke registraties in. Bekijk de [EU-regels voor Stripe Tax](https://docs.stripe.com/tax/supported-countries/european-union). Controleer per land welke totaalprijs je consumenten inclusief belasting moet tonen. Houd rekening met de kosten van Stripe Tax.
+Controleer met je boekhouder in welke landen je belasting moet innen. Stel in [Stripe Tax](https://dashboard.stripe.com/tax) het vestigingsadres en de toepasselijke registraties in. Voor een in Nederland gevestigde ondernemer horen daar in de praktijk de Nederlandse btw-registratie en, bij verkoop aan particulieren in andere EU-landen boven de drempel, de Unieregeling (OSS) bij. Bekijk de [EU-regels voor Stripe Tax](https://docs.stripe.com/tax/supported-countries/european-union) en de [toelichting van de Belastingdienst over digitale diensten](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/zakendoen_met_het_buitenland/goederen_en_diensten_naar_andere_eu_landen/btw_berekenen_bij_diensten/wijziging_in_digitale_diensten_vanaf_2015/wijziging_in_digitale_diensten_vanaf_2015). Controleer per land welke totaalprijs je consumenten inclusief belasting moet tonen. Houd rekening met de kosten van Stripe Tax.
 
 Gebruik voor tests een eigen sandbox met een testadres en testregistraties. Controleer het belastingbedrag en de reden voor de berekening op een testfactuur, ook bij verlenging. Instellingen en registraties voor tests staan los van de liveomgeving.
 
@@ -80,7 +80,7 @@ Stel onder **Settings → Environment Variables** per omgeving de waarden hieron
 
 | Naam | Waarde |
 | --- | --- |
-| `APP_URL` | Vaste basis-URL, lokaal `http://localhost:3000` en in productie `https://allytact.com` |
+| `APP_URL` | Vaste basis-URL, lokaal `http://localhost:3000`. Tot het eigen domein DNS heeft: `https://allytact.vercel.app`. Daarna `https://allytact.com` |
 | `SUPABASE_URL` | HTTPS-project-URL van Supabase |
 | `SUPABASE_ANON_KEY` | Publishable key of oudere publieke anon-sleutel |
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret key of oudere service_role-sleutel, uitsluitend server |
@@ -88,7 +88,7 @@ Stel onder **Settings → Environment Variables** per omgeving de waarden hieron
 | `STRIPE_PRICE_ID` | De maandprijs met voorvoegsel `price_` |
 | `STRIPE_WEBHOOK_SECRET` | Ondertekeningssleutel met voorvoegsel `whsec_` |
 
-Zet bij Vercel de buildvariabele `NODEJS_HELPERS` op `0` zodat de Node-functie de onbewerkte webhook-body kan lezen. Deploy opnieuw na configuratiewijzigingen. Het standaardbeveiligingsbeleid staat verbindingen toe met `https://*.supabase.co`. Pas `connect-src` aan bij gebruik van een eigen Supabase-domein.
+[vercel.json](vercel.json) zet `NODEJS_HELPERS` op `0` zodat de Node-functie de onbewerkte webhook-body kan lezen. Controleer dat dezelfde waarde in Vercel niet is overschreven. Deploy opnieuw na configuratiewijzigingen. Het standaardbeveiligingsbeleid staat verbindingen toe met `https://*.supabase.co`. Pas `connect-src` aan bij gebruik van een eigen Supabase-domein.
 
 Voeg **allytact.com** en eventueel **www.allytact.com** toe onder **Settings → Domains**. Stel bij de domeinbeheerder de DNS-records in die Vercel voor dit project opgeeft. Behoud bestaande mailrecords. Controleer TLS, de primaire domeinnaam en de doorverwijzing van www. Gebruik de primaire naam ook voor de webhook en `APP_URL`.
 
