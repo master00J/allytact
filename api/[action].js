@@ -39,6 +39,7 @@ async function parseBody(req) {
 }
 
 export function createApi({env=process.env,connect=database,payments=stripeClient}={}) {
+  let checkedUntil = 0;
   async function route(req) {
     const {pathname,searchParams} = new URL(req.url,'http://localhost');
     const endpoint = pathname.split('/').filter(Boolean).at(-1);
@@ -46,7 +47,18 @@ export function createApi({env=process.env,connect=database,payments=stripeClien
     requireThat((req.method==='POST' ? posts : req.method==='GET' ? gets : []).includes(action),'Onbekende route.',404);
     if (action==='config') {
       const ready = !!(env.SUPABASE_URL && publicKey(env) && env.SUPABASE_SERVICE_ROLE_KEY);
-      return ready ? {url:env.SUPABASE_URL,key:env.SUPABASE_ANON_KEY,billing:billingReady(env)} : {available:false};
+      if (!ready) return {available:false};
+      // Check both grants before inviting someone to register. Read no customer rows.
+      if (Date.now() >= checkedUntil) {
+        const db = connect(env);
+        const checks = await Promise.all([
+          db.from('alliances').select('id,revision,billing_rev').limit(0),
+          db.from('day_maps').select('source').limit(0)
+        ]);
+        requireThat(checks.every(r=>!r.error),'De database is tijdelijk niet bereikbaar.',503);
+        checkedUntil = Date.now()+60000;
+      }
+      return {url:env.SUPABASE_URL,key:env.SUPABASE_ANON_KEY,billing:billingReady(env)};
     }
     const db = connect(env);
     if (action==='webhook') {

@@ -162,12 +162,22 @@ test('Public config never returns the service key and works with the Vercel dyna
   for (const key of ['sb_secret_example','sb_publishable_public']) {
     const env={SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:key,SUPABASE_SERVICE_ROLE_KEY:'sb_secret_example'};
     let config;
-    await createApi({env})({url:'/api/[action]?action=config',method:'GET'},{
+    const connect=()=>({from:()=>({select:()=>({limit:()=>({data:[]})})})});
+    await createApi({env,connect})({url:'/api/[action]?action=config',method:'GET'},{
       setHeader(){},end(data){config=JSON.parse(data);}
     });
     assert.equal(config.key,key==='sb_publishable_public'?key:undefined);
     assert.ok(!JSON.stringify(config).includes(env.SUPABASE_SERVICE_ROLE_KEY));
   }
+});
+
+test('A misconfigured server key blocks signup without leaking database errors',async()=>{
+  const env={SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:'sb_publishable_public',SUPABASE_SERVICE_ROLE_KEY:'unusable'};
+  const connect=()=>({from:()=>({select:()=>({limit:()=>({error:{message:'unusable'}})})})});
+  const res={setHeader(){},end(data){this.body=JSON.parse(data);}};
+  await createApi({env,connect})({url:'/api/config',method:'GET'},res);
+  assert.equal(res.statusCode,503);
+  assert.deepEqual(res.body,{error:'De database is tijdelijk niet bereikbaar.'});
 });
 
 test('Launch check exercises actual HTTP routes and raw webhook signatures without charges or email',async()=>{
