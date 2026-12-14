@@ -6,7 +6,7 @@ export async function connect() {
   const config = await response.json();
   if (!config.url || !config.key) return null;
   const {auth} = createClient(config.url,config.key,{
-    auth:{detectSessionInUrl:false,storageKey:'allytact.session'}
+    auth:{detectSessionInUrl:true,storageKey:'allytact.session'}
   });
   const session = async () => (await auth.getSession()).data.session;
   async function api(path,body,id) {

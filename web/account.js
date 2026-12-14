@@ -29,7 +29,7 @@ function login() {
   const form = client ? `<form data-action="email">
     ${field('email','E-mailadres','jij@voorbeeld.nl','type="email" autocomplete="email"')}
     ${submit('Stuur mij een inlogcode')}
-    <small>We mailen je een eenmalige code. Bij je eerste aanmelding maken we een account aan. Lees hoe we met je <a href="/privacy/">gegevens omgaan</a>.</small>
+    <small>We mailen een eenmalige code onder het onderwerp “Je inlogcode voor Allytact”. Typ die code hier. Klik niet op een link in de mail. Bij je eerste aanmelding maken we een account aan. Lees hoe we met je <a href="/privacy/">gegevens omgaan</a>.</small>
   </form>` : `<p class="info">Dit is een voorvertoning. Registreren en inloggen zijn nog niet beschikbaar. In de demo kun je alle rollen uitproberen zonder account.</p>
     <a class="btn gold" href="/demo/">Open de demo</a>`;
   show(title,`<p>${description}</p>${form}`,signup?'Gratis proberen':'Inloggen');
@@ -37,9 +37,9 @@ function login() {
 
 async function sendCode(data) {
   email=data.email.trim();
-  const response = await client.auth.signInWithOtp({email});
+  const response = await client.auth.signInWithOtp({email,options:{shouldCreateUser:true}});
   if (response.error) throw new Error('Versturen mislukt. Controleer je e-mailadres en probeer het over een minuut opnieuw.');
-  show('Controleer je inbox',`<p>Vul de code in die we naar <b>${escape(email)}</b> hebben gestuurd.</p>
+  show('Controleer je inbox',`<p>Vul de code in die we naar <b>${escape(email)}</b> hebben gestuurd. Onderwerp: <b>Je inlogcode voor Allytact</b>.</p>
     <form data-action="verify">
       ${field('code','E-mailcode','123456','autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6,10}"')}
       ${submit('Inloggen')}

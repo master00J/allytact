@@ -12,6 +12,9 @@
   <link rel="preload" href="/assets/citadel.webp" as="image">
   <link rel="preload" href="/assets/serif.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/site.css">
+  <script>
+    if (/[#&]access_token=/.test(location.hash)) location.replace('/account/' + location.hash);
+  </script>
   <script defer src="/site.js"></script>
 </head>
 <body>
