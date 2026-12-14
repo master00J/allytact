@@ -9,6 +9,9 @@ function sampleUnits(tribe, i) {
   else if (atk >= 0) u[atk] += 70 + 15 * i;
   if (atk >= 0) u[atk] += 460 - 12 * i;
   if (scout >= 0) u[scout] = 15 + i;
+  if (i % 3 === 1) { u[6] = 40 + 10 * i; u[7] = 25 + 5 * i; }
+  if (i === 1) u[8] = 3;
+  if (i === 5) u[8] = 1;
   return u;
 }
 export function seedDemo(put) {

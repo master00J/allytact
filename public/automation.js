@@ -1,6 +1,7 @@
 import * as C from './calc.js';
 import { rosterPlan } from './insights.js';
 import { COMMAND } from './policy.js';
+import { unitArt } from './unit-art.js';
 
 export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role,me,isLead,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,
   add,write,openForm,fld,opt,toast,render,openDefense,openOps,openReqs,partTimes,myTasks,pending,button,head,section,empty,link,timeline,ready,names,canEdit,remove,eligible,completed}) {
@@ -144,6 +145,18 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     copyBox('Hulpbericht',text);
   };
 
+  // Welke verdedigers een opgave bevat, met de basispunten tegen infanterie en cavalerie.
+  function defenders(r, tribe) {
+    if (!C.hasTroopDetail(r)) return '';
+    const cls = C.UNIT_CLASS[tribe] || [], stats = C.UNIT_COMBAT[tribe] || [];
+    let inf = 0, cav = 0;
+    const chips = C.troopUnits(r).map((n, i) => {
+      if (!n || !['inf','cav'].includes(cls[i])) return '';
+      if (stats[i]) { inf += n * stats[i][1]; cav += n * stats[i][2]; }
+      return `<span class="unit-inline" title="${esc(C.units(tribe)[i]?.[0] || '')}">${unitArt(tribe, i, 'unit-art unit-art-xs')}<b>${N(n)}</b></span>`;
+    }).join('');
+    return chips ? `<span class="help-units">${chips}<small>${N(inf)} def inf · ${N(cav)} def cav, zonder smidse</small></span>` : '';
+  }
   function helpPanel(d) {
     if (!COMMAND.includes(role()) || d.need==='graan' || d.arrival<=Date.now()) return '';
     const calls = new Set(openDefense().map(c=>c.id));
@@ -158,7 +171,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
         const amount=onTime?Math.min(units,remaining):0;
         remaining-=amount;
         return `<div class="report-row"><span><b>${esc(m.name)} · ${position(r)}</b>
-          <small>${N(units)} beschikbaar · ${speed} v/u · ${C.fmtDuration(seconds)}</small>
+          <small>${N(units)} beschikbaar · ${speed} v/u · ${C.fmtDuration(seconds)}</small>${defenders(r, Number(m.tribe) || 0)}
           <small>${onTime?'Vertrek vóór '+esc(when(latest)):'Te laat voor deze oproep'}</small></span>
           ${amount ? button('suggest-help','Plan '+N(amount),'small',d.id,`data-report="${r.id}" data-amount="${amount}"`) : ''}</div>`;
       }).join('') || '<p>Geen inzetbare opgaven. Werk de aantallen bij onder Troepen.</p>'}

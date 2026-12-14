@@ -51,7 +51,7 @@ Standaard luistert de server alleen op deze pc. Andere spelers kunnen na koppeli
 | Prikbord en overleg | Aankondigingen publiceren, leesbevestigingen bekijken, taken per speler volgen en dagelijks of wekelijks laten terugkomen. Er zijn een alliantiechat, een kanaal voor de leiding en stemmingen. |
 | Verdediging | Zelf binnenkomende aanvallen melden of meerdere regels plakken, hulp toezeggen, resterende aantallen en inzetbare dorpen bekijken. |
 | Aanvallen | Operaties en golven plannen, ook namens beheerprofielen. Controleer looptijd, toernooiveld en bonussen. Een exacte looptijd uit de verzamelplaats gaat voor op de schatting. |
-| Troepen | Per dorp een opgave bewaren of een tabel plakken. Beschikbare opgaven ouder dan 48 uur tellen niet mee bij voorstellen. De leiding kan opvolgtaken aanmaken. |
+| Troepen | Per dorp een opgave bewaren of een tabel plakken. Elke eenheid heeft per volk een eigen portret met kenmerken en reistijden. Het alliantieleger telt de beschikbare rammen, katapulten, veroveraars en verkenners. De eenhedengids toont de basiswaarden van alle volken. Beschikbare opgaven ouder dan 48 uur tellen niet mee bij voorstellen. De leiding kan opvolgtaken aanmaken. |
 | Kaart en diplomatie | Spelers en dorpen zoeken, plekken reserveren, doelen markeren, afspraken en controledatums bijhouden. De kleuren helpen eigen leden, bondgenoten, NAP's en vijanden te herkennen. |
 | Leden en werving | Rollen, afwezigheid, sitters en dorpen beheren, kandidaten opvolgen en de ledenlijst naar CSV exporteren. |
 | Grondstoffen | Een aanvraag doen, toezeggingen bijhouden, de dichtstbijzijnde vertrekplek voorstellen, vracht en reistijd controleren en ontvangst bevestigen. |

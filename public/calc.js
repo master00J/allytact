@@ -29,14 +29,15 @@ export const UNIT_COMBAT = {
 };
 
 // inf/cav/scout voeden de hulpvoorstellen; atk en siege tellen als aanval.
+// Hunnen: de scherpschutter (110/80/70) is hybride en telt mee als verdediging te paard.
 export const UNIT_CLASS = {
   1: ['atk','inf','atk','scout','atk','atk','siege','siege','chief','settler'],
   2: ['atk','inf','atk','scout','cav','atk','siege','siege','chief','settler'],
   3: ['inf','atk','scout','atk','cav','atk','siege','siege','chief','settler'],
   6: ['inf','inf','atk','scout','cav','atk','siege','siege','chief','settler'],
-  7: ['atk','inf','scout','atk','atk','atk','siege','siege','chief','settler'],
-  8: ['inf','inf','inf','atk','scout','atk','siege','siege','chief','settler'],
-  9: ['inf','inf','atk','scout','cav','atk','siege','siege','chief','settler']
+  7: ['inf','atk','scout','atk','cav','atk','siege','siege','chief','settler'],
+  8: ['inf','scout','inf','atk','cav','atk','siege','siege','chief','settler'],
+  9: ['atk','inf','atk','scout','cav','atk','siege','siege','chief','settler']
 };
 
 const UNIT_ALIASES = {
@@ -251,9 +252,83 @@ export function helpOptions(d, reports, replies, people, now, multiplier) {
 // Ledenruimte: elk ambassadeniveau van de oprichter geeft 3 plaatsen, tot 60.
 export function embassyCapacity(level) { return Math.min(60, Math.max(0, Math.floor(level || 0)) * 3); }
 
+// Eenheid bij een opgeslagen naam. Het eigen volk gaat voor, want Ram en Kolonist komen bij elk volk voor.
+export function findUnit(name, tribe) {
+  const n = String(name || '').trim().toLowerCase();
+  if (!n) return null;
+  const order = [Number(tribe), ...PLAYABLE].filter((t, i, a) => TRIBES[t]?.units && a.indexOf(t) === i);
+  for (const t of order) {
+    const i = TRIBES[t].units.findIndex(([u]) => u.toLowerCase() === n);
+    if (i >= 0) return { tribe: t, i };
+  }
+  return null;
+}
+
 export function unitShort(name) { return UNIT_SHORT[name] || String(name || '').slice(0, 3); }
 export function troopUnits(r) { return Array.from({ length: 10 }, (_, i) => Number(r?.['u' + (i + 1)]) || 0); }
 export function hasTroopDetail(r) { return !!r?.detail; }
+
+const UNIT_KIND_FALLBACK = ['inf', 'inf', 'atk', 'scout', 'cav', 'atk', 'ram', 'cata', 'chief', 'settler'];
+export const UNIT_ROLES = {
+  inf: 'Verdediging te voet',
+  atk: 'Aanval',
+  scout: 'Verkenner',
+  cav: 'Verdediging te paard',
+  ram: 'Ram',
+  cata: 'Katapult',
+  siege: 'Belegering',
+  chief: 'Veroveraar',
+  settler: 'Kolonist',
+  hero: 'Held'
+};
+
+// Eigen stroke-iconen. Geen sprites of bestanden uit het spel.
+const UNIT_GLYPHS = {
+  inf: '<path d="M12 3.4 19 6.6v6.2c0 4.1-2.9 7.1-7 8.2-4.1-1.1-7-4.1-7-8.2V6.6z"/><path d="M9.2 12.4h5.6"/>',
+  atk: '<path d="M12 3.2 14.2 14.6H9.8z"/><path d="M8.5 14.8h7M12 14.8v5.4M10.2 20.4h3.6"/>',
+  scout: '<circle cx="11" cy="11" r="2.5"/><path d="M4 11c2.3-3.8 4.7-5.7 7-5.7s4.7 1.9 7 5.7c-2.3 3.8-4.7 5.7-7 5.7S6.3 14.8 4 11z"/><path d="M16.6 16.6 20.2 20.2"/>',
+  cav: '<path d="M5.4 16.6c.9-4 3.2-7 7.1-8.1 1.1-2.5 3.2-3.6 6-2.8.1 1.9-.4 3.4-1.7 4.4 2.3.8 3.5 2.6 3.6 5.3H8.4c-1.7 0-3-.8-3-2.8z"/><path d="M8.6 16.6v4M15.4 16.6v4M16.8 7.1l1.5-2.1"/>',
+  ram: '<path d="M3.4 13.6h13.4l4.2-3v6.8l-4.2-3H3.4z"/><path d="M7 13.6V9.4h4.4v4.2"/>',
+  cata: '<path d="M4 19h16M6.8 19 12.2 8.4l7.4 4.2"/><circle cx="19.6" cy="7.2" r="1.7"/>',
+  chief: '<path d="M5.2 10.6 8.1 5.4l3.9 3.5 3.9-3.5 2.9 5.2"/><path d="M6.2 12.6h11.6v6.4H6.2z"/>',
+  settler: '<path d="M6.6 20V9.8L12 5.2l5.4 4.6V20z"/><path d="M10.2 20v-5.6h3.6V20"/>',
+  hero: '<path d="M12 3.6 14 9.2h6l-4.8 3.5 1.8 5.7L12 15.2 7 18.4l1.8-5.7L4 9.2h6z"/>'
+};
+
+export function unitKind(tribe, i) {
+  if (i === 'hero' || i === -1) return 'hero';
+  const n = Number(i);
+  const cls = (UNIT_CLASS[tribe] || [])[n];
+  if (cls === 'siege') return n === 7 ? 'cata' : 'ram';
+  if (cls) return cls;
+  return UNIT_KIND_FALLBACK[n] || 'atk';
+}
+
+export function unitSpec(tribe, i) {
+  const kind = unitKind(tribe, i);
+  if (kind === 'hero') {
+    return { kind, name: 'Held', role: UNIT_ROLES.hero, tribe: Number(tribe) || 0, off: null, defInf: null, defCav: null, speed: null, upkeep: null };
+  }
+  const n = Number(i);
+  const u = units(tribe)[n];
+  const c = (UNIT_COMBAT[tribe] || [])[n];
+  return {
+    kind,
+    name: u?.[0] || ('Eenheid ' + (n + 1)),
+    role: UNIT_ROLES[kind] || 'Eenheid',
+    tribe: Number(tribe) || 0,
+    off: c ? c[0] : null,
+    defInf: c ? c[1] : null,
+    defCav: c ? c[2] : null,
+    speed: u ? u[1] : null,
+    upkeep: c ? c[3] : null
+  };
+}
+
+export function unitIcon(kind) {
+  const glyph = UNIT_GLYPHS[kind] || UNIT_GLYPHS.atk;
+  return `<svg class="ico unit-ico" viewBox="0 0 24 24" aria-hidden="true">${glyph}</svg>`;
+}
 
 export function deriveBuckets(tribe, u, crop = 0) {
   const cls = UNIT_CLASS[tribe] || [];
@@ -269,10 +344,15 @@ export function deriveBuckets(tribe, u, crop = 0) {
   return out;
 }
 
+// Traagste verdediger: alleen eenheden die als hulp meetellen. Rammen en katapulten gaan niet mee.
 export function troopSpeed(tribe, u) {
-  const list = units(tribe);
+  const list = units(tribe), cls = UNIT_CLASS[tribe];
   let min = Infinity;
-  (u || []).forEach((n, i) => { if (n > 0 && i < 8 && list[i]) min = Math.min(min, list[i][1]); });
+  (u || []).forEach((n, i) => {
+    if (!(n > 0) || i >= 8 || !list[i]) return;
+    if (cls && cls[i] !== 'inf' && cls[i] !== 'cav') return;
+    min = Math.min(min, list[i][1]);
+  });
   return Number.isFinite(min) ? min : 6;
 }
 

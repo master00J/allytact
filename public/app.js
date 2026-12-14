@@ -1,6 +1,7 @@
 import * as C from './calc.js';
 import { ROLES, LEADS, allowed, editable } from './policy.js';
 import { installTeam } from './team.js';
+import { unitArt } from './unit-art.js';
 const CLOUD = globalThis.allytact;
 const DEMO = /^\/demo(\/|$)/.test(location.pathname);
 const prefix = CLOUD ? CLOUD.prefix : DEMO ? 'ah.demo.' : 'ah.';
@@ -461,7 +462,7 @@ function callHTML(d) {
     const ok = diff >= 0;
     const st = ok ? `<span class="tag ally">op tijd, ${C.fmtDuration(diff)} eerder</span>` : `<span class="tag alarm">${C.fmtDuration(-diff)} te laat</span>`;
     const mine = (r.memberId || r.by) === S.me || canEdit('defense_resp',r);
-    return `<tr class="${mine ? 'mine' : ''}"><td><div class="who">${avatar(mname(r.memberId || r.by))}${esc(mname(r.memberId || r.by))}</div></td><td>${esc(r.troops || r.unit || '')}<br>${r.units || r.crop ? N(r.units || 0)+' verdedigers · '+N(r.crop || 0)+' graan<br>' : ''}<span class="muted small">uit ${esc(r.fromName || '')} ${xy(r.fx, r.fy)}</span></td>
+    return `<tr class="${mine ? 'mine' : ''}"><td><div class="who">${avatar(mname(r.memberId || r.by))}${esc(mname(r.memberId || r.by))}</div></td><td>${unitLabel(r.unit, r.memberId || r.by, r.troops || r.unit)}<br>${r.units || r.crop ? N(r.units || 0)+' verdedigers · '+N(r.crop || 0)+' graan<br>' : ''}<span class="muted small">uit ${esc(r.fromName || '')} ${xy(r.fx, r.fy)}</span></td>
       <td>${r.sent ? 'aankomst ' + esc(C.fmtClock(r.eta, tz())) : 'stuurt om ' + esc(C.fmtClock(r.sendAt, tz()))}<br>${st}</td>
       <td class="r">${mine && !r.sent ? `<button class="btn small" type="button" data-act="resp-sent" data-id="${r.id}">Verstuurd</button>` : r.sent ? '<span class="tag dim">verstuurd</span>' : ''}${canEdit('defense_resp', r) ? ` <button class="btn small quiet" type="button" data-act="resp-del" data-id="${r.id}">Weg</button>` : ''}</td></tr>`;
   }).join('');
@@ -500,12 +501,24 @@ V.aanvallen = () => {
   </div></section>`;
 };
 
+// Klein portret naast een opgeslagen eenheidsnaam, zoals bij golven en hulp.
+function unitLabel(name, memberId, text = name) {
+  const u = C.findUnit(name, Number(members().find(m => m.id === memberId)?.tribe) || 0);
+  return u ? `<span class="unit-inline">${unitArt(u.tribe, u.i, 'unit-art unit-art-xs')}<span>${esc(text || '')}</span></span>` : esc(text || '');
+}
+
+// Volk met het heldenportret als embleem.
+function tribeBadge(t) {
+  if (!t) return '–';
+  return C.PLAYABLE.includes(Number(t)) ? `<span class="unit-inline">${unitArt(Number(t), 'hero', 'unit-art unit-art-xs')}<span>${esc(C.tribeName(t))}</span></span>` : esc(C.tribeName(t));
+}
+
 function opHTML(o) {
   const done = o.status === 'afgerond' || o.landing < Date.now() - 3600000;
   const parts = list('ops_part').filter(p => p.opId === o.id).map(p => ({ ...p, ...partTimes(o, p) })).sort((a, b) => a.send - b.send);
   const mine = parts.find(p => p.memberId === S.me && !p.sent);
   const rows = parts.map(p => `<tr class="${p.memberId === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(p.memberId))}${esc(mname(p.memberId))}</div></td>
-    <td>${esc(p.fromName || '')} ${xy(p.fx, p.fy)}</td><td>${esc(p.unit || '')}${p.troops ? `<br><span class="muted small">${esc(p.troops)}</span>` : ''}</td><td>${esc(WAVES[p.wave] || '')} +${Number(p.offset || 0)}s<br><small>${esc(when(p.landing))}</small></td>
+    <td>${esc(p.fromName || '')} ${xy(p.fx, p.fy)}</td><td>${unitLabel(p.unit, p.memberId)}${p.troops ? `<br><span class="muted small">${esc(p.troops)}</span>` : ''}</td><td>${esc(WAVES[p.wave] || '')} +${Number(p.offset || 0)}s<br><small>${esc(when(p.landing))}</small></td>
     <td class="r num">${C.fmtDuration(p.sec)}</td><td class="r num"><b>${esc(when(p.send))}</b><br><span class="muted small">${p.sent ? 'verstuurd' : cd(p.send, 'te laat')}</span></td>
     <td class="r">${canEdit('ops_part',p) && !p.sent && !done ? `<button class="btn small" type="button" data-act="part-sent" data-id="${p.id}">Verstuurd</button>` : ''}${canEdit('ops_part', p) ? ` <button class="btn small quiet" type="button" data-act="part-del" data-id="${p.id}">Weg</button>` : ''}</td></tr>`).join('');
   return `<article class="call">
@@ -784,7 +797,7 @@ V.leden = () => {
     ${waiting.length ? `<div class="panel" style="margin-bottom:18px"><h3>Wachten op toelating</h3>${waiting.map(m => { const p = m.uid && S.idx ? S.idx.byUid.get(Number(m.uid)) : null; return `<div class="task"><span>${avatar(m.name)}</span><span><b>${esc(m.name)}</b><small>${p ? `${esc(C.tribeName(p.tid))} · ${N(p.pop)} inwoners · ${p.villages.length} dorp(en)${p.tag ? ' · nu in ' + esc(p.tag) : ''}` : 'Niet gevonden op de kaart'}</small></span><span class="row"><button class="btn primary small" type="button" data-act="approve" data-id="${m.id}">Toelaten</button><button class="btn small quiet" type="button" data-act="reject" data-id="${m.id}">Weigeren</button></span></div>`; }).join('')}</div>` : ''}
     <div class="panel"><div class="tbl"><table class="stack"><thead><tr><th>Speler</th><th>Rol</th><th>Volk</th><th class="r">Dorpen</th><th class="r">Inwoners</th><th>In het spel</th><th>In de tool</th><th>Status</th></tr></thead>
     <tbody>${ms.map(m => `<tr class="click${m.id === S.me ? ' mine' : ''}" data-act="member" data-id="${m.id}" tabindex="0"><td><div class="who">${avatar(m.name)}<span>${esc(m.name)}${m.managed ? '<br><span class="tag dim">beheerprofiel</span>' : m.uid ? '' : '<br><span class="muted small">geen kaartkoppeling</span>'}</span></div></td>
-      <td><span class="tag ${m.role === 'leider' ? 'role-leider' : ''}">${esc(ROLES[m.role] || 'Lid')}</span></td><td>${esc(m.tribe ? C.tribeName(m.tribe) : '–')}</td>
+      <td><span class="tag ${m.role === 'leider' ? 'role-leider' : ''}">${esc(ROLES[m.role] || 'Lid')}</span></td><td>${tribeBadge(m.tribe)}</td>
       <td class="r num">${m.vills.length || '–'}</td><td class="r num">${m.pop ? N(m.pop) : '–'}</td><td>${m.uid ? activityTag(m.g) : '–'}</td><td>${esc(ago(m.lastSeen))}</td>
       <td>${esc(STATUS[m.status] || 'Actief')}${m.activeHours ? `<br><span class="muted small">${esc(m.activeHours)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div></div>
     ${missing.length ? `<div class="panel" style="margin-top:18px"><h3>In de alliantie in het spel, nog niet in de tool</h3><p class="muted small">Stuur deze spelers de toegangscode via een bericht in het spel.</p><p style="margin-top:8px">${missing.filter(Boolean).map(p => `<span class="tag" style="margin:3px">${esc(p.player)}</span>`).join('')}</p></div>` : ''}
@@ -1484,7 +1497,7 @@ function memberDialog(id) {
   openForm({
     title: m.name,
     submit: lead ? 'Opslaan' : '',
-    body: `<dl class="kv"><dt>Rol</dt><dd>${esc(ROLES[m.role] || 'Lid')}</dd><dt>Volk</dt><dd>${esc(m.tribe ? C.tribeName(m.tribe) : '–')}</dd><dt>Inwoners</dt><dd>${m.pop ? N(m.pop) : '–'}</dd><dt>Status</dt><dd>${esc(STATUS[m.status] || 'Actief')}${m.activeHours ? ' · ' + esc(m.activeHours) : ''}</dd><dt>Sitter</dt><dd>${esc(m.sitter || '–')}</dd><dt>In de tool</dt><dd>${esc(ago(m.lastSeen))}</dd>${m.note ? `<dt>Notitie</dt><dd>${esc(m.note)}</dd>` : ''}</dl>
+    body: `<dl class="kv"><dt>Rol</dt><dd>${esc(ROLES[m.role] || 'Lid')}</dd><dt>Volk</dt><dd>${tribeBadge(m.tribe)}</dd><dt>Inwoners</dt><dd>${m.pop ? N(m.pop) : '–'}</dd><dt>Status</dt><dd>${esc(STATUS[m.status] || 'Actief')}${m.activeHours ? ' · ' + esc(m.activeHours) : ''}</dd><dt>Sitter</dt><dd>${esc(m.sitter || '–')}</dd><dt>In de tool</dt><dd>${esc(ago(m.lastSeen))}</dd>${m.note ? `<dt>Notitie</dt><dd>${esc(m.note)}</dd>` : ''}</dl>
       ${m.vills.length ? `<div class="tbl"><table><thead><tr><th>Dorp</th><th>Plek</th><th class="r">Inwoners</th></tr></thead><tbody>${m.vills.map(v => `<tr><td>${esc(v.name || 'Dorp')}${v.cap ? ' <span class="tag">hoofddorp</span>' : ''}${v.manual ? ' <span class="tag dim">zelf ingevuld</span>' : ''}</td><td><a href="#kaart" data-act="goto" data-x="${v.x}" data-y="${v.y}">${xy(v.x, v.y)}</a></td><td class="r num">${v.pop ? N(v.pop) : '–'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nog geen dorpen bekend.</p>'}
       <div class="row">${canCreate('ops') || role()==='verdedigingsleider' ? `<button type="button" class="btn small" data-act="member-troops" data-id="${m.id}">Troepen opgeven</button>` : ''}
         ${lead ? `<button type="button" class="btn small" data-act="member-res" data-member="${m.id}">Grondstoffen vragen</button>` : ''}</div>

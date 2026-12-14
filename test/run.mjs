@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import * as C from '../public/calc.js';
+import * as Art from '../public/unit-art.js';
 
 let passed = 0;
 const t = async (name, fn) => { try { await fn(); passed++; console.log('  ok  ' + name); } catch (e) { console.log('  FOUT ' + name); throw e; } };
@@ -60,6 +61,49 @@ await t('offensieve en defensieve punten uit exacte eenheden', () => {
   assert.deepEqual(C.troopCombat(3, u), { off: 47760, defInf: 105010, defCav: 95780, upkeep: 2350 });
   assert.match(C.describeCombat(C.troopCombat(6, [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]), { short: true }), /30 off/);
   assert.equal(C.troopCombat(0, u), null);
+});
+await t('traagste verdediger negeert belegering en volgt de juiste klassen', () => {
+  assert.equal(C.troopSpeed(1, [0, 200, 0, 0, 0, 0, 20, 10, 0, 0]), 5);
+  assert.equal(C.troopSpeed(8, [0, 0, 100, 0, 40, 0, 0, 0, 0, 0]), 8);
+  assert.equal(C.unitKind(8, 1), 'scout');
+  assert.equal(C.unitKind(8, 4), 'cav');
+  assert.equal(C.unitKind(9, 0), 'atk');
+  assert.equal(C.unitKind(7, 0), 'inf');
+  assert.deepEqual(C.deriveBuckets(8, [10, 5, 100, 0, 40, 0, 0, 0, 0, 0]), { infantry: 110, cavalry: 40, attack: 0, scouts: 5, crop: 0 });
+});
+await t('eigen portret voor elke eenheid van elk volk', () => {
+  const ids = new Set();
+  for (const tribe of [1, 2, 3, 6, 7, 8, 9]) {
+    for (const slot of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 'hero']) {
+      const svg = Art.unitArtSVG(tribe, slot);
+      assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 64 64"/);
+      assert.doesNotMatch(svg, /travian|gstatic|https?:\/\/(?!www\.w3\.org)|<image|NaN|undefined/i);
+      ids.add(Art.unitArtId(tribe, slot));
+    }
+  }
+  assert.equal(ids.size, 77);
+  assert.equal(Art.unitArtId(5, 3), 'ua0-3');
+  assert.deepEqual(C.findUnit('Ram', 3), { tribe: 3, i: 6 });
+  assert.deepEqual(C.findUnit('druideruiter'), { tribe: 3, i: 4 });
+  assert.equal(C.findUnit('Eigen snelheid', 1), null);
+  assert.match(Art.unitArt(2, 'hero'), /<use href="#ua2-h"\/>/);
+});
+await t('eenheidskenmerken en eigen iconen', () => {
+  assert.equal(C.unitKind(6, 0), 'inf');
+  assert.equal(C.unitKind(6, 6), 'ram');
+  assert.equal(C.unitKind(6, 7), 'cata');
+  assert.equal(C.unitKind(6, 'hero'), 'hero');
+  const s = C.unitSpec(6, 0);
+  assert.equal(s.name, 'Slavenmilitie');
+  assert.equal(s.role, 'Verdediging te voet');
+  assert.equal(s.off, 10);
+  assert.equal(s.defInf, 30);
+  assert.equal(s.defCav, 20);
+  assert.equal(s.speed, 7);
+  assert.equal(s.upkeep, 1);
+  assert.equal(C.unitSpec(6, 'hero').off, null);
+  assert.match(C.unitIcon('inf'), /<svg class="ico unit-ico"/);
+  assert.doesNotMatch(C.unitIcon('inf') + C.unitIcon('hero'), /travian|gstatic|\.gif/i);
 });
 await t('oude zes-kolomstabel blijft werken', () => {
   const parsed = C.parseTroopPaste('12|-3; 300; 50; 150; 20; 1000\n13|-4\t100\t0\t0\t0\t500');
