@@ -1,0 +1,19 @@
+<form class="calc-box reveal" id="calc" data-i18n-attr="aria-label:land.calc.aria" novalidate>
+  <label><span data-i18n="land.calc.tribe">Volk</span><select id="calc-tribe" name="tribe"></select></label>
+  <label><span data-i18n="land.calc.unit">Eenheid</span><select id="calc-unit" name="unit"></select></label>
+  <label><span data-i18n="land.calc.from">Van (x|y)</span><input id="calc-from" name="from" value="0|0" autocomplete="off" spellcheck="false"></label>
+  <label><span data-i18n="land.calc.to">Naar (x|y)</span><input id="calc-to" name="to" value="18|-6" autocomplete="off" spellcheck="false"></label>
+  <label><span data-i18n="land.calc.ts">Toernooiveld</span><input id="calc-ts" name="ts" type="number" min="0" max="20" step="1" value="0" inputmode="numeric"></label>
+  <label><span data-i18n="land.calc.speed">Wereldsnelheid</span><select id="calc-ws" name="ws"><option value="1">x1</option><option value="2">x2</option><option value="3">x3</option><option value="5">x5</option><option value="10">x10</option></select></label>
+  <label class="wide"><span data-i18n="land.calc.landing">Aankomst (servertijd)</span><input id="calc-landing" name="landing" type="time" step="1" value="21:00:00"></label>
+  <output class="calc-out" for="calc-from calc-to calc-unit calc-landing" aria-live="polite">
+    <span><small data-i18n="land.calc.dist">Afstand</small><b data-out="dist">–</b></span>
+    <span><small data-i18n="land.calc.travel">Looptijd</small><b data-out="travel">–</b></span>
+    <span class="big"><small data-i18n="land.calc.depart">Vertrek om</small><b data-out="depart">–</b><em data-out="day"></em></span>
+  </output>
+  <p class="calc-bad" data-out="bad" hidden data-i18n="land.calc.bad">Vul coördinaten in als x|y, tussen −200 en 200.</p>
+  <span hidden data-t="fields" data-i18n="land.calc.fields" data-i18n-n="{n}">{n} velden</span>
+  <span hidden data-t="prev" data-i18n="land.calc.prevDay">de dag ervoor</span>
+  <span hidden data-t="ago" data-i18n="land.calc.daysAgo" data-i18n-n="{n}">−{n} d</span>
+</form>
+<script type="application/json" id="units-data">{{units}}</script>

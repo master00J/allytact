@@ -1,11 +1,14 @@
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile, cp, copyFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { icons } from 'lucide';
 import { plan, price } from '../cloud/plan.mjs';
 import { unitArtSVG, unitArtId, ART_TRIBES } from '../public/unit-art.js';
 import { catalogs } from '../public/locales.js';
 import { LANGS } from '../public/i18n.js';
 import { languagePages, translatePage, langPlugin } from './i18n-build.mjs';
+import { robotsTxt, sitemapXml, ORIGIN } from './seo.mjs';
+import { TOPICS, TOPIC_TEXT, TOPIC_ORDER } from './topics.mjs';
 import { TRIBES, PLAYABLE } from '../public/calc.js';
 import { slash, discordName } from '../public/discord-options.js';
 
@@ -40,14 +43,32 @@ const unitsData = lang => JSON.stringify(Object.fromEntries(PLAYABLE.map(tribe =
 }])));
 // Voorbeeld van een Discord-commando zoals een lid het in die taal ziet.
 const helpCommand = lang => slash(lang, 'hulp') + ' ' + discordName(lang, 'code') + ':d1 ' + discordName(lang, 'dorp') + ':12|4';
-function template(html, lang='nl') {
+// Tekst uit web/topics.mjs komt als platte tekst binnen: altijd ontsnappen.
+const esc = v => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const homeOf = folder => '/' + folder;
+const topicHref = (id, lang) => homeOf(languagePages(LANGS).find(([l]) => l === lang)[1]) + TOPICS[id].slug[lang];
+const days = text => String(text).replaceAll('{days}', plan.trialDays);
+// Kaarten naar de onderwerppagina's: op de hoofdpagina (gidsen) en onderaan elke onderwerppagina.
+const topicCards = (lang, skip) => TOPIC_ORDER.filter(id => id !== skip).map(id =>
+  '<a href="' + topicHref(id, lang) + '" class="reveal">{{' + TOPICS[id].icon + '}}<h3><span>' + esc(TOPICS[id].short[lang]) + '</span> {{ArrowUpRight}}</h3><p>' + esc(days(TOPIC_TEXT[id][lang].description)) + '</p></a>').join('');
+const guides = lang => '<section class="wrap block guides" id="gidsen"><h2 class="center">' + esc(catalogs[lang]['topic.guides']) + '</h2>' +
+  '<p class="sub center">' + esc(catalogs[lang]['topic.guidesLead']) + '</p><div class="features">' + topicCards(lang) + '</div></section>';
+const topicLinks = lang => '<nav class="wrap foot-topics" aria-label="' + esc(catalogs[lang]['topic.guides']) + '"><b>' + esc(catalogs[lang]['topic.guides']) + '</b>' +
+  TOPIC_ORDER.map(id => '<a href="' + topicHref(id, lang) + '">' + esc(TOPICS[id].short[lang]) + '</a>').join('') + '</nav>';
+function template(html, lang='nl', ctx={}) {
   return html.replace(/{{(\w+)}}/g, (_, key) => {
+    if (Object.hasOwn(ctx, key)) return template(String(ctx[key]), lang, ctx);
+    if (key === 'home') return '';
+    if (key === 'guides') return template(guides(lang), lang, ctx);
+    if (key === 'topicLinks') return topicLinks(lang);
     if (key === 'price') return price;
     if (key === 'days') return plan.trialDays;
     if (key === 'cents') return plan.cents;
     if (key === 'army') return army(lang);
     if (key === 'units') return unitsData(lang);
     if (key === 'cmdHulp') return helpCommand(lang);
+    // Gedeelde blokken uit web/parts, zoals de voorbeeldschermen en de rekenhulp.
+    if (key.startsWith('part_')) return template(readFileSync('web/parts/' + key.slice(5).replaceAll('_', '-') + '.html', 'utf8'), lang, ctx);
     const unit = /^u_(\d+)_(\d+)$/.exec(key);
     if (unit) return catalogs[lang]['unit.' + unit[1] + '.' + unit[2]];
     const elements = icons[key].map(([tag, attrs]) => {
@@ -63,14 +84,59 @@ async function page(folder, html) {
 }
 // De verkoopsite staat per taal kant-en-klaar klaar: geen Nederlandse flits en vindbaar per taal.
 const home = await read('web/index.html');
+const privacy = await read('web/privacy.html');
 for (const [lang, folder] of languagePages(LANGS)) {
   await mkdir(dest+folder,{recursive:true});
   await writeFile(dest+folder+'index.html',translatePage(template(home,lang),lang,folder,catalogs,LANGS));
+  await mkdir(dest+folder+'privacy',{recursive:true});
+  await writeFile(dest+folder+'privacy/index.html',translatePage(template(privacy,lang),lang,folder,catalogs,LANGS,'privacy/'));
 }
+// Onderwerppagina's: per taal een eigen adres, met voorbeeld, uitleg, vragen en gestructureerde gegevens.
+const topicPage = await read('web/topic.html');
+const TOOLS = {
+  calc: '<section class="calc-band topic-tool"><div class="wrap calc-solo">{{part_calc_form}}</div></section>',
+  mock: part => '<section class="wrap topic-tool"><div class="topic-mock">{{part_' + part + '}}</div></section>'
+};
+for (const [lang, folder] of languagePages(LANGS)) {
+  for (const id of TOPIC_ORDER) {
+    const T = TOPICS[id], X = TOPIC_TEXT[id][lang], url = ORIGIN + topicHref(id, lang), dict = catalogs[lang];
+    const faq = X.faq.map(f => ({ q: f.q, a: days(f.a) }));
+    const ld = [
+      { '@type': 'WebPage', '@id': url + '#webpage', url, name: X.title, description: days(X.description), inLanguage: lang,
+        isPartOf: { '@id': ORIGIN + '/#website' }, about: { '@id': ORIGIN + '/#app' }, breadcrumb: { '@id': url + '#breadcrumb' } },
+      { '@type': 'BreadcrumbList', '@id': url + '#breadcrumb', itemListElement: [
+        { '@type': 'ListItem', position: 1, name: dict['topic.home'], item: ORIGIN + homeOf(folder) },
+        { '@type': 'ListItem', position: 2, name: T.short[lang], item: url }] },
+      { '@type': 'FAQPage', '@id': url + '#faq', inLanguage: lang, mainEntity: faq.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
+      ...(T.calculator ? [{ '@type': 'WebApplication', '@id': url + '#tool', name: T.short[lang], url, applicationCategory: 'GameApplication',
+        operatingSystem: 'Web', isAccessibleForFree: true, inLanguage: lang, offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' } }] : [])
+    ];
+    const ctx = {
+      home: homeOf(folder), t_title: esc(X.title), t_description: esc(days(X.description)), t_short: esc(T.short[lang]),
+      t_icon: '{{' + T.icon + '}}', t_h1: esc(X.h1), t_lead: esc(X.lead),
+      t_tool: T.part === 'calc' ? TOOLS.calc : TOOLS.mock(T.part),
+      t_sections: X.sections.map(x => '<h2>' + esc(x.h) + '</h2><p>' + esc(x.p) + '</p>').join(''),
+      t_points: X.points.map(p => '<li>{{Check}}<span>' + esc(p) + '</span></li>').join(''),
+      t_faq: faq.map(f => '<details><summary><span>' + esc(f.q) + '</span> {{Plus}}</summary><p>' + esc(f.a) + '</p></details>').join(''),
+      t_related: topicCards(lang, id)
+    };
+    const html = translatePage(template(topicPage, lang, ctx), lang, folder, catalogs, LANGS, T.slug,
+      { title: X.title, description: days(X.description), ld });
+    await mkdir(dest + folder + T.slug[lang], { recursive: true });
+    await writeFile(dest + folder + T.slug[lang] + 'index.html', html);
+  }
+}
+await writeFile(dest+'robots.txt', robotsTxt());
+await writeFile(dest+'sitemap.xml', sitemapXml(LANGS, ['', ...TOPIC_ORDER.map(id => TOPICS[id].slug), 'privacy/']));
+// Installeerbare app-gegevens: naam, kleuren en pictogrammen voor telefoons en zoekresultaten.
+await writeFile(dest+'manifest.webmanifest', JSON.stringify({
+  name: 'Allytact', short_name: 'Allytact', description: catalogs.en['site.description'].replace('{days}', plan.trialDays),
+  start_url: '/', display: 'standalone', background_color: '#090f19', theme_color: '#090f19',
+  icons: [192, 512].map(size => ({ src: '/assets/icon-' + size + '.png', sizes: size + 'x' + size, type: 'image/png' }))
+}, null, 2));
 await copyFile('web/site.css',dest+'site.css');
 await copyFile('web/site.js',dest+'site.js');
 await page('account/',await read('web/account.html'));
-await page('privacy/',await read('web/privacy.html'));
 await copyFile('web/account.css',dest+'account.css');
 const dashboard = (await read('public/index.html'))
   .replace('<title>Alliantiehoofdkwartier</title>','<title>Allytact</title>\n  <meta name="robots" content="noindex">')

@@ -811,7 +811,7 @@ function statsHTML(box) {
   if (!S.idx) return `<h3>${t('map.inView')}</h3><p class="muted small">${t('common.loading')}</p>`;
   const filter = mapFilter();
   const st = viewStats(S.idx.byXY.values(), { rel: relations(), box, growth: filter.growth, filter: (v, r) => mapShown(v, r, filter) });
-  const rels = [['ours', 'var(--lapis)', 'map.ours'], ['ally', 'var(--ally)', 'map.allies'], ['nap', 'var(--nap)', 'map.nap'], ['enemy', 'var(--alarm)', 'map.enemies'], ['other', 'var(--other)', 'map.others'], ['natar', 'var(--natar)', 'map.natars']]
+  const rels = [['ours', 'var(--lapis)', 'map.ours'], ['ally', 'var(--ally)', 'map.allies'], ['nap', 'var(--nap)', 'map.nap'], ['enemy', 'var(--alarm)', 'map.enemies'], ['other', 'var(--map-other)', 'map.others'], ['natar', 'var(--natar)', 'map.natars']]
     .filter(([k]) => st.byRel[k]);
   return `<h3>${t('map.inView')}</h3><p class="small">${t('map.inViewLine', { n: N(st.villages), pop: N(st.pop), idle: N(st.idle) })}</p>
     ${rels.length ? `<div class="mapleg small">${rels.map(([k, c, l]) => `<span class="leg"><i class="sw" style="background:${c}"></i>${t(l)} · ${N(st.byRel[k])}</span>`).join('')}</div>` : ''}
@@ -835,7 +835,7 @@ V.kaart = () => {
       <label class="mapopt"><input type="checkbox" data-chg="map-idle"${S.map.idleOnly ? ' checked' : ''}>${t('map.idleOnly')}</label>
       ${reachSelects()}
     </div>
-    <div class="layers">${chip('ours', t('map.ours'), 'var(--lapis)')}${chip('ally', t('map.allies'), 'var(--ally)')}${chip('nap', t('map.nap'), 'var(--nap)')}${chip('enemy', t('map.enemies'), 'var(--alarm)')}${chip('other', t('map.others'), 'var(--other)')}${chip('natar', t('map.natars'), 'var(--natar)')}${chip('claims', t('map.spots'), 'var(--lapis)')}${chip('marks', t('map.marks'), 'var(--alarm)')}${chip('changes', t('map.changes'), 'var(--chg-new)')}${chip('intel', t('intel.title'), 'var(--intel)')}${chip('troops', t('map.troops'), 'var(--lapis)')}</div>
+    <div class="layers">${chip('ours', t('map.ours'), 'var(--lapis)')}${chip('ally', t('map.allies'), 'var(--ally)')}${chip('nap', t('map.nap'), 'var(--nap)')}${chip('enemy', t('map.enemies'), 'var(--alarm)')}${chip('other', t('map.others'), 'var(--map-other)')}${chip('natar', t('map.natars'), 'var(--natar)')}${chip('claims', t('map.spots'), 'var(--lapis)')}${chip('marks', t('map.marks'), 'var(--alarm)')}${chip('changes', t('map.changes'), 'var(--chg-new)')}${chip('intel', t('intel.title'), 'var(--intel)')}${chip('troops', t('map.troops'), 'var(--lapis)')}</div>
     ${mapLegend()}
     ${f ? `<div class="mapfocus"><span>${t('map.focus', { name: '<b>' + esc(f.label) + '</b>', n: N(focusCount(f)) })}</span><button class="btn small quiet" type="button" data-act="map-unfocus">${t('map.focusClear')}</button></div>` : ''}
     <div class="mapbox">${mapBox('full')}<div class="mapside"><aside class="panel tile" id="tile">${tileHTML()}</aside><div class="panel" id="mapstats"></div></div></div>
@@ -929,18 +929,36 @@ function activityTag(g) {
   return `<span class="tag dim">${t('map.noGrowth')}</span>`;
 }
 
-function mapGround(kind) {
-  const hatch = 'map-' + kind + '-hatch';
-  return `<defs>
-    <pattern id="${hatch}" width="20" height="20" patternUnits="userSpaceOnUse">
-      <path class="hatch-line" d="M0 20L20 0"/>
-    </pattern>
-  </defs>
-  <rect class="land" x="-200.5" y="-200.5" width="401" height="401"/>
-  <circle class="wash" cx="0" cy="0" r="170"/>
-  <rect class="soil" x="-200.5" y="-200.5" width="401" height="401" fill="url(#${hatch})"/>
+// Ondergrond van de kaart: de wereld als licht vlak op de nachtlucht van de kaartrand, met een dunne
+// ring rond het midden. Rustig, zodat de dorpen en alliantienamen het beeld bepalen.
+function mapGround() {
+  return `<rect class="land" x="-200.5" y="-200.5" width="401" height="401" rx="2"/>
   <circle class="basin" cx="0" cy="0" r="20"/>
-  <text class="origin" x="2.6" y="-2.4">0,0</text>`;
+  <text class="origin" x="1.1" y="-1.1">0|0</text>`;
+}
+// Alliantienamen midden in hun gebied, zoals op een politieke kaart: per alliantie de drukste vakken
+// van 20 bij 20 velden. Eigen alliantie, bondgenoten, NAP's, vijanden en de grootste allianties.
+function allyTags(rel, filter) {
+  if (!S.idx) return [];
+  const own = Number(settings().aid) || 0, colors = mapColors(), out = [];
+  for (const a of S.idx.byAid.values()) {
+    if (!a.tag || !a.villages.length) continue;
+    const r = rel(a.villages[0]);
+    const prio = a.aid === own || r === 'ours' || r === 'me' ? 0 : ['ally', 'nap', 'enemy'].includes(r) ? 1 : colors.has(a.aid) ? 2 : -1;
+    if (prio < 0) continue;
+    const cells = new Map();
+    for (const v of a.villages) {
+      if (filter && !mapShown(v, rel(v), filter)) continue;
+      const k = Math.floor(v.x / 20) + '|' + Math.floor(v.y / 20);
+      const c = cells.get(k) || { n: 0, x: 0, y: 0 };
+      c.n++; c.x += v.x; c.y += v.y;
+      cells.set(k, c);
+    }
+    // Meerdere kandidaten per alliantie, drukste eerst. De labelindeling toont er één: de eerste die in beeld past.
+    const best = [...cells.values()].filter(c => c.n >= 2).sort((p, q) => q.n - p.n).slice(0, 6);
+    for (const c of best) out.push(`<text class="lbl tag${prio === 0 ? ' own' : ''}" data-owner="a${a.aid}" data-order="${prio}" x="${(c.x / c.n).toFixed(1)}" y="${(-c.y / c.n).toFixed(1)}" text-anchor="middle">[${esc(a.tag)}]</text>`);
+  }
+  return out;
 }
 function villageMark(v, cls, s, title) {
   const rx = Math.min(0.28, s * 0.32);
@@ -962,14 +980,14 @@ function hoodHTML(x, y) {
   return `<div class="hood" role="group" aria-label="${t('map.hood')}">${cells.join('')}</div>`;
 }
 function mapContent(rel, kind) {
-  const out = [mapGround(kind)], L = S.map.layers, full = kind === 'full';
+  const out = [mapGround()], L = S.map.layers, full = kind === 'full';
   // De volledige kaart volgt kleurmodus, filters en markering; de kleine kaart toont altijd relaties.
   const look = full ? { mode: S.map.mode, colors: mapColors(), growth: mapGrowth() } : null;
   const filter = full ? mapFilter() : null, focus = full ? S.map.focus : null;
   for (let i = -200; i <= 200; i += 10) {
     out.push(`<line class="${i === 0 ? 'gl0' : 'gl'}" x1="${i - 0.5}" y1="-200.5" x2="${i - 0.5}" y2="200.5"/><line class="${i === 0 ? 'gl0' : 'gl'}" x1="-200.5" y1="${-i + 0.5}" x2="200.5" y2="${-i + 0.5}"/>`);
   }
-  const labels = [];
+  const labels = allyTags(rel, filter);
   if (S.idx) {
     for (const v of S.idx.byXY.values()) {
       const r = rel(v);
@@ -1053,9 +1071,13 @@ function mapLabels(svg) {
     .sort((a,b)=>a.priority-b.priority);
   const measure=document.createElement('canvas').getContext('2d');
   measure.font='bold 11px Segoe UI, sans-serif';
-  for (const l of labels) l.width=Math.ceil(measure.measureText(l.el.textContent).width)+10;
+  for (const l of labels) {
+    l.tag=l.el.classList.contains('tag');
+    l.width=Math.ceil(measure.measureText(l.el.textContent).width*(l.tag?1.25:1))+10;
+  }
   return (st,w,h)=>{
-    if (!labels.length || st.span>90) return;
+    if (!labels.length) return;
+    const far=st.span>90;
     const px=w/st.span;
     const boxes=[],owners=new Set();
     const points=labels.map(l=>({x:(l.x-st.cx)*px+w/2,y:(l.y+st.cy)*px+h/2}));
@@ -1064,14 +1086,14 @@ function mapLabels(svg) {
     svg.style.setProperty('--label-stroke',2.8/px+'px');
     for (const [i,l] of labels.entries()) {
       const {x,y}=points[i],half=l.width/2;
-      if (x<0 || y<0 || x>w || y>h || l.owner && owners.has(l.owner)) {l.el.style.display='none';continue;}
+      if (far && !l.tag || x<0 || y<0 || x>w || y>h || l.owner && owners.has(l.owner)) {l.el.style.display='none';continue;}
       const gap=radius+8;
-      const candidates=[[0,-gap],[0,gap],[-half-radius,0],[half+radius,0],[half*.65,-gap],[-half*.65,-gap],[half*.65,gap],[-half*.65,gap]];
+      const candidates=l.tag?[[0,0],[0,-16],[0,16]]:[[0,-gap],[0,gap],[-half-radius,0],[half+radius,0],[half*.65,-gap],[-half*.65,-gap],[half*.65,gap],[-half*.65,gap]];
       const found=candidates.find(([dx,dy])=>{
         const cx=x+dx,cy=y+dy;
         return cx-half>1 && cx+half<w-1 && cy>8 && cy<h-8 &&
-          !boxes.some(b=>Math.abs(cx-b.cx)<half+b.half && Math.abs(cy-b.cy)<15) &&
-          !points.some((p,j)=>j!==i && Math.abs(p.x-cx)<half+radius*.55 && Math.abs(p.y-cy)<6+radius*.6);
+          !boxes.some(b=>Math.abs(cx-b.cx)<half+b.half && Math.abs(cy-b.cy)<(l.tag?18:15)) &&
+          (l.tag || !points.some((p,j)=>j!==i && !labels[j].tag && Math.abs(p.x-cx)<half+radius*.55 && Math.abs(p.y-cy)<6+radius*.6));
       });
       if (!found) {l.el.style.display='none';continue;}
       const [dx,dy]=found;

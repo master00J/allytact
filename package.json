@@ -12,6 +12,7 @@
     "test:browser": "node test/browser.mjs",
     "herstel": "node beheer.mjs herstel",
     "build": "node web/build.mjs",
+    "og": "node web/og-images.mjs",
     "dev": "npm run build && node --env-file-if-exists=.env.local web/serve.mjs",
     "preview": "node --env-file-if-exists=.env.local web/serve.mjs",
     "test:site": "npm run build && node test/site.mjs",

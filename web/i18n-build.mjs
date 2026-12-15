@@ -1,5 +1,6 @@
 // Bouwhulp voor talen: één los bestand per taal en vooraf vertaalde websitepagina's.
-export const ORIGIN = 'https://allytact.com';
+import { extraHead, ORIGIN as SITE } from './seo.mjs';
+export const ORIGIN = SITE;
 export const COOKIE = 'allytact-lang';
 
 // Engels staat op de hoofdmap, de andere talen in een eigen map.
@@ -30,7 +31,7 @@ function setAttr(tag, name, value) {
 
 // Vertaalt alle data-i18n-teksten en -attributen. Elk gemarkeerd element moet alleen tekst
 // bevatten; anders stopt de bouw, zodat er nooit stilletjes Nederlands blijft staan.
-export function translatePage(html, lang, folder, catalogs, langs) {
+export function translatePage(html, lang, folder, catalogs, langs, page = '', meta = {}) {
   const dict = catalogs[lang];
   const expected = (html.match(/\sdata-i18n="/g) || []).length;
   let done = 0;
@@ -51,13 +52,23 @@ export function translatePage(html, lang, folder, catalogs, langs) {
     }
     return tag;
   });
-  const links = languagePages(langs).map(([code, dir]) =>
-    '  <link rel="alternate" hreflang="' + code + '" href="' + ORIGIN + '/' + dir + '">').join('\n');
-  html = html.replace('</head>', '  <link rel="canonical" href="' + ORIGIN + '/' + folder + '">\n' + links +
-    '\n  <link rel="alternate" hreflang="x-default" href="' + ORIGIN + '/">\n</head>');
+  if (folder) {
+    html = html.replaceAll('class="brand" href="/"', 'class="brand" href="/' + folder + '"');
+    html = html.replaceAll('href="/" data-i18n="action.backSite"', 'href="/' + folder + '" data-i18n="action.backSite"');
+    html = html.replaceAll('href="/privacy/"', 'href="/' + folder + 'privacy/"');
+  }
+  const pathOf = code => typeof page === 'string' ? page : page[code] || '';
+  const local = code => '/' + languagePages(langs).find(([c]) => c === code)[1] + pathOf(code);
+  const links = languagePages(langs).map(([code]) =>
+    '  <link rel="alternate" hreflang="' + code + '" href="' + ORIGIN + local(code) + '">').join('\n');
+  const index = !/\bname="robots"/.test(html);
+  html = html.replace('</head>', '  <link rel="canonical" href="' + ORIGIN + local(lang) + '">\n' + links +
+    '\n  <link rel="alternate" hreflang="x-default" href="' + ORIGIN + local('en') + '">\n' +
+    extraHead({ lang, folder, page: pathOf(lang), langs, catalogs, index, meta }) + '\n</head>');
+  // Elke taaloptie verwijst naar dezelfde pagina in die taal.
   const picker = '<label class="lang-picker"><span class="vh">' + text(lookup(dict, lang, 'lang.label')) + '</span><select data-site-lang aria-label="' +
     attr(lookup(dict, lang, 'lang.label')) + '">' + Object.entries(langs).map(([code, name]) =>
-    '<option value="' + code + '"' + (code === lang ? ' selected' : '') + '>' + text(name) + '</option>').join('') + '</select></label>';
+    '<option value="' + code + '" data-href="' + attr(local(code)) + '"' + (code === lang ? ' selected' : '') + '>' + text(name) + '</option>').join('') + '</select></label>';
   return html.replace('<div class="account">', '<div class="account">' + picker);
 }
 

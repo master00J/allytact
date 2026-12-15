@@ -6,7 +6,6 @@
   <meta name="theme-color" content="#090f19">
   <title data-i18n="site.title">Allytact – Jouw hoofdkwartier voor Travian Legends</title>
   <meta name="description" data-i18n="site.description" data-i18n-days="{{days}}" content="Plan aanvallen, coördineer verdediging en beheer je Travian-alliantie vanuit één hoofdkwartier. Probeer Allytact {{days}} dagen gratis.">
-  <meta property="og:image" content="https://allytact.com/assets/citadel.webp">
   <meta property="og:title" data-i18n="site.ogTitle" content="Allytact – Leid je Travian-alliantie">
   <meta property="og:description" data-i18n="site.description" data-i18n-days="{{days}}" content="Plan aanvallen, coördineer verdediging en beheer je Travian-alliantie vanuit één hoofdkwartier. Probeer Allytact {{days}} dagen gratis.">
   <link rel="icon" href="/assets/crest.svg">
@@ -17,23 +16,7 @@
 </head>
 <body>
   <a class="skip" href="#inhoud" data-i18n="nav.skip">Naar inhoud</a>
-  <header class="top">
-    <div class="wrap bar">
-      <a class="brand" href="/" data-i18n-attr="aria-label:nav.home"><img width="40" height="45" src="/assets/crest.svg" alt="">Allytact</a>
-      <nav id="nav" data-i18n-attr="aria-label:nav.main">
-        <a href="#functies" data-i18n="nav.features">Functies</a>
-        <a href="#rekenhulp" data-i18n="land.nav.calc">Rekenhulp</a>
-        <a href="#waarom" data-i18n="land.nav.why">Waarom Allytact</a>
-        <a href="#prijzen" data-i18n="nav.pricing">Prijzen</a>
-        <a href="#faq" data-i18n="nav.faq">FAQ</a>
-      </nav>
-      <div class="account">
-        <a href="/account/" data-i18n="action.login">Inloggen</a>
-        <a class="btn gold" href="/account/?start"><span data-i18n="action.startFree">Gratis starten</span> {{ArrowRight}}</a>
-        <button id="toggle" aria-expanded="false" aria-controls="nav" data-i18n-attr="aria-label:nav.menu">{{Menu}}{{X}}</button>
-      </div>
-    </div>
-  </header>
+  {{part_header}}
   <main id="inhoud">
     <div class="stage">
       <div class="landscape"></div>
@@ -122,18 +105,7 @@
           </ul>
           <a class="more-link" href="/demo/#verdediging"><span data-i18n="land.tour.try">Probeer het in de demo</span> {{ArrowRight}}</a>
         </div>
-        <div class="mock mock-def" aria-hidden="true">
-          <div class="mock-head"><i>{{Shield}}</i><b data-i18n="land.def.mockTitle">Inkomende aanval · Veldzicht</b><time data-count="4380">01:13:00</time></div>
-          <div class="need"><span data-i18n="land.def.mockNeed">Verdediging tegen cavalerie</span><b><span data-fill-num>0</span> / <span data-num="120000">120.000</span></b></div>
-          <div class="meter"><i data-fill></i></div>
-          <ul class="helpers">
-            <li data-help="40000"><span class="av">MA</span><span class="who"><b>Maximus</b><small>{{u_3_0}} × 800</small></span><time>00:41:12</time><em data-i18n="land.def.ontime">op tijd</em></li>
-            <li data-help="36000"><span class="av">ID</span><span class="who"><b>Iduna</b><small>{{u_2_1}} × 600</small></span><time>00:52:40</time><em data-i18n="land.def.ontime">op tijd</em></li>
-            <li data-help="23000"><span class="av">LU</span><span class="who"><b>Luna</b><small>{{u_3_4}} × 200</small></span><time>01:02:05</time><em data-i18n="land.def.ontime">op tijd</em></li>
-            <li data-help="22500"><span class="av">CO</span><span class="who"><b>Corvus</b><small>{{u_3_0}} × 450</small></span><time>01:09:31</time><em data-i18n="land.def.ontime">op tijd</em></li>
-          </ul>
-          <p class="covered" data-covered>{{CircleCheck}} <span data-i18n="land.def.covered">Gedekt</span></p>
-        </div>
+        {{part_mock_def}}
       </div>
 
       <div class="pane" role="tabpanel" id="pane-atk" aria-labelledby="tab-atk" tabindex="0" hidden>
@@ -147,18 +119,7 @@
           </ul>
           <a class="more-link" href="/demo/#aanvallen"><span data-i18n="land.tour.try">Probeer het in de demo</span> {{ArrowRight}}</a>
         </div>
-        <div class="mock mock-atk" aria-hidden="true">
-          <div class="mock-head"><i>{{Swords}}</i><b data-i18n="preview.opDawn">Operatie Dageraad</b><small data-i18n="preview.blackTower">Zwarte Toren · (18 | −6)</small></div>
-          <p class="lands"><span data-i18n="land.atk.lands">Alle golven landen om</span> <time data-land>21:00:00</time></p>
-          <ol class="waves">
-            <li data-travel="3850"><span class="av">AU</span><span class="who"><b>Aurelia</b><small data-i18n="wave.opruimen">Opruimen</small></span><span class="go"><small data-i18n="land.atk.leaves">vertrek over</small><time>–</time></span></li>
-            <li data-travel="3090"><span class="av">MA</span><span class="who"><b>Maximus</b><small data-i18n="wave.opruimen">Opruimen</small></span><span class="go"><small data-i18n="land.atk.leaves">vertrek over</small><time>–</time></span></li>
-            <li data-travel="2285"><span class="av">ID</span><span class="who"><b>Iduna</b><small data-i18n="wave.kata">Katapulten</small></span><span class="go"><small data-i18n="land.atk.leaves">vertrek over</small><time>–</time></span></li>
-            <li data-travel="1304"><span class="av">FE</span><span class="who"><b>Fenna</b><small data-i18n="wave.verovering">Verovering</small></span><span class="go"><small data-i18n="land.atk.leaves">vertrek over</small><time>–</time></span></li>
-          </ol>
-          <div class="track"><i></i><i></i><i></i><i></i><b>{{Crosshair}}</b></div>
-          <span hidden data-t="sent" data-i18n="land.atk.sent">verstuurd</span>
-        </div>
+        {{part_mock_atk}}
       </div>
 
       <div class="pane" role="tabpanel" id="pane-map" aria-labelledby="tab-map" tabindex="0" hidden>
@@ -172,20 +133,7 @@
           </ul>
           <a class="more-link" href="/demo/#kaart"><span data-i18n="land.tour.try">Probeer het in de demo</span> {{ArrowRight}}</a>
         </div>
-        <div class="mock mock-map">
-          <div class="modes" role="group" data-i18n-attr="aria-label:map.mode">
-            <button type="button" data-mode="rel" aria-pressed="true" data-i18n="map.mode.rel">Relatie</button>
-            <button type="button" data-mode="ally" aria-pressed="false" data-i18n="map.mode.ally">Alliantie</button>
-            <button type="button" data-mode="act" aria-pressed="false" data-i18n="map.mode.act">Activiteit</button>
-            <button type="button" data-reach aria-pressed="false" data-i18n="map.reach">Bereik</button>
-          </div>
-          <svg class="minimap" viewBox="-32 -21 64 42" role="img" data-i18n-attr="aria-label:land.map.aria"></svg>
-          <div class="mapkey" data-key></div>
-          <div hidden>
-            <span data-l="ours" data-i18n="map.ours">Onze leden</span><span data-l="ally" data-i18n="map.allies">Bondgenoten</span><span data-l="enemy" data-i18n="map.enemies">Vijanden</span><span data-l="other" data-i18n="map.others">Overige spelers</span>
-            <span data-l="grow" data-i18n="map.act.grow">Groeit</span><span data-l="flat" data-i18n="map.act.flat">Gelijk</span><span data-l="idle" data-i18n="map.act.idle">Inactief (3+ dagen)</span>
-          </div>
-        </div>
+        {{part_mock_map}}
       </div>
 
       <div class="pane" role="tabpanel" id="pane-dc" aria-labelledby="tab-dc" tabindex="0" hidden>
@@ -199,29 +147,7 @@
           </ul>
           <a class="more-link" href="#faq"><span data-i18n="land.dc.try">Hoe je Discord koppelt</span> {{ArrowRight}}</a>
         </div>
-        <div class="mock mock-dc" aria-hidden="true">
-          <div class="dc-chan"># <span data-i18n="land.dc.channel">verdediging</span></div>
-          <div class="dc-msg">
-            <img src="/assets/crest.svg" width="36" height="40" alt="">
-            <div class="dc-body">
-              <p class="dc-name"><b>Allytact</b> <span class="dc-tag" data-i18n="land.dc.bot">BOT</span> <time>20:14</time></p>
-              <div class="embed">
-                <b data-i18n="land.dc.embedTitle">Verdediging · Fenna</b>
-                <p><span data-i18n="land.dc.place">Veldzicht (8|−2)</span> · <span data-count="4380">01:13:00</span></p>
-                <p data-i18n="land.dc.embedText">Nog 4.800 verdediging tegen cavalerie nodig</p>
-                <span class="dc-btn" data-i18n="land.dc.btn">Openen in Travian</span>
-              </div>
-            </div>
-          </div>
-          <div class="dc-input"><span data-type="{{cmdHulp}}"></span><i class="caret"></i></div>
-          <div class="dc-msg dc-reply" data-reply>
-            <img src="/assets/crest.svg" width="36" height="40" alt="">
-            <div class="dc-body">
-              <p class="dc-name"><b>Allytact</b> <span class="dc-tag" data-i18n="land.dc.bot">BOT</span> <small data-i18n="land.dc.only">Alleen jij kunt dit zien</small></p>
-              <div class="embed ok"><p data-i18n="land.dc.reply">Hulp ingepland: vertrek om 20:47:13, aankomst om 21:58:40.</p></div>
-            </div>
-          </div>
-        </div>
+        {{part_mock_dc}}
       </div>
 
       <h3 class="more-title" data-i18n="land.more.title">En alles wat een alliantie verder nodig heeft.</h3>
@@ -243,26 +169,8 @@
           <p class="hint" data-i18n="land.calc.more">In Allytact gebeurt dit voor elke speler in een operatie tegelijk, en krijgt iedereen een herinnering.</p>
           <a class="btn gold" href="/account/?start"><span data-i18n="land.calc.cta">Plan dit met je alliantie</span> {{ArrowRight}}</a>
         </div>
-        <form class="calc-box reveal" id="calc" data-i18n-attr="aria-label:land.calc.aria" novalidate>
-          <label><span data-i18n="land.calc.tribe">Volk</span><select id="calc-tribe" name="tribe"></select></label>
-          <label><span data-i18n="land.calc.unit">Eenheid</span><select id="calc-unit" name="unit"></select></label>
-          <label><span data-i18n="land.calc.from">Van (x|y)</span><input id="calc-from" name="from" value="0|0" autocomplete="off" spellcheck="false"></label>
-          <label><span data-i18n="land.calc.to">Naar (x|y)</span><input id="calc-to" name="to" value="18|-6" autocomplete="off" spellcheck="false"></label>
-          <label><span data-i18n="land.calc.ts">Toernooiveld</span><input id="calc-ts" name="ts" type="number" min="0" max="20" step="1" value="0" inputmode="numeric"></label>
-          <label><span data-i18n="land.calc.speed">Wereldsnelheid</span><select id="calc-ws" name="ws"><option value="1">x1</option><option value="2">x2</option><option value="3">x3</option><option value="5">x5</option><option value="10">x10</option></select></label>
-          <label class="wide"><span data-i18n="land.calc.landing">Aankomst (servertijd)</span><input id="calc-landing" name="landing" type="time" step="1" value="21:00:00"></label>
-          <output class="calc-out" for="calc-from calc-to calc-unit calc-landing" aria-live="polite">
-            <span><small data-i18n="land.calc.dist">Afstand</small><b data-out="dist">–</b></span>
-            <span><small data-i18n="land.calc.travel">Looptijd</small><b data-out="travel">–</b></span>
-            <span class="big"><small data-i18n="land.calc.depart">Vertrek om</small><b data-out="depart">–</b><em data-out="day"></em></span>
-          </output>
-          <p class="calc-bad" data-out="bad" hidden data-i18n="land.calc.bad">Vul coördinaten in als x|y, tussen −200 en 200.</p>
-          <span hidden data-t="fields" data-i18n="land.calc.fields" data-i18n-n="{n}">{n} velden</span>
-          <span hidden data-t="prev" data-i18n="land.calc.prevDay">de dag ervoor</span>
-          <span hidden data-t="ago" data-i18n="land.calc.daysAgo" data-i18n-n="{n}">−{n} d</span>
-        </form>
+        {{part_calc_form}}
       </div>
-      <script type="application/json" id="units-data">{{units}}</script>
     </section>
 
     <section class="wrap block army" id="troepen">
@@ -353,24 +261,9 @@
       <details><summary><span data-i18n="faq.q7">Hoe kan ik opzeggen?</span> {{Plus}}</summary><p data-i18n="faq.a7">Als eigenaar open je in je account ‘Abonnement beheren’. In het Stripe-portaal kun je je betaalgegevens wijzigen of opzeggen tegen het einde van de betaalperiode.</p></details>
     </section>
 
-    <section class="final">
-      <div class="wrap">
-        <img src="/assets/crest.svg" width="56" height="63" alt="">
-        <h2 data-i18n="land.cta.title">Klaar voor je volgende operatie?</h2>
-        <p data-i18n="land.cta.p" data-i18n-days="{{days}}">Begin vandaag. {{days}} dagen gratis, zonder creditcard. Al je leden doen gratis mee.</p>
-        <div class="actions">
-          <a class="btn gold" href="/account/?start"><span data-i18n="home.ctaStart">Start gratis</span> {{ArrowRight}}</a>
-          <a class="btn glass" href="/demo/">{{CirclePlay}} <span data-i18n="home.ctaDemo">Bekijk demo</span></a>
-        </div>
-      </div>
-    </section>
+    {{guides}}
+    {{part_final}}
   </main>
-  <footer>
-    <div class="wrap">
-      <a class="brand" href="/"><img src="/assets/crest.svg" width="31" height="35" alt="">Allytact</a>
-      <a href="#prijzen" data-i18n="nav.pricing">Prijzen</a><a href="/demo/" data-i18n="action.demo">Demo</a><a href="/account/" data-i18n="action.account">Mijn account</a><a href="/privacy/" data-i18n="action.privacy">Privacy</a>
-      <small data-i18n="footer.disclaimer">Allytact is een onafhankelijk hulpmiddel voor Travian Legends en is niet verbonden aan Travian Games GmbH.</small>
-    </div>
-  </footer>
+  {{part_footer}}
 </body>
 </html>

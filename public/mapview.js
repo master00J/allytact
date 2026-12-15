@@ -24,11 +24,11 @@ export function allyColors(alliances, ownAid = 0, n = PALETTE_SIZE) {
 // Hoe groot een dorp op de kaart is: inwoners, niet bakjes. Kapitaal krijgt daarboven een ring.
 export function villageSize(pop) {
   const n = Number(pop) || 0;
-  if (n < 50) return 0.52;
-  if (n < 150) return 0.7;
-  if (n < 400) return 0.88;
-  if (n < 900) return 1.08;
-  return 1.28;
+  if (n < 50) return 0.5;
+  if (n < 150) return 0.6;
+  if (n < 400) return 0.72;
+  if (n < 900) return 0.84;
+  return 0.96;
 }
 
 // CSS-klassen van een dorp in de gekozen kleurmodus. 'mine' geeft je eigen dorpen in elke modus een rand.

@@ -510,15 +510,53 @@ await t('website per taal: alles vertaald, met taalverwijzingen', async () => {
     '<body><a class="brand" href="/" data-i18n-attr="aria-label:nav.home">A</a><div class="account"><span data-i18n="action.login">x</span></div></body></html>';
   const de = translatePage(html, 'de', 'de/', catalogs, LANGS);
   assert.match(de, /<html lang="de"/);
-  assert.match(de, /<title data-i18n="site.title">Allytact – Dein Hauptquartier für Travian Legends<\/title>/);
+  assert.match(de, /<title data-i18n="site.title">Allytact \| Travian-Allianz-Hauptquartier<\/title>/);
   assert.match(de, /content="[^"]*14 Tage kostenlos\."/);
   assert.match(de, /aria-label="Allytact-Startseite"/);
-  assert.match(de, /<option value="de" selected>Deutsch<\/option>/);
-  assert.match(de, /hreflang="en" href="https:\/\/allytact.com\/"/);
-  assert.match(de, /hreflang="es" href="https:\/\/allytact.com\/es\/"/);
-  assert.match(de, /hreflang="x-default" href="https:\/\/allytact.com\/"/);
-  assert.match(de, /rel="canonical" href="https:\/\/allytact.com\/de\/"/);
+  assert.match(de, /<option value="de" data-href="\/de\/" selected>Deutsch<\/option>/);
+  assert.match(de, /hreflang="en" href="https:\/\/www\.allytact\.com\/"/);
+  assert.match(de, /hreflang="es" href="https:\/\/www\.allytact\.com\/es\/"/);
+  assert.match(de, /hreflang="x-default" href="https:\/\/www\.allytact\.com\/"/);
+  assert.match(de, /rel="canonical" href="https:\/\/www\.allytact\.com\/de\/"/);
+  // Een onderwerppagina heeft per taal een eigen adres: verwijzingen en taalkeuze volgen dat adres.
+  const slugs = { nl: 'kaart/', en: 'map/', de: 'karte/', it: 'mappa/', es: 'mapa/' };
+  const topic = translatePage(html, 'it', 'it/', catalogs, LANGS, slugs, { title: 'Mappa', description: 'Descrizione' });
+  assert.match(topic, /rel="canonical" href="https:\/\/www\.allytact\.com\/it\/mappa\/"/);
+  assert.match(topic, /hreflang="en" href="https:\/\/www\.allytact\.com\/map\/"/);
+  assert.match(topic, /hreflang="nl" href="https:\/\/www\.allytact\.com\/nl\/kaart\/"/);
+  assert.match(topic, /hreflang="x-default" href="https:\/\/www\.allytact\.com\/map\/"/);
+  assert.match(topic, /<option value="de" data-href="\/de\/karte\/">/);
+  assert.match(topic, /<meta name="twitter:title" content="Mappa">/);
   assert.throws(() => translatePage('<p data-i18n="action.login">a <b>b</b></p>', 'en', 'en/', catalogs, LANGS), /alleen tekst/);
+});
+
+await t('onderwerppagina\'s: volledig in elke taal, korte titels en eigen adressen', async () => {
+  const { TOPICS, TOPIC_TEXT, TOPIC_ORDER } = await import('../web/topics.mjs');
+  const { LANGS } = await import('../public/i18n.js');
+  const { catalogs } = await import('../public/locales.js');
+  assert.deepEqual(Object.keys(TOPICS).sort(), [...TOPIC_ORDER].sort());
+  for (const lang of Object.keys(LANGS)) {
+    const seen = new Set();
+    for (const id of TOPIC_ORDER) {
+      const T = TOPICS[id], X = TOPIC_TEXT[id]?.[lang], where = id + '/' + lang;
+      assert.ok(X, where);
+      assert.match(T.slug[lang], /^travian-[a-z0-9-]+\/$/, where);
+      assert.ok(!seen.has(T.slug[lang]), 'dubbel adres ' + where);
+      seen.add(T.slug[lang]);
+      assert.ok(T.short[lang], where);
+      // Zoekmachines kappen lange titels en beschrijvingen af.
+      assert.ok(X.title.length <= 65, where + ' titel ' + X.title.length);
+      const description = X.description.replaceAll('{days}', '14');
+      assert.ok(description.length >= 90 && description.length <= 165, where + ' beschrijving ' + description.length);
+      for (const key of ['h1', 'lead']) assert.ok(X[key]?.trim(), where + ' ' + key);
+      assert.equal(X.sections.length, 3, where);
+      for (const x of X.sections) assert.ok(x.h && x.p.length > 80, where);
+      assert.equal(X.points.length, 4, where);
+      assert.equal(X.faq.length, 3, where);
+      for (const q of X.faq) assert.ok(q.q.endsWith('?') && q.a.length > 40, where);
+    }
+    for (const key of ['topic.home', 'topic.crumb', 'topic.what', 'topic.more', 'topic.guides', 'topic.guidesLead']) assert.ok(catalogs[lang][key], key + '/' + lang);
+  }
 });
 
 console.log('Server');

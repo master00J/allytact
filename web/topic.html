@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090f19">
+  <title>{{t_title}}</title>
+  <meta name="description" content="{{t_description}}">
+  <meta property="og:title" content="{{t_title}}">
+  <meta property="og:description" content="{{t_description}}">
+  <link rel="icon" href="/assets/crest.svg">
+  <link rel="preload" href="/assets/serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css">
+  <script type="module" src="/site.js"></script>
+</head>
+<body class="topic-page">
+  <a class="skip" href="#inhoud" data-i18n="nav.skip">Naar inhoud</a>
+  {{part_header}}
+  <main id="inhoud">
+    <section class="topic-hero">
+      <div class="wrap">
+        <nav class="crumbs" data-i18n-attr="aria-label:topic.crumb"><a href="{{home}}" data-i18n="topic.home">Home</a><span aria-hidden="true">›</span><span>{{t_short}}</span></nav>
+        <div class="eyebrow">{{t_icon}} <span data-i18n="home.eyebrow">Voor Travian Legends</span> <i></i></div>
+        <h1>{{t_h1}}</h1>
+        <p class="topic-lead">{{t_lead}}</p>
+        <div class="actions">
+          <a class="btn gold" href="/account/?start"><span data-i18n="home.ctaStart">Start gratis</span> {{ArrowRight}}</a>
+          <a class="btn glass" href="/demo/">{{CirclePlay}} <span data-i18n="home.ctaDemo">Bekijk demo</span></a>
+        </div>
+      </div>
+    </section>
+    {{t_tool}}
+    <section class="wrap topic-body">
+      <div class="topic-text">{{t_sections}}</div>
+      <aside class="topic-points">
+        <h2 data-i18n="topic.what">Wat je krijgt</h2>
+        <ul class="ticks">{{t_points}}</ul>
+        <a class="btn gold" href="/account/?start"><span data-i18n="home.ctaStart">Start gratis</span> {{ArrowRight}}</a>
+      </aside>
+    </section>
+    <section class="wrap block faq" id="faq">
+      <h2 data-i18n="faq.title">Veelgestelde vragen</h2>
+      {{t_faq}}
+    </section>
+    <section class="wrap block related">
+      <h2 class="center" data-i18n="topic.more">Meer over Allytact</h2>
+      <div class="features">{{t_related}}</div>
+    </section>
+    {{part_final}}
+  </main>
+  {{part_footer}}
+</body>
+</html>

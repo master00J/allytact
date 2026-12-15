@@ -21,6 +21,11 @@
   --map-basin:light-dark(#e2d8be,#163056);
   --map-edge:light-dark(#cfc3a6,#08101f);
   --map-hatch:light-dark(#00000018,#ffffff12);
+  /* Nachtlucht van de kaart, zoals op de landingspagina */
+  --map-sky0:light-dark(#f4eedf,#183456);
+  --map-sky1:light-dark(#e0d5bb,#0a1629);
+  --map-land:light-dark(#ffffff3d,#ffffff05);
+  --map-other:light-dark(#a3977d,#55668f);
   --grid:light-dark(#d4c9b0,#1a2a52);
   --title:'Cinzel',Georgia,'Times New Roman',serif;
   --sans:'Manrope',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
@@ -245,19 +250,19 @@ td.r,th.r{text-align:right}
 /* ---------- kaart ---------- */
 .mapbox{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
 @media (max-width:900px){.mapbox{grid-template-columns:minmax(0,1fr)}}
-.mapwrap{position:relative;border-radius:12px;overflow:hidden;background:var(--map-edge)}
+.mapwrap{position:relative;border-radius:12px;overflow:hidden;background-color:var(--map-sky1);background-image:radial-gradient(ellipse at 42% 38%,var(--map-sky0),var(--map-sky1) 72%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 8%,transparent)}
+.mapwrap::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:radial-gradient(ellipse at center,transparent 58%,light-dark(#5a4a2a1f,#02060e8c))}
+.mapwrap>.mapctl,.mapwrap>.mapinfo{z-index:1}
 .map{display:block;width:100%;height:min(70vh,680px);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .map.drag{cursor:grabbing}
-.map .hatch-line{stroke:var(--map-hatch);stroke-width:.45;fill:none}
-.map .land{fill:var(--map-edge)}
-.map .wash{fill:var(--map-basin);opacity:.62;pointer-events:none}
-.map .soil,.map .basin,.map .origin,.map .cap{pointer-events:none}
-.map .basin{fill:color-mix(in srgb,var(--nap) 22%,transparent)}
-.map .origin{fill:var(--muted);font:700 2.1px var(--sans);opacity:.7}
-.map .gl{stroke:var(--grid);stroke-width:.08;opacity:.7}
-.map .gl0{stroke:var(--grid);stroke-width:.32;opacity:.95}
+.map .land{fill:var(--map-land);stroke:color-mix(in srgb,var(--ink) 10%,transparent);stroke-width:.2}
+.map .basin,.map .origin,.map .cap{pointer-events:none}
+.map .basin{fill:none;stroke:color-mix(in srgb,var(--ink) 14%,transparent);stroke-width:.12;stroke-dasharray:.7 .7}
+.map .origin{fill:var(--muted);font:600 .9px var(--sans);opacity:.5}
+.map .gl{stroke:color-mix(in srgb,var(--ink) 9%,transparent);stroke-width:.07}
+.map .gl0{stroke:color-mix(in srgb,var(--ink) 16%,transparent);stroke-width:.16}
 .map .ax{fill:var(--muted);font:600 1.1px var(--sans)}
-.map .v{fill:var(--other);stroke:color-mix(in srgb,var(--ink) 22%,transparent);stroke-width:.07;paint-order:stroke fill}
+.map .v{fill:var(--map-other)}
 .map .v.ours{fill:var(--lapis)}
 .map .v.me{fill:var(--lapis);stroke:var(--alarm);stroke-width:.22}
 .map .v.ally{fill:var(--ally)}
@@ -267,7 +272,9 @@ td.r,th.r{text-align:right}
 .map .claim{fill:none;stroke:var(--lapis);stroke-width:.14;stroke-dasharray:.3 .2}
 .map .mark{stroke:var(--alarm);stroke-width:.16;fill:none}
 .map:focus{outline:2px solid var(--lapis);outline-offset:-2px}
-.map .lbl{font:700 .7px var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--map-edge);stroke-width:.22px}
+.map .lbl{font:700 .7px var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--map-sky1);stroke-width:.22px}
+.map .lbl.tag{font-size:calc(var(--label-size,.92px) * 1.25);letter-spacing:.02em}
+.map .lbl.tag.own{fill:var(--lapis)}
 .map .lbl.ours{fill:var(--lapis)}
 .map .atk{stroke:var(--alarm);stroke-width:.14;stroke-dasharray:.5 .3;fill:none}
 .map .ring{fill:none;stroke:var(--alarm);stroke-width:.18}
@@ -311,9 +318,9 @@ td.r,th.r{text-align:right}
 /* Kaart: kleurmodi, filters, markering, lagen, bereik en meten */
 :root{--p0:light-dark(#c8392b,#ff6b5e);--p1:light-dark(#d9480f,#ffa94d);--p2:light-dark(#2b8a3e,#69db7c);--p3:light-dark(#0c8599,#3bc9db);--p4:light-dark(#6741d9,#b197fc);--p5:light-dark(#c2255c,#f783ac);--p6:light-dark(#8a5a2b,#d0a072);--p7:light-dark(#5c940d,#c0eb75);--p8:light-dark(#9c36b5,#e599f7);--p9:light-dark(#343a40,#f1f3f5);--t2:light-dark(#1971c2,#74c0fc);--t6:light-dark(#a88a00,#ffe066);--chg-new:var(--p2);--intel:var(--p4)}
 .map .v.p0{fill:var(--p0)}.sw.p0{background:var(--p0)}.map .v.p1{fill:var(--p1)}.sw.p1{background:var(--p1)}.map .v.p2{fill:var(--p2)}.sw.p2{background:var(--p2)}.map .v.p3{fill:var(--p3)}.sw.p3{background:var(--p3)}.map .v.p4{fill:var(--p4)}.sw.p4{background:var(--p4)}.map .v.p5{fill:var(--p5)}.sw.p5{background:var(--p5)}.map .v.p6{fill:var(--p6)}.sw.p6{background:var(--p6)}.map .v.p7{fill:var(--p7)}.sw.p7{background:var(--p7)}.map .v.p8{fill:var(--p8)}.sw.p8{background:var(--p8)}.map .v.p9{fill:var(--p9)}.sw.p9{background:var(--p9)}
-.map .v.rest{fill:var(--other)}.sw.rest{background:var(--other)}.map .v.solo{fill:var(--other);opacity:.45}.sw.solo{background:var(--other);opacity:.45}.sw.ours{background:var(--lapis)}.sw.natar{background:var(--natar)}
-.map .v.act-grow{fill:var(--p2)}.sw.act-grow{background:var(--p2)}.map .v.act-flat{fill:var(--other)}.sw.act-flat{background:var(--other)}.map .v.act-shrink{fill:var(--p1)}.sw.act-shrink{background:var(--p1)}.map .v.act-idle{fill:var(--p0)}.sw.act-idle{background:var(--p0)}.map .v.act-unk{fill:var(--other);opacity:.4}.sw.act-unk{background:var(--other);opacity:.4}
-.map .v.t1{fill:var(--p0)}.sw.t1{background:var(--p0)}.map .v.t2{fill:var(--t2)}.sw.t2{background:var(--t2)}.map .v.t3{fill:var(--p2)}.sw.t3{background:var(--p2)}.map .v.t6{fill:var(--t6)}.sw.t6{background:var(--t6)}.map .v.t7{fill:var(--p4)}.sw.t7{background:var(--p4)}.map .v.t8{fill:var(--p1)}.sw.t8{background:var(--p1)}.map .v.t9{fill:var(--p3)}.sw.t9{background:var(--p3)}.map .v.t5{fill:var(--natar)}.sw.t5{background:var(--natar)}.map .v.t0{fill:var(--other)}.sw.t0{background:var(--other)}
+.map .v.rest{fill:var(--map-other)}.sw.rest{background:var(--map-other)}.map .v.solo{fill:var(--map-other);opacity:.5}.sw.solo{background:var(--map-other);opacity:.5}.sw.ours{background:var(--lapis)}.sw.natar{background:var(--natar)}
+.map .v.act-grow{fill:var(--p2)}.sw.act-grow{background:var(--p2)}.map .v.act-flat{fill:var(--map-other)}.sw.act-flat{background:var(--map-other)}.map .v.act-shrink{fill:var(--p1)}.sw.act-shrink{background:var(--p1)}.map .v.act-idle{fill:var(--p0)}.sw.act-idle{background:var(--p0)}.map .v.act-unk{fill:var(--map-other);opacity:.45}.sw.act-unk{background:var(--map-other);opacity:.45}
+.map .v.t1{fill:var(--p0)}.sw.t1{background:var(--p0)}.map .v.t2{fill:var(--t2)}.sw.t2{background:var(--t2)}.map .v.t3{fill:var(--p2)}.sw.t3{background:var(--p2)}.map .v.t6{fill:var(--t6)}.sw.t6{background:var(--t6)}.map .v.t7{fill:var(--p4)}.sw.t7{background:var(--p4)}.map .v.t8{fill:var(--p1)}.sw.t8{background:var(--p1)}.map .v.t9{fill:var(--p3)}.sw.t9{background:var(--p3)}.map .v.t5{fill:var(--natar)}.sw.t5{background:var(--natar)}.map .v.t0{fill:var(--map-other)}.sw.t0{background:var(--map-other)}
 .map .v.mine{stroke:var(--alarm);stroke-width:.2}.map .v.fade{opacity:.15}.map .v.hi{stroke:var(--ink);stroke-width:.14}
 .map .cap{fill:none;stroke:var(--ink);stroke-width:.09;opacity:.55}
 .map.far .cap,.map.far .origin{display:none}
@@ -369,7 +376,7 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - 32px)}
 .gate .lead{text-align:center;opacity:.9;margin-bottom:18px;max-width:52ch;margin-inline:auto}
 .gate-in{width:min(560px,100%)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-.map.far .lbl{display:none}
+.map.far .lbl:not(.tag){display:none}
 .map.static{height:100%;min-height:320px;cursor:pointer;touch-action:auto}
 .hero-map .mapwrap{flex:1;display:flex;border-radius:0}
 .map .lbl.late,.late{color:var(--alarm)}

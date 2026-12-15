@@ -8,13 +8,13 @@ function remember(lang) {
   try { localStorage.setItem('allytact.lang', lang); } catch { /* privémodus */ }
   document.cookie = 'allytact-lang=' + lang + '; path=/; max-age=31536000; samesite=lax';
 }
-function visit(lang) {
-  const target = lang === 'en' ? '/' : '/' + lang + '/';
+function visit(lang, target = lang === 'en' ? '/' : '/' + lang + '/') {
   if (target !== location.pathname) location.assign(target + location.hash);
 }
+// Een taalkeuze opent dezelfde pagina in die taal (data-href), anders de hoofdpagina.
 document.querySelector('[data-site-lang]')?.addEventListener('change', e => {
   remember(e.target.value);
-  visit(e.target.value);
+  visit(e.target.value, e.target.selectedOptions[0]?.dataset.href || undefined);
 });
 // Eerste bezoek is Engels op /. Een eerdere keuze (cookie/localStorage) gaat terug naar die taal.
 if (location.pathname === '/' && page === 'en' && !/bot|crawl|spider|slurp/i.test(navigator.userAgent)) {
@@ -263,7 +263,20 @@ if (tour && 'IntersectionObserver' in window) {
     if (active) plays[active.getAttribute('aria-controls')]?.();
   }, { threshold: .25 });
   once.observe(tour);
-} else playDefense();
+} else if (tour) playDefense();
+// Op een onderwerppagina staat één voorbeeld zonder tabs: dat speelt af zodra het in beeld komt.
+const solo = !tour && document.querySelector('.topic-mock');
+if (solo) {
+  const play = () => { playDefense(); playDiscord(); };
+  if ('IntersectionObserver' in window) {
+    const once = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting)) return;
+      once.disconnect();
+      play();
+    }, { threshold: .25 });
+    once.observe(solo);
+  } else play();
+}
 
 // ---- Rekenhulp: looptijd en vertrektijd, met dezelfde regels als de app ----
 const form = document.getElementById('calc');

@@ -141,6 +141,46 @@ try {
   await visitor.waitForFunction(()=>document.documentElement.lang==='de');
   assert.match(await visitor.title(),/Konto/);
   await visitor.close();
+  // Onderwerppagina's: elk adres uit de sitemap bestaat, met eigen canonieke link en geldige gestructureerde gegevens.
+  const sitemap=await (await fetch(base+'/sitemap.xml')).text();
+  const urls=[...sitemap.matchAll(/<loc>https:\/\/www\.allytact\.com(\/[^<]*)<\/loc>/g)].map(m=>m[1]);
+  assert.equal(urls.length,35);
+  const topics=urls.filter(u=>/\/travian-/.test(u));
+  assert.equal(topics.length,25);
+  for(const path of urls){
+    const res=await fetch(base+path);
+    assert.equal(res.status,200,path);
+    const html=await res.text();
+    assert.ok(html.includes('<link rel="canonical" href="https://www.allytact.com'+path+'">'),'canonical '+path);
+    for(const [,json] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(json);
+    if(topics.includes(path)){
+      assert.match(html,/"@type":"FAQPage"/,path);
+      assert.equal((html.match(/<h1>/g)||[]).length,1,path);
+    }
+  }
+  await page.goto(base+'/nl/',{waitUntil:'networkidle'});
+  assert.equal(await page.locator('#gidsen a').count(),5);
+  for(const width of [320,820,1440]){
+    await page.setViewportSize({width,height:900});
+    for(const path of topics){
+      await page.goto(base+path,{waitUntil:'load'});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'layout '+path+' at '+width);
+    }
+  }
+  await page.setViewportSize({width:1280,height:900});
+  await page.goto(base+'/nl/travian-looptijd-berekenen/',{waitUntil:'networkidle'});
+  await page.selectOption('#calc [name=tribe]','3');
+  await page.selectOption('#calc [name=unit]','3');
+  await page.fill('#calc [name=from]','0|0');
+  await page.fill('#calc [name=to]','38|0');
+  await page.fill('#calc [name=ts]','10');
+  assert.equal(await page.innerText('[data-out=travel]'),'1:22:06');
+  await page.selectOption('[data-site-lang]','de');
+  await page.waitForURL(/\/de\/travian-laufzeit-rechner\/$/);
+  await page.goto(base+'/es/travian-bot-discord/',{waitUntil:'networkidle'});
+  await page.locator('.topic-mock').scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>document.querySelector('[data-reply]').classList.contains('on'),null,{timeout:8000});
+  assert.match(await page.innerText('.crumbs'),/Bot de Discord para Travian/);
   assert.deepEqual(errors,[]);
   console.log('Verkoopsite, mobiele navigatie, FAQ, prijs, registratie zonder configuratie en interactieve demo geslaagd.');
 } finally {
