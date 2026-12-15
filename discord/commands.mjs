@@ -21,7 +21,8 @@ const village=str('dorp',text('o.village'),40,true,true);
 const reference=str('code',text('o.code'),40,true,true);
 const resources=Object.entries(resourceNames).map(([k,v])=>num(v,text('o.amount',l=>({res:resWord(l,k)}))));
 const options={
-  koppel:[str('code',text('o.linkCode'),32,false),str('spelernaam',text('o.player'),40,false)],
+  // Ruim genoeg voor een servercode uit het online dashboard (alliantie-ID, punt, sleutel: 61 tekens).
+  koppel:[str('code',text('o.linkCode'),80,false),str('spelernaam',text('o.player'),40,false)],
   operaties:[{...reference,required:false},{...village,required:false},str('looptijd',text('o.duration'),12,false),num('vertraging',text('o.delay'),false,0,3600),
     {...choice('golf',text('o.wave'),{opruimen:'wave.opruimen',kata:'wave.kata',verovering:'wave.verovering',nep:'wave.nep'}),required:false}],
   oproep:[village,str('aankomst',text('o.arrival',null,'o.time'),19),num('verdedigers',text('o.want')),num('graan',text('o.cropNeed'))],

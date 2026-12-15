@@ -2,6 +2,7 @@
 // en een database in het geheugen met hetzelfde revisieslot als Supabase.
 import assert from 'node:assert/strict';
 import { createBot } from '../discord/bot.mjs';
+import { command } from '../discord/commands.mjs';
 import { discordApi } from '../cloud/discord.mjs';
 import { emptyState,addPlayer,put,member,writeState } from '../cloud/workspace.mjs';
 
@@ -116,6 +117,8 @@ try {
   await test('een servercode koppelt de server pas met het recht Server beheren, één keer en per alliantie',async()=>{
     serverCode=(await dash(A,leaderOf(A),{action:'server'})).code;
     assert.match(serverCode,/^1{8}-.*\.[A-F0-9]{24}$/);
+    const field=command.options.find(o=>o.name==='koppel').options.find(o=>o.name==='code');
+    assert.ok(field.max_length>=serverCode.length,'Discord laat de hele servercode toe');
     assert.ok(!JSON.stringify(store.teams.get(A).state).includes(serverCode.split('.')[1]),'alleen een vingerafdruk in de database');
     assert.match(text(await ev('overzicht')),/nog niet aan een alliantie gekoppeld/);
     assert.match(text(await ev('help',{},{locale:'en-US'})),/\/alliance link/);
