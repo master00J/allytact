@@ -324,6 +324,30 @@ test('Discord appears online only with a bot app ID, and its route needs a login
   assert.equal(res.statusCode,401);
 });
 
+test('Every module the Vercel function imports is uploaded, so .vercelignore cannot break the API',async()=>{
+  const {readFileSync,existsSync} = await import('node:fs');
+  const {dirname,join,relative,normalize} = await import('node:path');
+  const root = (await import('node:url')).fileURLToPath(new URL('..',import.meta.url));
+  const rules = readFileSync(join(root,'.vercelignore'),'utf8').split(/\r?\n/).map(r=>r.trim()).filter(r=>r && !r.startsWith('#'));
+  const glob = r => new RegExp('^'+r.replace(/[.+^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'[^/]*')+(r.endsWith('/')?'':'$'));
+  const ignored = file => rules.some(r=>glob(r).test(file) || r.endsWith('/') && file.startsWith(r));
+  const seen = new Set(), queue = ['api/[action].js'];
+  while (queue.length) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    assert.ok(!ignored(file),file+' is imported by the API but excluded in .vercelignore');
+    const source = readFileSync(join(root,file),'utf8');
+    for (const [,spec] of source.matchAll(/(?:from|import\()\s*'(\.{1,2}\/[^']+)'/g)) {
+      const next = normalize(join(dirname(file),spec)).replaceAll('\\','/');
+      assert.ok(existsSync(join(root,next)),next+' does not exist');
+      queue.push(next);
+    }
+  }
+  assert.ok(seen.has('cloud/discord.mjs') && seen.has('discord/cards.mjs'));
+  assert.ok(ignored('discord/gateway.mjs') && ignored('server.mjs'),'local-only code stays off Vercel');
+});
+
 test('A misconfigured server key blocks signup without leaking database errors',async()=>{
   const env={SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:'sb_publishable_public',SUPABASE_SERVICE_ROLE_KEY:'unusable'};
   const connect=()=>({from:()=>({select:()=>({limit:()=>({error:{message:'unusable'}})})})});

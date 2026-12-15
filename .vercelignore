@@ -4,7 +4,13 @@ data/
 test/
 *.bat
 *.cmd
-discord/
+discord/service.mjs
+discord/secret.mjs
+discord/gateway.mjs
+discord/bot.mjs
+bot.js
+bot.env.example
+start.sh
 beheer.mjs
 server.mjs
 dist/
