@@ -293,7 +293,7 @@ try {
     const world={villages:[[14,9,1,777,'Thuis',501,'Ada',0,'',300,1],[15,9,1,778,'Ander',999,'Bob',0,'',300,1]]};
     const host='ts1.x1.europe.travian.com';
     const [p]=viewOf(db,world,at,host).departures('m1');
-    assert.equal(p.link,'https://'+host+'/build.php?newdid=777&id=39&tt=2&x=20&y=20&troop[t8]=40&troop[t11]=1&c=3&gid=16&eventType=3');
+    assert.equal(p.link,'https://'+host+'/build.php?newdid=777&gid=16&tt=2&x=20&y=20&troop[t8]=40&troop[t11]=1&c=3&eventType=3');
     assert.equal(gameButton(p.link)[0].style,5);
     assert.match(gameButton(p.link)[0].url,/troop%5Bt8%5D=40/);
     assert.equal(viewOf(db,world,at,'').departures('m1')[0].link,'');

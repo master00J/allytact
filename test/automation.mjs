@@ -29,7 +29,7 @@ await test('overname slaat wachtenden over en koppelt exact één keer per spele
 });
 await test('spelknoppen navigeren alleen naar de geconfigureerde wereld en vullen alleen coördinaten in',()=>{
   const world='ts8.x1.international.travian.com';
-  for (const [k,v] of [['tile','position_details.php?'],['market','build.php?gid=17&t=5&'],['rally','build.php?id=39&tt=2&']]) {
+  for (const [k,v] of [['tile','position_details.php?'],['market','build.php?gid=17&t=5&'],['rally','build.php?gid=16&tt=2&']]) {
     assert.equal(gameLink(world,k,42,-5),'https://'+world+'/'+v+'x=42&y=-5');
   }
   assert.equal(gameLink('travian.com.example','tile',0,0),'');

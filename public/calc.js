@@ -65,10 +65,12 @@ const UNIT_SHORT = {
 
 // Alleen gewone links. De gebruiker opent zelf de pagina en beslist in het spel.
 // https://support.travian.com/en/articles/157-in-game-links-you-can-use
+// De verzamelplaats gaat via het gebouwtype (gid=16), niet via het bouwplaatsnummer (id=39):
+// in een echte wereld stuurde id=39 de speler door naar /resources, gid=16 opende de juiste pagina.
 export function gameLink(host, type, x, y) {
   if (!/^(?:[a-z0-9-]+\.)+travian\.com$/i.test(host || '')) return '';
   if (![x,y].every(v => Number.isInteger(v) && Math.abs(v)<=200)) return '';
-  const paths = { tile:'position_details.php?', market:'build.php?gid=17&t=5&', rally:'build.php?id=39&tt=2&' };
+  const paths = { tile:'position_details.php?', market:'build.php?gid=17&t=5&', rally:'build.php?gid=16&tt=2&' };
   if (!Object.hasOwn(paths,type)) return '';
   return 'https://' + host + '/' + paths[type] + 'x=' + x + '&y=' + y;
 }
@@ -86,7 +88,7 @@ export function sendLink(host, { x, y, move = 'reinforce', units = [], hero = 0,
     if (v > 0 && v <= 1e9) parts.push('troop[t' + (i + 1) + ']=' + v);
   });
   if (Number(hero) > 0) parts.push('troop[t11]=1');
-  parts.push('c=3', 'gid=16', 'eventType=' + MOVES[move]);
+  parts.push('c=3', 'eventType=' + MOVES[move]);
   const url = base + '&' + parts.join('&');
   return withVillage(url, did);
 }

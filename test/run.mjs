@@ -276,12 +276,12 @@ Settler 0`);
 await t('spellink naar de verzamelplaats met exacte troepen, volgens de officiële linkvorm', () => {
   const host = 'ts1.x1.europe.travian.com';
   assert.equal(C.sendLink(host, { x: 10, y: -5, move: 'attack', units: [0, 0, 0, 0, 0, 0, 2, 40, 0, 0], hero: 1, did: 12345 }),
-    'https://ts1.x1.europe.travian.com/build.php?newdid=12345&id=39&tt=2&x=10&y=-5&troop[t7]=2&troop[t8]=40&troop[t11]=1&c=3&gid=16&eventType=3');
-  assert.equal(C.sendLink(host, { x: 1, y: 2, units: [300] }), 'https://ts1.x1.europe.travian.com/build.php?id=39&tt=2&x=1&y=2&troop[t1]=300&c=3&gid=16&eventType=2');
+    'https://ts1.x1.europe.travian.com/build.php?newdid=12345&gid=16&tt=2&x=10&y=-5&troop[t7]=2&troop[t8]=40&troop[t11]=1&c=3&eventType=3');
+  assert.equal(C.sendLink(host, { x: 1, y: 2, units: [300] }), 'https://ts1.x1.europe.travian.com/build.php?gid=16&tt=2&x=1&y=2&troop[t1]=300&c=3&eventType=2');
   assert.match(C.sendLink(host, { x: 1, y: 2, move: 'raid' }), /eventType=4$/);
   assert.equal(C.sendLink('evil.example.com', { x: 1, y: 2 }), '');
   assert.equal(C.sendLink(host, { x: 1, y: 2, move: 'steal' }), '');
-  assert.equal(C.sendLink(host, { x: 1, y: 2, units: [-4, 1.7, 'x'] }), 'https://ts1.x1.europe.travian.com/build.php?id=39&tt=2&x=1&y=2&troop[t2]=1&c=3&gid=16&eventType=2');
+  assert.equal(C.sendLink(host, { x: 1, y: 2, units: [-4, 1.7, 'x'] }), 'https://ts1.x1.europe.travian.com/build.php?gid=16&tt=2&x=1&y=2&troop[t2]=1&c=3&eventType=2');
   assert.deepEqual(C.plannedUnits({ u2: 5 }), [0, 5, 0, 0, 0, 0, 0, 0, 0, 0]);
   assert.equal(C.plannedUnits({ units: 5 }), null);
 });
