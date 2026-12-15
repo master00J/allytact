@@ -24,7 +24,7 @@ De server antwoordt in het Nederlands. Bij een foutmelding haalt de browser de v
 ## 2. Supabase
 
 1. Maak voor de test een eigen leeg Supabase-project. Kies een passende regio en bewaar het databasewachtwoord in een wachtwoordmanager.
-2. Open **SQL Editor** en voer [de migratie](supabase/migrations/20261214104243_allytact.sql) één keer uit. Gebruik een apart project voor productie. Beide tabellen gebruiken Row Level Security en staan geen directe toegang toe vanuit een browser. De API controleert het geverifieerde account, het lidmaatschap, de abonnementsstatus en de spelrol.
+2. Open **SQL Editor** en voer [de migratie](supabase/migrations/20261214104243_allytact.sql) één keer uit. Gebruik je Discord, voer dan daarna ook [de Discord-migratie](supabase/migrations/20261215120000_discord.sql) uit. Gebruik een apart project voor productie. Beide tabellen gebruiken Row Level Security en staan geen directe toegang toe vanuit een browser. De API controleert het geverifieerde account, het lidmaatschap, de abonnementsstatus en de spelrol.
 3. Schakel in **Authentication → Providers** e-mail en nieuwe registraties in. Gebruik eenmalige codes van 6 tot 10 cijfers. Laat anoniem inloggen uit. Stel bij **URL Configuration** de Site URL in voor deze omgeving.
 4. Zet in de e-mailsjablonen **Confirm signup** en **Magic Link** een code. Gebruik het [Allytact-sjabloon](supabase/templates/sign-in.html) voor beide e-mails. Kies als onderwerp **Je inlogcode voor Allytact**. De website verwacht dat de speler de code invoert. De korte HTML hieronder werkt ook.
 5. Richt voor externe gebruikers een eigen SMTP-afzender in. Controleer verzendlimieten en test met een adres buiten je projectteam. Stel de geldigheid van een code bijvoorbeeld in op 10 minuten.
@@ -93,6 +93,7 @@ Stel onder **Settings → Environment Variables** per omgeving de waarden hieron
 | `STRIPE_SECRET_KEY` | Server-API-sleutel van de juiste Stripe-omgeving |
 | `STRIPE_PRICE_ID` | De maandprijs met voorvoegsel `price_` |
 | `STRIPE_WEBHOOK_SECRET` | Ondertekeningssleutel met voorvoegsel `whsec_` |
+| `DISCORD_APP_ID` | Optioneel: het Application ID van de Allytact-bot. Zonder deze waarde blijft Discord online verborgen. Zie stap 6 |
 
 [vercel.json](vercel.json) zet `NODEJS_HELPERS` op `0` zodat de Node-functie de onbewerkte webhook-body kan lezen. Controleer dat dezelfde waarde in Vercel niet is overschreven. Deploy opnieuw na configuratiewijzigingen. Het standaardbeveiligingsbeleid staat verbindingen toe met `https://*.supabase.co`. Pas `connect-src` aan bij gebruik van een eigen Supabase-domein.
 
@@ -109,6 +110,44 @@ Voor de externe controles moet de URL bereikbaar zijn. Een afgeschermde Vercel-p
 - Test in Stripe-sandbox een abonnement, een betaling, een mislukte verlenging en opzegging. Controleer webhooks op HTTP 200, de prijs op de factuur, de einddatum en het klantportaal. Zet pas daarna de productieprijs, live-sleutel en live-webhook in de productieomgeving.
 - Vul de juridische informatie aan met de bedrijfsnaam, contactgegevens, toepasselijke verkoopvoorwaarden, bewaartermijnen, privacyrechten en opzeggingsinformatie. [De privacypagina](web/privacy.html) beschrijft de technische gegevensstromen. Controleer btw, toestemmingen en de voorwaarden voor commercieel gebruik van de Travian-naam en kaartgegevens.
 - Stel back-ups en monitoring in. Spreek een procedure af voor verwijdering van accounts, eigendomsoverdracht en het bewaren of verwijderen van verlopen allianties. De applicatie verwijdert een werkruimte na de proefperiode niet automatisch.
+
+## 6. Discord-bot
+
+Eén Allytact-bot bedient alle allianties. Vercel houdt geen vaste verbinding met Discord open, dus de bot draait als apart Node.js-proces op een eigen server, bijvoorbeeld een Pterodactyl-server. Hij gebruikt dezelfde Supabase-database als de website. Leiders maken geen eigen bot en zien nooit een token.
+
+### Database
+
+Voer in de SQL Editor [de Discord-migratie](supabase/migrations/20261215120000_discord.sql) één keer uit, na de eerste migratie. De tabel `discord_guilds` legt per alliantie één Discord-server vast en bewaart wat de bot over die server bijhoudt: kanalen, rollen, status en verzonden berichten. Net als de andere tabellen is hij niet bereikbaar vanuit een browser.
+
+### Discord-applicatie
+
+1. Maak in de [Discord Developer Portal](https://discord.com/developers/applications) een applicatie **Allytact**. Gebruik een aparte applicatie voor tests.
+2. Open **Bot**. Maak een token via **Reset Token** en bewaar het in een wachtwoordmanager. Laat de drie Privileged Gateway Intents uit. Laat **Public Bot** aan, zodat leiders de bot aan hun eigen server kunnen toevoegen, en **Requires OAuth2 Code Grant** uit.
+3. Open **Installation**. Zet **Guild Install** aan; User Install is niet nodig. Laat het veld **Interactions Endpoint URL** onder General Information leeg: de bot ontvangt commando's via de [Discord Gateway](https://docs.discord.com/developers/events/gateway).
+4. Kopieer het **Application ID** onder General Information. Zet het in Vercel als `DISCORD_APP_ID` en deploy opnieuw. Daarna verschijnt het tabblad Discord in het online dashboard. Het dashboard maakt zelf de uitnodiging met de rechten Kanalen bekijken, Berichten versturen en Links insluiten.
+
+Discord laat een niet-geverifieerde bot op maximaal 100 servers toe. Vraag de verificatie aan in de Developer Portal zodra je richting die grens gaat.
+
+### Bot-server
+
+Gebruik Node.js 24, bij Pterodactyl een Node.js-egg met een Node 24-image. Zet de projectbestanden in de servermap, zonder `node_modules`, `dist`, `data` en `.env`-bestanden. Installeer de bibliotheken met `npm ci --omit=dev` en start met `node bot.js`. Zet de instellingen als omgevingsvariabelen in het panel, of in een bestand `.env` naast `bot.js` volgens [bot.env.example](bot.env.example).
+
+| Naam | Waarde |
+| --- | --- |
+| `DISCORD_TOKEN` | Het bottoken uit de Developer Portal |
+| `SUPABASE_URL` | Dezelfde project-URL als in Vercel |
+| `SUPABASE_SERVICE_ROLE_KEY` | Dezelfde secret key als in Vercel |
+
+- Laat precies één bot tegelijk met dezelfde database werken. Twee processen kunnen meldingen dubbel versturen. Stop de bot op de server voordat je met dezelfde gegevens op je eigen pc test.
+- De secret key geeft volledige toegang tot de database. Beveilig de server, geef panel- en SFTP-toegang alleen aan vertrouwde beheerders en zet de sleutel en het token nooit in Git.
+- Na het starten toont de console `Allytact-bot online als … Gekoppelde servers: …`. Het token en de databasesleutel komen niet in de logboeken.
+- Bij een update vervang je de bestanden, voer je opnieuw `npm ci --omit=dev` uit en herstart je de bot. Het commando `/alliantie` wordt bij elke start bijgewerkt.
+
+### Een alliantie koppelt Discord
+
+De leider kiest in het dashboard **Discord → Bot toevoegen aan Discord** en daarna **Servercode maken**. Iemand met het recht **Server beheren** gebruikt in Discord `/alliantie koppel` (Engels: `/alliance link`) met die code. Een servercode werkt één keer en 30 minuten. De database bewaart alleen een vingerafdruk van servercodes en persoonlijke codes. Een Discord-server hoort bij één alliantie en een alliantie bij één server. Daarna kiest de leider de kanalen en maken leden hun eigen Discord-code, zoals in de [lokale versie](README.md#discord-instellen).
+
+De bot kijkt elke vijf seconden welke allianties zijn gewijzigd en verstuurt dan de meldingen. Een testbericht of direct gedeeld onderwerp uit het dashboard komt in een wachtrij die de bot binnen enkele seconden afhandelt. De bot geeft elke minuut een teken van leven. Na 2,5 minuut zonder teken toont het dashboard dat de bot even niet bereikbaar is. Zonder actief abonnement verstuurt de bot niets en verwijst hij naar Mijn account. Met **Koppeling wissen** maakt de leider de server weer vrij; de bot zelf verwijdert hij via Discord.
 
 ## Bestaande lokale alliantie overzetten
 
@@ -127,5 +166,5 @@ De import weigert een reeds gewijzigde doelalliantie. De eigenaar behoudt de toe
 
 - Het online dashboard hergebruikt de spelregels en rechten van de lokale tool. De online API gebruikt per alliantie een JSONB-document met een versienummer. Gelijktijdige wijzigingen kunnen een 409 geven. Het dashboard haalt dan opnieuw de gegevens op. Stripe gebruikt een aparte revisie.
 - De werkruimte heeft een technische limiet van 3 MB aan seriële JSON. Afgelopen oproepen, operaties, verzoeken, taken, afspraken, stemmingen en oude chat worden automatisch opgeruimd volgens de termijnen in de README. Controleer de groei van chat, logboek en opgaven voor intensief gebruik. Splits bij grotere volumes de veelgebruikte collecties op in afzonderlijke tabellen.
-- De server actualiseert de openbare dagkaart op aanvraag. Met een actief dashboard controleert de browser de kaart ieder halfuur en gewone wijzigingen om de 15 seconden. Herhaaltaken worden bijgewerkt bij synchronisatie. De lokale Discord Gateway blijft een apart proces. Er draait geen permanente bot op Vercel.
+- De server actualiseert de openbare dagkaart op aanvraag. Met een actief dashboard controleert de browser de kaart ieder halfuur en gewone wijzigingen om de 15 seconden. Herhaaltaken worden bijgewerkt bij synchronisatie. De Discord-bot draait als apart proces buiten Vercel; zie stap 6.
 - `npm test` voert de lokale tests, de SaaS-tests en de SQL-migratie in tijdelijk PostgreSQL uit. `npm run test:site` en `npm run test:browser` gebruiken Playwright. Installeer zo nodig Chromium met `npx playwright install chromium` of wijs `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` naar een bestaande Chromium-installatie.

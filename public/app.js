@@ -354,7 +354,7 @@ const VIEW_KEYS = [
   ['leden','nav.members'],['grondstoffen','nav.resources'],['diplomatie','nav.diplo'],['doelen','nav.goals'],['rapport','nav.report'],['discord','nav.discord'],['beheer','nav.log']
 ];
 const VIEWS = () => VIEW_KEYS.map(([k, key]) => [k, t(key)]);
-const availableViews = () => VIEWS().filter(([k]) => (!CLOUD || k!=='discord') && (k !== 'beheer' || role() === 'leider'));
+const availableViews = () => VIEWS().filter(([k]) => (!CLOUD || CLOUD.discord || k!=='discord') && (k !== 'beheer' || role() === 'leider'));
 const BOTTOM = ['overzicht','agenda','verdediging','overleg'];
 const V = {};
 

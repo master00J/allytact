@@ -4,9 +4,10 @@ import { database, loadTeam, uuid } from '../cloud/db.mjs';
 import { createTeam, joinTeam, listTeams, dashboard } from '../cloud/teams.mjs';
 import { billingReady, stripeClient, billing, webhook, checkCheckout } from '../cloud/billing.mjs';
 import { getWorld } from '../cloud/maps.mjs';
+import { discordApi } from '../cloud/discord.mjs';
 
-const gets = ['config','teams','sync','world','joincode'];
-const posts = ['create','join','write','rotate','linkcode','backup','checkout','portal','refresh','webhook'];
+const gets = ['config','teams','sync','world','joincode','discord'];
+const posts = ['create','join','write','rotate','linkcode','backup','checkout','portal','refresh','webhook','discord'];
 
 // Fail closed if a privileged key was entered in the public configuration slot.
 function publicKey(env) {
@@ -75,7 +76,7 @@ export function createApi({env=process.env,connect=database,payments=stripeClien
         requireThat(checks.every(r=>!r.error),'De database is tijdelijk niet bereikbaar.',503);
         checkedUntil = Date.now()+60000;
       }
-      return {url:env.SUPABASE_URL,key:env.SUPABASE_ANON_KEY,billing:await canSell(),portal:billingReady(env)};
+      return {url:env.SUPABASE_URL,key:env.SUPABASE_ANON_KEY,billing:await canSell(),portal:billingReady(env),discord:!!env.DISCORD_APP_ID};
     }
     const db = connect(env);
     if (action==='webhook') {
@@ -94,6 +95,7 @@ export function createApi({env=process.env,connect=database,payments=stripeClien
     const team = await loadTeam(db,req.headers['x-alliance-id'],user.id);
     if (['checkout','portal','refresh'].includes(action)) return billing(db,payments(env),env,user,team,action);
     if (action==='world') return getWorld(db,team,user.id,searchParams.get('refresh')==='1');
+    if (action==='discord') return discordApi(db,team,user.id,req.method==='POST'?body:null,env);
     return dashboard(db,team,user.id,action,searchParams,body);
   }
 

@@ -65,7 +65,7 @@ const dashboard = (await read('public/index.html'))
 for (const name of ['app','demo']) {
   await page(name+'/',dashboard.replace('src="app.js"','src="/'+name+'.js"'));
 }
-const styles = await Promise.all(['public/style','public/dashboard','web/app'].map(f=>read(f+'.css')));
+const styles = await Promise.all(['public/style','public/dashboard','public/discord','web/app'].map(f=>read(f+'.css')));
 await writeFile(dest+'dashboard.css',styles.join('\n').replaceAll("url('burcht.svg')","url('/assets/citadel.webp')"));
 await build({entryPoints:['web/account.js','web/app.js','web/demo.js','web/page.js'],bundle:true,plugins:[langPlugin(catalogs)],
   format:'esm',splitting:true,chunkNames:'assets/[hash]',minify:true,target:'es2022',outdir:dest,logLevel:'info'});

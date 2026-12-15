@@ -1,7 +1,7 @@
 // Oefen de echte discord.js-adapter, zonder in te loggen of berichten te sturen.
 import assert from 'node:assert/strict';
 import { Client,Events,PermissionFlagsBits as P,GatewayIntentBits,ChannelType,MessageFlags,Routes } from 'discord.js';
-import { connect } from '../discord/gateway.mjs';
+import { connect,connectAll } from '../discord/gateway.mjs';
 import { message } from '../discord/cards.mjs';
 
 const gid='111111111111111111',appId='222222222222222222',roomId='333333333333333333',roleId='444444444444444444',userId='555555555555555555';
@@ -80,4 +80,39 @@ try {
   assert.equal(calls.at(-1).method,'GET');
   console.log('  ok  Ontdubbeling, bericht bijwerken en rolcontrole vóór een privébericht');
 } finally { await bridge.close(); }
-console.log('\n3 Gateway-tests geslaagd');
+
+// Online versie: één bot, elke server, het commando wereldwijd en alleen in servers.
+{
+  const other='888888888888888888',calls2=[],events2=[];
+  let bot2;
+  const all=await connectAll({token:'test-zonder-netwerk',createClient:options=>{
+    bot2=new Client(options);
+    bot2.isReady=()=>true;
+    bot2.login=async()=>{bot2.user={id:appId,username:'Allytact'};bot2.emit(Events.ClientReady,bot2);};
+    bot2.rest.put=async(path,opts)=>{calls2.push({path,opts,method:'PUT'});return [];};
+    bot2.rest.post=async(path,opts)=>{calls2.push({path,opts,method:'POST'});return {id:roomId};};
+    bot2.rest.patch=async(path,opts)=>{calls2.push({path,opts,method:'PATCH'});return {};};
+    return bot2;
+  },onInteraction:e=>{events2.push(e);return message('Hoi','Antwoord');}});
+  try {
+    await tick();
+    assert.equal(calls2[0].path,Routes.applicationCommands(appId));
+    assert.deepEqual(calls2[0].opts.body[0].contexts,[0],'alleen in servers, niet in privéberichten');
+    assert.ok(all.ready());
+    assert.equal(all.inventory(gid),null,'nog niet op die server');
+    bot2.guilds.cache.set(gid,guild);
+    assert.equal(all.inventory(gid).channels[0].id,roomId);
+    const base={id:'666666666666666667',user:{bot:false,id:userId,username:'Gebruiker'},applicationId:appId,token:'dummy',
+      member:{roles:{cache:new Map()}},commandName:'alliantie',isButton:()=>false,isAutocomplete:()=>false,isChatInputCommand:()=>true,
+      options:{data:[{name:'koppel',options:[{name:'code',value:'abc'}]}]},deferReply:async()=>{}};
+    bot2.emit(Events.InteractionCreate,{...base,guildId:other,memberPermissions:{has:f=>f===P.ManageGuild}});await tick();
+    bot2.emit(Events.InteractionCreate,{...base,guildId:gid,memberPermissions:{has:()=>false}});await tick();
+    bot2.emit(Events.InteractionCreate,{...base,guildId:null});await tick();
+    assert.deepEqual(events2.map(e=>[e.guildId,e.manage]),[[other,true],[gid,false]]);
+    await all.send(gid,roomId,message('Hoi','Proef'),{nonce:['a']});
+    assert.equal(calls2.at(-1).path,Routes.channelMessages(roomId));
+    await assert.rejects(all.send(other,roomId,message('Hoi','Proef')),{code:10003},'geen kanaal van een andere server');
+    console.log('  ok  Online bot: wereldwijd commando, elke server en het recht Server beheren');
+  } finally { await all.close(); }
+}
+console.log('\n4 Gateway-tests geslaagd');

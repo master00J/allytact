@@ -6,8 +6,9 @@
   "description": "Alliantie-hoofdkwartier voor Travian Legends: organiseren en plannen, zonder het spel te automatiseren.",
   "scripts": {
     "start": "node server.mjs",
+    "bot": "node bot.js",
     "stop": "node beheer.mjs stop",
-    "test": "node test/run.mjs && node test/team.mjs && node test/automation.mjs && node test/discord.mjs && node test/gateway.mjs && node --test test/saas.mjs",
+    "test": "node test/run.mjs && node test/team.mjs && node test/automation.mjs && node test/discord.mjs && node test/gateway.mjs && node test/cloudbot.mjs && node --test test/saas.mjs",
     "test:browser": "node test/browser.mjs",
     "herstel": "node beheer.mjs herstel",
     "build": "node web/build.mjs",

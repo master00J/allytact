@@ -75,6 +75,9 @@ export async function dashboard(db,team,userId,action,params,body) {
       row.rev = ++state.rev;
     }
     const response = syncState(state,me,params,team.world);
+    const c = state.discord;
+    response.discordPending = lead && c?.enabled ? Object.values(c.pending || {}).filter(r=>r.until>Date.now()).length : 0;
+    response.discordChat = !!(me.approved && c?.enabled && c.chat);
     if (rev!==state.rev) await saveTeam(db,team);
     return response;
   }

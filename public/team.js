@@ -23,7 +23,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     render();
   };
   const CLOUD = globalThis.allytact;
-  if (!CLOUD) installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,when,render,openForm,fld,opt,toast,button,head,section});
+  if (!CLOUD || CLOUD.discord) installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,when,render,openForm,fld,opt,toast,button,head,section,cloud:!!CLOUD});
   const names = ms => ms.map(m => esc(m.name)).join(', ') || '–';
   const recent = (a,b) => b.at - a.at;
   const posts = () => list('announcements').sort((a,b) => Number(!!b.pinned)-Number(!!a.pinned) || recent(a,b));
@@ -149,7 +149,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
         <div class="row">${button('def-new',icon('verdediging')+t('dash.reportAttack'),'alarm')}${button('quick',icon('plus')+t('dash.quickAdd'),'glass')}</div>
       </div>
         <div class="scoreline">${metric('leden','leden',t('dash.scoreMembers'),ms.length,cap?'/ '+cap:'')}${metric('kaart','dorpen',t('dash.scoreVillages'),vills)}${metric('doelen','doelen',t('dash.scorePop'),pop?N(pop):'–')}${metric('verdediging','verdediging',t('dash.scoreCalls'),openDefense().length)}${metric('aanvallen','aanvallen',t('dash.scoreOps'),openOps().length)}</div>
-      ${!meInfo().vills.length || lead && ms.length === 1 ? `<div class="panel first-steps"><div><b>${t('dash.firstTitle')}</b><p class="muted small">${!meInfo().vills.length ? t('dash.firstVillages') : t('dash.firstMembers')}</p></div><div class="row">${button('profile',t('dash.profile'),'small')}${lead ? (S.idx ? button('import-roster',t('mem.import'),'small') : '') + button('invite',t('invite.title'),'small primary') + (CLOUD ? '' : '<a href="#discord" class="btn small">Discord</a>') : ''}</div></div>` : ''}
+      ${!meInfo().vills.length || lead && ms.length === 1 ? `<div class="panel first-steps"><div><b>${t('dash.firstTitle')}</b><p class="muted small">${!meInfo().vills.length ? t('dash.firstVillages') : t('dash.firstMembers')}</p></div><div class="row">${button('profile',t('dash.profile'),'small')}${lead ? (S.idx ? button('import-roster',t('mem.import'),'small') : '') + button('invite',t('invite.title'),'small primary') + (CLOUD && !CLOUD.discord ? '' : '<a href="#discord" class="btn small">Discord</a>') : ''}</div></div>` : ''}
       <div class="home-grid">
         <div class="panel queue">${section(t('dash.now')+' <span class="counter">'+feed.length+'</span>',link('agenda',t('nav.agenda')))}
           ${feed.length ? feed.slice(0,5).map(dashboardItem).join('') : empty(t('dash.quiet'),t('dash.quietSub'))}

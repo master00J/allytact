@@ -13,7 +13,9 @@ async function localize(s) {
   return out;
 }
 
-export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,when,render,openForm,fld,opt,toast,button,head,section}) {
+// cloud: de online versie met één Allytact-bot. De leider koppelt de server met een servercode;
+// wat het dashboard verstuurt, doet de bot binnen enkele seconden.
+export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,when,render,openForm,fld,opt,toast,button,head,section,cloud=false}) {
   let state,owner,loading,error,last=0;
   const leader=()=>role()==='leider';
   const self=()=>S.scope+'|'+S.me;
@@ -30,6 +32,14 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       <li><b>${t('dc.linkH')}</b><p>${t('dc.linkP',{cmd:code('koppel')})}</p></li>
     </ol>
     <p class="note small">${t('dc.keepLocal')}</p></div>`;
+  const cloudGuide=()=>`<div class="panel dc-guide">${section(t('dc.start'))}
+    <ol>
+      <li><b>${t('dc.cloud.step1H')}</b><p>${t('dc.cloud.step1P')}</p>${state.invite?link(state.invite,t('action.addBot')):''}</li>
+      <li><b>${t('dc.cloud.step2H')}</b><p>${t('dc.cloud.step2P')}</p>${button('dc-server',t('action.serverCode'),'small primary')}</li>
+      <li><b>${t('dc.cloud.step3H')}</b><p>${t('dc.cloud.step3P',{cmd:code('koppel')})}</p></li>
+      <li><b>${t('dc.channelsH')}</b><p>${t('dc.channelsP')}</p></li>
+      <li><b>${t('dc.linkH')}</b><p>${t('dc.cloud.linkP',{cmd:code('koppel')})}</p></li>
+    </ol></div>`;
   const commands=()=>`<div class="panel">${section(t('dc.cmds'),`<span class="tag dim">${commandList().length}</span>`)}
     <p class="muted small">${t('dc.cmdsP',{cmd:code()})}</p>
     <div class="dc-cmds">${commandList().map(([k,d])=>`<div><code>${esc(k)}</code><span>${esc(d)}</span></div>`).join('')}</div></div>`;
@@ -41,7 +51,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
         ${l.warning?`<p class="note">${esc(l.warning)}</p>`:''}
         ${button('dc-dm',l.dm?t('dc.dmOffBtn'):t('dc.dmOnBtn'),'small')}`:
         `<p>${t('dc.connectCmd',{cmd:code('koppel')})}</p>
-        ${state.online?button('dc-code',t('dc.makeCode'),'primary small',S.me):`<p class="muted small">${t('dc.waitLeader')}</p>`}`}</div>`;
+        ${state.online?button('dc-code',t('dc.makeCode'),'primary small',S.me):`<p class="muted small">${cloud && !state.linked?t('dc.cloud.memberWait'):t('dc.waitLeader')}</p>`}`}</div>`;
   }
   function routes() {
     return `<div class="panel">${section(t('dc.channels'),button('dc-routes',t('dc.setChannels'),'small primary'))}
@@ -69,17 +79,25 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
   }
   function banner() {
     const s=state;
-    const url=s.appId && s.guildId?'https://discord.com/oauth2/authorize?'+new URLSearchParams({client_id:s.appId,guild_id:s.guildId,disable_guild_select:'true',scope:'bot applications.commands',permissions:'19456'}):'';
-    const title=s.demo?t('dc.demoH'):s.offline?t('dc.offlineH'):s.online?s.guildName || t('dc.connected'):s.state==='uitnodigen'?t('dc.inviteH'):s.state==='verbinden'?t('dc.connecting'):s.state==='fout'?t('dc.checkConn'):s.guildId?t('dc.pausedH'):t('dc.connectAlly');
+    const url=cloud?s.invite:s.appId && s.guildId?'https://discord.com/oauth2/authorize?'+new URLSearchParams({client_id:s.appId,guild_id:s.guildId,disable_guild_select:'true',scope:'bot applications.commands',permissions:'19456'}):'';
+    const title=s.demo?t('dc.demoH'):s.offline?t('dc.offlineH'):s.online?s.guildName || t('dc.connected'):s.state==='uitnodigen'?t('dc.inviteH'):s.state==='verbinden'?t('dc.connecting'):
+      s.state==='koppelen'?t('dc.cloud.linkH'):s.state==='gepauzeerd'?t('dc.pausedH'):s.state==='fout'?(cloud?t('dc.cloud.downH'):t('dc.checkConn')):s.guildId?t('dc.pausedH'):t('dc.connectAlly');
     const desc=s.demo?t('dc.demoP'):s.offline?t('dc.offlineP'):s.online?
       t('dc.onlineP',{name:s.botName || t('dc.defaultBot'),cmd:slash(getLang(),'help')}):s.detail || t('dc.leaderManages');
     return `<div class="dc-banner"><span class="dc-icon">${icon('discord')}</span><div><h2>${esc(title)}</h2><p>${esc(desc)}</p></div>
       ${leader() && !s.offline?`<div class="row">
         ${s.state==='uitnodigen' && url?link(url,t('action.inviteBot')):''}
-        ${s.online?button('dc-routes',t('action.manageNotif'),'small'):s.state!=='verbinden'?button('dc-connect',s.guildId?t('action.reconnect'):t('action.connectBot'),'small'):''}
+        ${cloud?(s.online?button('dc-routes',t('action.manageNotif'),'small'):s.state==='gepauzeerd'?button('dc-resume',t('action.resume'),'small'):'')
+          :s.online?button('dc-routes',t('action.manageNotif'),'small'):s.state!=='verbinden'?button('dc-connect',s.guildId?t('action.reconnect'):t('action.connectBot'),'small'):''}
       </div>`:''}</div>`;
   }
   function controls() {
+    if (cloud) {
+      if (!leader() || !state.guildId) return '';
+      return `<div class="panel">${section(t('dc.connection'))}<p class="muted small">${state.guildName?esc(t('dc.cloud.server',{name:state.guildName}))+'<br>':''}${t('dc.guildId',{id:esc(state.guildId)})}</p>
+        ${state.queued?`<p class="muted small">${t('dc.cloud.queued',{n:Number(state.queued)})}</p>`:''}
+        <div class="row">${state.enabled?button('dc-pause',t('action.pause'),'small quiet'):button('dc-resume',t('action.resume'),'small')}${button('dc-forget',t('action.clearLink'),'small quiet')}</div></div>`;
+    }
     if (!leader() || state.offline || !state.guildId) return '';
     return `<div class="panel">${section(t('dc.connection'))}<p class="muted small">${t('dc.guildId',{id:esc(state.guildId)})}<br>${state.tokenEnv?t('dc.tokenEnv'):t('dc.tokenPc')} · ${state.enabled?t('dc.autoOn'):t('dc.autoOff')}</p>
       <div class="row">${state.enabled?button('dc-pause',t('action.pause'),'small quiet'):''}${state.online?button('dc-connect',t('action.changeToken'),'small quiet'):''}${button('dc-forget',t('action.clearLink'),'small quiet')}</div>
@@ -94,12 +112,13 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
   function show() {
     const s=state;
     if (!s) return `<p class="note">${esc(error || t('dc.load'))}</p>`;
+    const manage=leader() && (s.online || cloud && s.linked);
     return `${banner()}
       ${s.online && s.chat?`<p class="note small">${t('dc.chatNote',{cmd:code('overleg')})}</p>`:''}
       ${s.unsent?`<div class="panel first-steps"><div><b>${t('dc.waitingN',{n:s.unsent})}</b><p class="small">${esc(s.error)}</p></div>${button('dc-retry',t('action.retry'),'small')}</div>`:''}
       <div class="grid2 dc-stack">
-        <div class="stack-sm">${s.online && leader()?requests()+routes():leader()?guide():account()}${leader() && s.online?profiles():''}${controls()}</div>
-        <div class="stack-sm">${leader() && s.online?account():!s.online && leader()?preview():''}${commands()}</div>
+        <div class="stack-sm">${manage?requests()+routes():leader()?(cloud?cloudGuide():guide()):account()}${manage?profiles():''}${controls()}</div>
+        <div class="stack-sm">${manage?account():leader()?preview():''}${commands()}</div>
       </div>`;
   }
   async function refresh(force=false) {
@@ -125,7 +144,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     if (!loading && !state && !error) refresh();
     return `<section class="band"><div class="wrap">${head(t('nav.discord'),t('dc.lead'),button('dc-refresh',t('action.refresh'),'small'))}${show()}</div></section>`;
   };
-  setInterval(()=>{if(!document.hidden && page() && Date.now()-last>(['verbinden','uitnodigen'].includes(state?.state)?2500:12000)) refresh();},1500);
+  setInterval(()=>{if(!document.hidden && page() && Date.now()-last>(['verbinden','uitnodigen','koppelen'].includes(state?.state)?(cloud?5000:2500):12000)) refresh();},1500);
   A['dc-refresh']=()=>refresh(true);
   async function act(action,params={},note='') {
     const key=self();
@@ -133,6 +152,22 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     if (key===self() && page()) {loading=null;last=Date.now();state=current;render();if(note) toast(note);if (action==='connect' && !state.online) setTimeout(()=>refresh(true),400);}
   }
   A['dc-retry']=()=>act('retry',{},t('toast.retryQueued')).catch(e=>toast(e.message,'err'));
+  A['dc-resume']=()=>act('resume',{},t('toast.prefSaved')).catch(e=>toast(e.message,'err'));
+  A['dc-server']=async()=>{
+    try {
+      const key=self(),pin=await post({action:'server'});
+      if (key!==self()) return;
+      openForm({title:t('dc.cloud.codeTitle'),submit:t('action.copyCode'),body:`<p>${t('dc.cloud.codeP',{n:pin.minutes,cmd:code('koppel')})}</p>
+        <input id="dc-code" readonly value="${esc(pin.code)}" aria-label="${esc(t('dc.cloud.codeTitle'))}">`,
+        async onSubmit() {
+          $('#dc-code').select();
+          try {await navigator.clipboard.writeText(pin.code);toast(t('toast.codeCopied'));}
+          catch {throw new Error(t('err.copyCodeCtrl'));}
+        }});
+      $('#dc-code').select();
+      refresh(true);
+    } catch(e) { toast(e.message,'err'); }
+  };
   A['dc-dm']=()=>act('dm',{enabled:!state.self.dm},t('toast.prefSaved')).catch(e=>toast(e.message,'err'));
   A['dc-connect']=()=>{
     const s=state;
@@ -147,8 +182,8 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
         finally {const token=$('#dc-token');if(token) token.value='';}
       }});
   };
-  A['dc-pause']=()=>openForm({title:t('action.botPause'),body:`<p>${t('dc.pauseP')}</p>`,submit:t('action.pause'),onSubmit:()=>act('pause')});
-  A['dc-forget']=()=>openForm({title:t('action.clearLink'),danger:true,body:`<p>${t('dc.forgetP')}</p>`,submit:t('action.clearLink'),onSubmit:()=>act('forget')});
+  A['dc-pause']=()=>openForm({title:t('action.botPause'),body:`<p>${cloud?t('dc.cloud.pauseP'):t('dc.pauseP')}</p>`,submit:t('action.pause'),onSubmit:()=>act('pause')});
+  A['dc-forget']=()=>openForm({title:t('action.clearLink'),danger:true,body:`<p>${cloud?t('dc.cloud.forgetP'):t('dc.forgetP')}</p>`,submit:t('action.clearLink'),onSubmit:()=>act('forget')});
   A['dc-unlink']=el=>{
     const memberId=el.dataset.id;
     openForm({title:t('action.unlinkPlayer'),danger:true,body:`<p>${t('dc.unlinkP',{name:`<b>${esc(mname(memberId))}</b>`})}</p>`,submit:t('action.unlink'),onSubmit:()=>act('unlink',{memberId})});
@@ -214,7 +249,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
   };
   A['dc-test']=()=>openForm({title:t('action.testSend'),submit:t('action.sendTest'),
     body:select('channel',t('dc.dest'),channelOptions(),'',t('dc.pickChannel'))+`<p class="note">${t('dc.testNote')}</p>`,
-    onSubmit:fd=>act('test',{channel:fd.channel},t('toast.testSent'))});
+    onSubmit:fd=>act('test',{channel:fd.channel},cloud?t('toast.queued'):t('toast.testSent'))});
   A['dc-share']=()=>{
     const options=[];
     for (const [k,ch] of Object.entries(state.channelsByTopic)) {
@@ -234,7 +269,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       onSubmit(fd) {
         const [topic,id]=fd.item.split(':');
         if(!topic) throw new Error(t('err.needTopic'));
-        return act('share',{topic,id},t('toast.sharedDc'));
+        return act('share',{topic,id},cloud?t('toast.queued'):t('toast.sharedDc'));
       }});
   };
 }

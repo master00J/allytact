@@ -6,7 +6,7 @@ if (!id || !client || !await client.session()) {
   location.replace('/account/');
 } else {
   globalThis.allytact = {
-    prefix:'allytact.'+id+'.', api:(path,body)=>client.api(path,body,id),logout:client.logout
+    prefix:'allytact.'+id+'.', api:(path,body)=>client.api(path,body,id),logout:client.logout,discord:client.discord
   };
   client.auth.onAuthStateChange((event,session)=>{
     if (event==='SIGNED_OUT' || !session) location.replace('/account/');

@@ -6,6 +6,12 @@ import { applyOps, requireThat } from '../domain.mjs';
 import { member } from './workspace.mjs';
 import { result, requireAccess, saveTeam } from './db.mjs';
 
+// De laatst opgehaalde kaart, zonder Travian te bevragen. De bot gebruikt dit; het dashboard ververst.
+export async function storedMap(db,host,offset) {
+  const cached = await result(db.from('day_maps').select('snapshot').eq('source',host+':'+offset).maybeSingle());
+  return cached ? JSON.parse(gunzipSync(Buffer.from(cached.snapshot,'base64')).toString()).world : null;
+}
+
 async function dayMap(db,host,offset,force) {
   const source = host+':'+offset;
   const dayAt = (ms=Date.now())=>gameDay(ms,offset);

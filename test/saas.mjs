@@ -48,6 +48,38 @@ test('The migration isolates both tables from browser roles and limits creation 
   } finally { await pg.close(); }
 });
 
+test('Discord links: one server per alliance, one alliance per server, gone with the alliance and closed to browsers', async()=>{
+  const pg = new PGlite();
+  try {
+    await pg.exec('create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated; create role service_role bypassrls;');
+    for (const file of ['20261214104243_allytact.sql','20261215120000_discord.sql']) {
+      await pg.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
+    }
+    const [a,b] = [randomUUID(),randomUUID()];
+    await pg.exec('set role service_role');
+    const ids = [];
+    for (const [user,code] of [[a,'a'],[b,'b']]) {
+      await pg.exec('reset role');
+      await pg.query('insert into auth.users values($1)',[user]);
+      await pg.exec('set role service_role');
+      const {rows:[team]} = await pg.query(`insert into public.alliances(owner_id,accounts,world,name,tag,state,invite_code)
+        values($1,array[$1]::uuid[],'example','Legio','LEG','{"docs":{}}',$2) returning id`,[user,code]);
+      ids.push(team.id);
+    }
+    const link = (guild,alliance)=>pg.query('insert into public.discord_guilds(guild_id,alliance_id) values($1,$2)',[guild,alliance]);
+    await link('111111111111111111',ids[0]);
+    await assert.rejects(link('111111111111111111',ids[1]),{code:'23505'},'one alliance per server');
+    await assert.rejects(link('222222222222222222',ids[0]),{code:'23505'},'one server per alliance');
+    await assert.rejects(link('discord.gg/abc',ids[1]),{code:'23514'});
+    await pg.query('delete from public.alliances where id=$1',[ids[0]]);
+    assert.equal((await pg.query('select count(*)::int as n from public.discord_guilds')).rows[0].n,0);
+    for (const role of ['anon','authenticated']) {
+      await pg.exec('set role '+role);
+      await assert.rejects(pg.query('select * from public.discord_guilds'),{code:'42501'});
+    }
+  } finally { await pg.close(); }
+});
+
 test('Pending members see only themselves. Removed members lose access and owners stay leaders',()=>{
   const db=emptyState();
   const leadId=addPlayer(db,'founder','Ada',true);
@@ -276,6 +308,20 @@ test('Public config never returns the service key and works with the Vercel dyna
     assert.equal(config.key,key==='sb_publishable_public'?key:undefined);
     assert.ok(!JSON.stringify(config).includes(env.SUPABASE_SERVICE_ROLE_KEY));
   }
+});
+
+test('Discord appears online only with a bot app ID, and its route needs a login',async()=>{
+  const base={SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:'sb_publishable_public',SUPABASE_SERVICE_ROLE_KEY:'sb_secret_example'};
+  const connect=()=>({from:()=>({select:()=>({limit:()=>({data:[]})})}),auth:{getUser:async()=>({data:{user:null},error:{}})}});
+  for (const [env,expected] of [[base,false],[{...base,DISCORD_APP_ID:'700000000000000001'},true]]) {
+    const res={setHeader(){},end(data){this.body=JSON.parse(data);}};
+    await createApi({env,connect})({url:'/api/config',method:'GET',headers:{}},res);
+    assert.equal(res.body.discord,expected);
+    assert.ok(!JSON.stringify(res.body).includes('DISCORD_TOKEN'));
+  }
+  const res={setHeader(){},end(data){this.body=JSON.parse(data);}};
+  await createApi({env:base,connect})({url:'/api/discord',method:'GET',headers:{}},res);
+  assert.equal(res.statusCode,401);
 });
 
 test('A misconfigured server key blocks signup without leaking database errors',async()=>{

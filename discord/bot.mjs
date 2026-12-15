@@ -1,0 +1,314 @@
+// De Allytact-bot voor de online versie. Eén langlopend proces bedient alle allianties: het leest
+// de werkruimtes in Supabase, beantwoordt commando's en knoppen en verstuurt de meldingen.
+// Start met bot.js. Draai er maar één tegelijk, anders kunnen meldingen dubbel aankomen.
+import { log,requireThat } from '../domain.mjs';
+import { hasAccess } from '../cloud/db.mjs';
+import { hash,tidy } from '../cloud/discord.mjs';
+import { TOPICS } from '../public/discord-options.js';
+import { translateServer } from '../public/server-text.js';
+import { viewOf,clean,message } from './cards.mjs';
+import { help } from './commands.mjs';
+import { deliveries } from './plan.mjs';
+import { connectAll,reason,snowflake } from './gateway.mjs';
+import { fresh,replyLang,canUse,respond } from './respond.mjs';
+import { outgoing } from './settings.mjs';
+import { say,botLang,cmd } from './text.mjs';
+
+// Servercode uit het dashboard: alliantie-ID, punt, geheime sleutel.
+export const SERVER_CODE=/^([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-F0-9]{24})$/i;
+const codesIn=state=>({
+  get:pin=>state.secret?.discordCodes?.[hash(pin)],
+  delete:pin=>{ if (state.secret?.discordCodes) delete state.secret.discordCodes[hash(pin)]; }
+});
+const entry=(guildId,allianceId,row={})=>({guildId,allianceId,team:null,receipts:row.receipts || {},failed:new Map(),
+  lastSent:row.status?.lastSent || 0,problem:'',shown:'',unsaved:false});
+
+export function createBot({store,token,adapter=connectAll,now=Date.now,logger=console,every=5000}) {
+  const guilds=new Map(),interactions=new Map(),limited=new Map(),maps=new Map();
+  let api=null,timer=null,running=null,stopped=false,linksAt=0,beatAt=0;
+
+  // De dagkaart uit de database; het dashboard haalt hem op bij Travian.
+  async function mapFor(team) {
+    const offset=team.state.docs.settings?.alliance?.data?.tzOffset || 0;
+    const source=team.world+':'+offset,hit=maps.get(source);
+    if (hit && now()-hit.at<600000) return hit.world;
+    let world=hit?.world || null;
+    try { world=await store.map(team.world,offset) || world; } catch {}
+    maps.set(source,{world,at:now()});
+    return world;
+  }
+  async function sync(force=false) {
+    if (force || !linksAt || now()-linksAt>30000) {
+      const rows=await store.links(),seen=new Set();
+      linksAt=now();
+      for (const r of rows) {
+        seen.add(r.guild_id);
+        if (guilds.get(r.guild_id)?.allianceId!==r.alliance_id) guilds.set(r.guild_id,entry(r.guild_id,r.alliance_id,r));
+      }
+      for (const id of guilds.keys()) if (!seen.has(id)) guilds.delete(id);
+    }
+    const list=[...guilds.values()];
+    const revs=await store.revisions([...new Set(list.map(g=>g.allianceId))]);
+    for (const g of list) {
+      const rev=revs.get(g.allianceId);
+      if (rev===undefined) { guilds.delete(g.guildId);continue; }
+      if (!g.team || g.team.revision+':'+g.team.billing_rev!==rev) g.team=await store.load(g.allianceId);
+    }
+  }
+  // Lees, wijzig en bewaar met de revisie als slot. Bij een gelijktijdige wijziging opnieuw vanaf de database.
+  // Commando's lezen altijd vers (fresh), zodat bijvoorbeeld een net gemaakte code meteen werkt.
+  async function mutate(g,fn,fresh=false) {
+    for (let attempt=0;attempt<4;attempt++) {
+      const team=attempt || fresh || !g.team ? await store.load(g.allianceId) : g.team;
+      requireThat(team,'Deze alliantie bestaat niet meer.',404);
+      let out;
+      try { out=fn(team.state,team) || {}; }
+      catch(e) { g.team=null;throw e; }
+      if (!out.dirty) { g.team=team;return out.value; }
+      try { await store.save(team);team.revision++;g.team=team;return out.value; }
+      catch(e) { g.team=null;if (e.status!==409) throw e; }
+    }
+    requireThat(false,'Iemand heeft net iets gewijzigd. Controleer de nieuwe gegevens en probeer opnieuw.',409);
+  }
+  function context(team,c,e,world,flags) {
+    const state=team.state,t=now();
+    return {db:state,c,v:viewOf(state,world,t,team.world,c.lang || 'nl').as(replyLang(e,c)),now:t,codes:codesIn(state),limited,
+      once(id) {
+        for (const [k,x] of interactions) if (x<=t) interactions.delete(k);
+        return snowflake(id) && !interactions.has(id);
+      },
+      save(){flags.dirty=true;},
+      changed(who,what,label){log(state,who,'settings',what,label);state.rev++;flags.dirty=true;},
+      wrote(){flags.dirty=true;}};
+  }
+  async function linked(g,e) {
+    if (!g.team) g.team=await store.load(g.allianceId);
+    const world=g.team?await mapFor(g.team):null;
+    if (e.autocomplete) {
+      const team=g.team,c=team?.state.discord;
+      if (!c?.enabled || c.guildId!==e.guildId || !hasAccess(team) || !canUse(c,e,snowflake)) return [];
+      return respond(e,context(team,c,e,world,{}));
+    }
+    const result=await mutate(g,(state,team)=>{
+      const c=state.discord,lang=replyLang(e,c),L=(k,vars)=>say(lang,k,vars);
+      if (!c || c.guildId!==e.guildId) return {value:message(L('hq'),L('srv.notLinked',{cmd:cmd(lang,'koppel')}))};
+      requireThat(!(e.cmd==='koppel' && SERVER_CODE.test(String(e.args?.code || '').trim())),'Deze Discord-server is al aan een alliantie gekoppeld.',409);
+      if (!hasAccess(team)) return {value:message(L('hq'),L('expired'))};
+      if (!c.enabled) return {value:message(L('hq'),L('paused'))};
+      if (!canUse(c,e,snowflake)) return {value:message(L('hq'),L('roleCheck'))};
+      const flags={dirty:tidy(state,now())};
+      const value=respond(e,context(team,c,e,world,flags));
+      return {dirty:flags.dirty,value};
+    },true);
+    interactions.set(e.id,now()+900000);
+    return result;
+  }
+  // Een nog niet gekoppelde server: alleen de servercode uit het dashboard werkt hier.
+  async function unlinked(e) {
+    const lang=botLang(e.locale) || 'nl',L=(k,vars)=>say(lang,k,vars);
+    if (e.autocomplete) return [];
+    if (e.cmd==='help') return help(lang);
+    const found=e.cmd==='koppel' && SERVER_CODE.exec(String(e.args?.code || '').trim());
+    if (!found) return message(L('hq'),L('srv.notLinked',{cmd:cmd(lang,'koppel')}));
+    requireThat(e.manage,'Alleen iemand met het recht Server beheren kan deze server koppelen.',403);
+    const tries='server:'+e.userId,recent=(limited.get(tries) || []).filter(t=>now()-t<600000);
+    requireThat(recent.length<6,'Te veel pogingen. Wacht tien minuten.');
+    limited.set(tries,[...recent,now()]);
+    const g=entry(e.guildId,found[1].toLowerCase());
+    const valid=state=>{const s=state?.secret?.discordServer;return !!s && s.until>now() && s.hash===hash(found[2].toUpperCase());};
+    const team=await store.load(g.allianceId);
+    requireThat(team && valid(team.state),'Deze servercode is ongeldig of verlopen.');
+    requireThat(hasAccess(team),'Er is geen actief abonnement. Ga naar je account.',402);
+    await store.link(e.guildId,g.allianceId);
+    let name;
+    try {
+      g.team=team;
+      name=await mutate(g,state=>{
+        requireThat(valid(state),'Deze servercode is ongeldig of verlopen.');
+        delete state.secret.discordServer;
+        const {receipts,...settings}=fresh();
+        state.discord={...settings,guildId:e.guildId,enabled:true,lang};
+        log(state,clean(e.name,60)+' · Discord','settings','Discord-server gekoppeld',clean(api?.inventory(e.guildId)?.guildName,60));
+        state.rev++;
+        return {dirty:true,value:state.docs.settings?.alliance?.data?.name || ''};
+      });
+    } catch(err) {
+      await store.unlink(e.guildId).catch(()=>{});
+      throw err;
+    }
+    limited.delete(tries);
+    guilds.set(e.guildId,g);
+    return message(L('srv.linked',{name:clean(name,50)}),L('srv.linkedP',{cmd:cmd(lang,'koppel')}),[],0x277f78);
+  }
+  async function interact(e) {
+    let lang=botLang(e.locale) || 'nl';
+    try {
+      if (!linksAt) await sync(true);
+      const g=guilds.get(e.guildId);
+      lang=replyLang(e,g?.team?.state.discord);
+      return await (g?linked(g,e):unlinked(e));
+    } catch(err) {
+      return e.autocomplete?[]:message(say(lang,'hq'),err.status && err.status<500?clean(translateServer(err.message,lang)):say(lang,'failed'),[],0xb13c31);
+    }
+  }
+
+  function failedDelivery(g,key,e) {
+    const count=Math.min((g.failed.get(key)?.count || 0)+1,7);
+    g.failed.set(key,{count,until:now()+Math.min(900000,15000*2**count),reason:reason(e)});
+  }
+  async function persist(g) {
+    try { await store.receipts(g.guildId,g.receipts);g.unsaved=false; } catch { g.unsaved=true; }
+  }
+  async function record(g,job,result) {
+    g.receipts[job.key]={messageId:result?.id,channel:job.channel,hash:job.hash,expires:job.expires || undefined,at:now()};
+    g.lastSent=now();
+    g.failed.delete(job.key);
+    await persist(g);
+  }
+  const stillLinked=(g,job)=>{
+    const s=g.team?.state,l=s?.discord?.links?.[job.uid];
+    return !stopped && !!l?.dm && l.memberId===job.memberId && !!s.docs.members?.[job.memberId]?.data?.approved;
+  };
+  // Testberichten en direct delen uit het dashboard.
+  async function outbox(g,inv) {
+    const team=g.team,c=team.state.discord,items=c.outbox.slice(0,10);
+    const v=viewOf(team.state,await mapFor(team),now(),team.world,c.lang || 'nl');
+    for (const item of items) {
+      if (item.action==='retry') { g.failed.clear();g.problem='';continue; }
+      try {
+        const {dest,payload,key,hash:sig}=outgoing(v,c,inv,item);
+        const old=key && g.receipts[key];
+        const id=old?.channel===dest && !old.missing?old.messageId:undefined;
+        const result=await api.send(g.guildId,dest,payload,{nonce:key?[g.guildId,dest,key]:[g.guildId,dest,item.id],id});
+        if (key) await record(g,{key,channel:dest,hash:sig},result);
+        g.lastSent=now();g.problem='';
+      } catch(e) { g.problem=e.status && e.status<500?e.message:reason(e); }
+    }
+    const done=new Set(items.map(i=>i.id));
+    await mutate(g,state=>{
+      const list=state.discord?.outbox;
+      if (!list?.some(i=>done.has(i.id))) return {};
+      state.discord.outbox=list.filter(i=>!done.has(i.id));
+      if (!state.discord.outbox.length) delete state.discord.outbox;
+      return {dirty:true};
+    });
+  }
+  async function pump(g) {
+    const usable=team=>{const c=team?.state.discord;return !!c?.enabled && c.guildId===g.guildId && hasAccess(team);};
+    if (!api?.ready() || !usable(g.team)) return;
+    const inv=api.inventory(g.guildId);
+    if (!inv) return;
+    if (tidy(g.team.state,now(),true)) await mutate(g,state=>({dirty:tidy(state,now())}));
+    if (g.team?.state.discord?.outbox?.length) await outbox(g,inv);
+    const team=g.team,c=team?.state.discord;
+    if (!usable(team)) return;
+    const v=viewOf(team.state,await mapFor(team),now(),team.world,c.lang || 'nl');
+    // Verlopen bewijzen en kaarten in een kanaal dat niet meer voor dit onderwerp gekozen is.
+    let stale=false;
+    for (const [k,r] of Object.entries(g.receipts)) {
+      const topic=k.split(':')[k.startsWith('remind:')?1:0];
+      if (r.expires && r.expires<now() || Object.hasOwn(TOPICS,topic) && c.routes[topic]?.channel!==r.channel) { delete g.receipts[k];stale=true; }
+    }
+    if (stale) await persist(g);
+    let count=0;
+    const pending=new Set();
+    for (const job of deliveries(v,{...c,receipts:g.receipts})) {
+      pending.add(job.key);
+      if (g.failed.get(job.key)?.until>now()) continue;
+      if (++count>12) break;
+      if (job.id && g.receipts[job.key]?.missing) continue;
+      if (job.channel) {
+        const room=inv.channels.find(ch=>ch.id===job.channel);
+        const topic=job.key.startsWith('day:')?'report':job.key.split(':')[job.key.startsWith('remind:')?1:0];
+        if (!room || room.public && !c.routes[topic]?.publicOK) {
+          g.failed.set(job.key,{until:now()+120000,count:1,reason:'Een kanaal is onbereikbaar of openbaar geworden. Controleer en bewaar de kanaalkeuzes opnieuw.'});
+          continue;
+        }
+      }
+      const nonce=[g.guildId,job.channel || job.uid,job.key];
+      let result;
+      try {
+        result=job.uid?await api.dm(g.guildId,job.uid,job.payload,{nonce,roleId:c.roleId,active:()=>stillLinked(g,job)})
+          :await api.send(g.guildId,job.channel,job.payload,{nonce,id:job.id});
+      } catch(e) {
+        if (job.id && e.code===10008) {
+          g.receipts[job.key].missing=true;
+          g.failed.delete(job.key);
+          await persist(g);
+        } else if (job.uid && [10007,50007].includes(e.code)) {
+          g.failed.delete(job.key);
+          await mutate(g,state=>{
+            const l=state.discord?.links?.[job.uid];
+            if (!l || l.memberId!==job.memberId) return {};
+            l.dm=0;l.warning=reason(e);
+            return {dirty:true};
+          }).catch(()=>{});
+        } else failedDelivery(g,job.key,e);
+        continue;
+      }
+      await record(g,job,result);
+    }
+    if (count<=12) for (const k of g.failed.keys()) if (!pending.has(k)) g.failed.delete(k);
+  }
+  // Wat het dashboard over de server toont: kanalen, rollen, status en een teken van leven.
+  async function report() {
+    if (!api?.ready()) return;
+    const at=new Date(now()).toISOString();
+    for (const g of guilds.values()) {
+      if (g.unsaved) await persist(g);
+      const inventory=api.inventory(g.guildId) || {missing:true,guildName:'',channels:[],roles:[]};
+      const first=[...g.failed.values()][0];
+      const status={unsent:g.failed.size,error:first?.reason || g.problem || '',lastSent:g.lastSent || 0,botName:api.botName()};
+      const shown=JSON.stringify([inventory,status]);
+      if (shown===g.shown) continue;
+      await store.status(g.guildId,{inventory,status,seen_at:at});
+      g.shown=shown;
+    }
+    if (now()-beatAt>=60000) { await store.heartbeat([...guilds.keys()],at);beatAt=now(); }
+  }
+  async function run() {
+    if (limited.size>500) for (const [k,t] of limited) if (!t.some(x=>now()-x<600000)) limited.delete(k);
+    try {
+      await sync();
+      for (const g of [...guilds.values()]) {
+        try { await pump(g); }
+        catch(e) { logger.warn('Bezorgen mislukt voor een Discord-server:',e?.code || e?.status || e?.name); }
+      }
+      await report();
+    } catch(e) { logger.warn('Database niet bereikbaar:',e?.status || e?.code || e?.name); }
+  }
+  // Nooit twee rondes tegelijk; wie tijdens een ronde vraagt, wacht op die ronde.
+  function tick() {
+    if (stopped) return Promise.resolve();
+    running ||= run().finally(()=>{running=null;});
+    return running;
+  }
+  async function start() {
+    api=await adapter({token,onInteraction:interact,onStatus:s=>{
+      if (s.state==='online') logger.log('Allytact-bot online als '+s.botName+'. Gekoppelde servers: '+guilds.size+'.');
+      else if (s.detail) logger.warn('Discord: '+s.detail);
+    }});
+    await sync(true).catch(e=>logger.warn('Database niet bereikbaar:',e?.status || e?.code || e?.name));
+    timer=setInterval(tick,every);
+    tick();
+    return api;
+  }
+  async function stop() {
+    stopped=true;
+    clearInterval(timer);
+    await running?.catch(()=>{});
+    await api?.close();
+  }
+  return {start,stop,tick,sync,interact,pump:id=>pump(guilds.get(id)),guilds};
+}
+
+// Start met de omgevingsvariabelen. Het token en de databasesleutel worden nooit gelogd.
+export async function startBot(env=process.env,{logger=console}={}) {
+  const missing=['DISCORD_TOKEN','SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY'].filter(k=>!env[k]?.trim());
+  if (missing.length) throw new Error('Vul eerst in: '+missing.join(', '));
+  const {database}=await import('../cloud/db.mjs');
+  const {discordStore}=await import('../cloud/discord-store.mjs');
+  const bot=createBot({store:discordStore(database(env)),token:env.DISCORD_TOKEN.trim(),logger});
+  await bot.start();
+  return bot;
+}

@@ -13,14 +13,15 @@ npm ci
 npm run dev
 ```
 
-Open [de verkoopsite](http://localhost:3000), [de interactieve demo](http://localhost:3000/demo/) of [Mijn account](http://localhost:3000/account/). De demo heeft geen sleutels nodig. Configureer Supabase voor e-mailcodes en de gedeelde alliantiegegevens. Stripe Checkout en het klantportaal worden actief na het instellen van de prijs, webhook en API-sleutel.
+Open [de verkoopsite](http://localhost:3000), [de interactieve demo](http://localhost:3000/demo/) of [Mijn account](http://localhost:3000/account/). De demo heeft geen sleutels nodig. Configureer Supabase voor e-mailcodes en de gedeelde alliantiegegevens. Stripe Checkout en het klantportaal worden actief na het instellen van de prijs, webhook en API-sleutel. De online versie gebruikt één centrale Discord-bot die als apart proces draait, bijvoorbeeld op een Pterodactyl-server.
 
 | Onderdeel | Locatie |
 | --- | --- |
 | Website, demo, accounts en build | [web](web) |
 | Vercel-functie | [api](api) |
 | Toegang, spelwerelden, import en betalingen | [cloud](cloud) |
-| Supabase-database | [Migratie](supabase/migrations/20261214104243_allytact.sql) |
+| Supabase-database | [Migratie](supabase/migrations/20261214104243_allytact.sql) en [Discord-migratie](supabase/migrations/20261215120000_discord.sql) |
+| Discord-bot voor alle allianties | [bot.js](bot.js) en [discord](discord); installatie in [SAAS.md](SAAS.md#6-discord-bot) |
 | Gedeelde planning en rollen | [domain.mjs](domain.mjs) en [public](public) |
 
 ## Lokale Windows-versie

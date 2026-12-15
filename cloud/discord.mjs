@@ -1,0 +1,172 @@
+// Discord in de online versie: wat het dashboard toont en wat de leider instelt. De bot draait als
+// apart proces (bot.js) en leest deze instellingen uit dezelfde werkruimte. Wat het dashboard wil
+// versturen, zoals een testbericht, komt in een wachtrij die de bot binnen enkele seconden afhandelt.
+import { createHash,randomBytes } from 'node:crypto';
+import { log,requireThat,validId } from '../domain.mjs';
+import { TOPICS } from '../public/discord-options.js';
+import { viewOf } from '../discord/cards.mjs';
+import { fresh,pinCode } from '../discord/respond.mjs';
+import { saveRoutes,review,outgoing } from '../discord/settings.mjs';
+import { member } from './workspace.mjs';
+import { requireAccess } from './db.mjs';
+import { discordStore } from './discord-store.mjs';
+
+export const hash=v=>createHash('sha256').update(String(v)).digest('hex');
+// Zo lang na het laatste teken van leven geldt de bot nog als verbonden.
+const ALIVE=150000;
+const DETAIL={
+  koppelen:'Voeg de bot toe aan je Discord-server en koppel hem met een servercode.',
+  fout:'De Allytact-bot reageert even niet. Meldingen volgen zodra hij terug is.',
+  uitnodigen:'De bot zit niet meer op je Discord-server. Nodig hem opnieuw uit.',
+  gepauzeerd:'Discord is gepauzeerd.',
+  online:'De bot is verbonden.'
+};
+
+// Ruim koppelingen van vertrokken leden, verlopen aanvragen en verlopen codes op.
+// Met dry=true alleen nagaan of er iets op te ruimen valt.
+export function tidy(state,now,dry=false) {
+  const c=state.discord;
+  if (!c) return false;
+  let dirty=false;
+  const drop=(obj,key)=>{dirty=true;if (!dry) delete obj[key];};
+  const valid=id=>!!state.docs.members?.[id]?.data?.approved;
+  for (const [uid,l] of Object.entries(c.links || {})) if (!valid(l.memberId)) drop(c.links,uid);
+  for (const [uid,r] of Object.entries(c.pending || {})) if (r.until<=now || c.links[uid]) drop(c.pending,uid);
+  const codes=state.secret?.discordCodes || {};
+  for (const [k,r] of Object.entries(codes)) if (r.until<=now || !valid(r.memberId)) drop(codes,k);
+  return dirty;
+}
+
+export const inviteUrl=(appId,guildId)=>'https://discord.com/oauth2/authorize?'+new URLSearchParams({
+  client_id:appId,scope:'bot applications.commands',permissions:'19456',...(guildId?{guild_id:guildId,disable_guild_select:'true'}:{})
+});
+
+function summary(state,me,c,row,env,now) {
+  const linked=!!row && row.guild_id===c.guildId;
+  const live=!!row?.seen_at && now-Date.parse(row.seen_at)<ALIVE;
+  const inv=row?.inventory || {},st=row?.status || {};
+  const name=!linked?'koppelen':!live?'fout':inv.missing?'uitnodigen':!c.enabled?'gepauzeerd':'online';
+  const valid=id=>!!state.docs.members?.[id]?.data?.approved;
+  const links=Object.values(c.links || {}).filter(l=>valid(l.memberId));
+  const own=links.find(l=>l.memberId===me.id);
+  const base={cloud:true,offline:false,state:name,online:name==='online',enabled:linked && !!c.enabled,linked,minutes:c.minutes,chat:!!c.chat,lang:c.lang || '',
+    self:own?{name:own.name,dm:!!own.dm,warning:own.warning}:null};
+  if (me.role!=='leider') return base;
+  return {...base,guildName:inv.guildName || '',channels:inv.channels || [],roles:inv.roles || [],detail:DETAIL[name],
+    botName:st.botName || '',appId:env.DISCORD_APP_ID,invite:inviteUrl(env.DISCORD_APP_ID,linked?row.guild_id:''),
+    guildId:linked?row.guild_id:'',roleId:c.roleId,pingRole:c.pingRole,digest:c.digest,reminders:!!c.reminders,
+    channelsByTopic:Object.fromEntries(Object.entries(c.routes || {}).map(([k,r])=>[k,r.channel])),
+    lastSent:st.lastSent || 0,allowRequests:!!c.allowRequests,
+    pending:Object.entries(c.pending || {}).filter(([,r])=>r.until>now).map(([userId,r])=>({...r,userId})),
+    links:links.map(l=>({memberId:l.memberId,name:l.name,dm:!!l.dm,warning:l.warning})),
+    queued:(c.outbox || []).length,unsent:st.unsent || 0,error:st.error || ''};
+}
+
+export async function discordApi(db,team,userId,body,env,{store=discordStore(db),now=Date.now()}={}) {
+  requireAccess(team);
+  requireThat(env.DISCORD_APP_ID,'De Allytact-bot is nog niet beschikbaar.',503);
+  const state=team.state;
+  const me=member(state,state.auth[userId]?.memberId);
+  requireThat(me.approved,'Alleen voor goedgekeurde leden.',403);
+  const c=state.discord || (({receipts,...settings})=>settings)(fresh());
+  let row=await store.guild(team.id);
+  const linked=()=>!!row && row.guild_id===c.guildId;
+  const show=()=>summary(state,me,c,row,env,now);
+  if (!body) return show();
+  const save=async(what,label)=>{
+    state.discord=c;
+    if (what) { log(state,me.name,'settings',what,label);state.rev++; }
+    await store.save(team);
+    team.revision++;
+  };
+  const queue=item=>{
+    c.outbox ||= [];
+    requireThat(c.outbox.length<20,'Er staan al veel berichten klaar. Probeer het zo opnieuw.',429);
+    c.outbox.push({...item,id:randomBytes(6).toString('hex'),at:now});
+  };
+  const target=String(body.memberId || me.id);
+  if (['code','unlink','dm'].includes(body.action)) {
+    requireThat(me.id===target || me.role==='leider' && body.action!=='dm','Je mag alleen je eigen account beheren.',403);
+    const m=validId(target) && state.docs.members?.[target]?.data;
+    requireThat(m?.approved,'Kies een goedgekeurd lid.');
+    const link=Object.entries(c.links).find(([,l])=>l.memberId===target);
+    if (body.action==='code') {
+      requireThat(linked() && c.enabled,'Koppel eerst je Discord-server.');
+      requireThat(!link,'Dit lid is al gekoppeld.');
+      // De database bewaart alleen een vingerafdruk van de code.
+      const codes=state.secret.discordCodes ||= {};
+      for (const [k,r] of Object.entries(codes)) if (r.memberId===target || r.until<now) delete codes[k];
+      const pin=pinCode();
+      codes[hash(pin)]={memberId:target,until:now+900000};
+      await save('Discord-code aangemaakt',m.name);
+      return {code:pin,minutes:15};
+    }
+    requireThat(link,'Dit lid heeft nog geen Discord-koppeling.');
+    if (body.action==='unlink') {
+      delete c.links[link[0]];
+      await save('Discord ontkoppeld',m.name);
+    } else {
+      link[1].dm=body.enabled===true?now:0;
+      delete link[1].warning;
+      await save('Discord-privéberichten '+(link[1].dm?'aan':'uit'),m.name);
+    }
+    return show();
+  }
+  requireThat(me.role==='leider','Dit kan alleen de leider beheren.',403);
+  if (body.action==='server') {
+    requireThat(!row,'Deze alliantie heeft al een Discord-server. Wis eerst die koppeling.',409);
+    const key=randomBytes(12).toString('hex').toUpperCase();
+    state.secret.discordServer={hash:hash(key),until:now+1800000};
+    await save('Discord-servercode aangemaakt');
+    return {code:team.id+'.'+key,minutes:30};
+  }
+  if (body.action==='forget') {
+    if (row) await store.unlink(row.guild_id);
+    row=null;
+    const {receipts,...settings}=fresh();
+    Object.keys(c).forEach(k=>delete c[k]);
+    Object.assign(c,settings);
+    delete state.secret.discordCodes;
+    delete state.secret.discordServer;
+    await save('Discord-koppeling gewist');
+    return show();
+  }
+  requireThat(linked(),'Koppel eerst je Discord-server.');
+  if (body.action==='pause' || body.action==='resume') {
+    const on=body.action==='resume';
+    // Na een pauze komen alleen nieuwe gegevens in de kanalen.
+    if (on && !c.enabled) for (const r of Object.values(c.routes)) r.since=now;
+    c.enabled=on;
+    await save(on?'Discord aangezet':'Discord gepauzeerd');
+    return show();
+  }
+  const inv=row.inventory || {};
+  if (['approve','reject'].includes(body.action)) {
+    const people=Object.entries(state.docs.members || {}).filter(([,d])=>d.data?.approved).map(([id,d])=>({...d.data,id}));
+    const {request,memberId}=review(c,body,people,now);
+    const codes=state.secret.discordCodes || {};
+    if (memberId) for (const [k,r] of Object.entries(codes)) if (r.memberId===memberId) delete codes[k];
+    await save(body.action==='approve'?'Discord-koppeling goedgekeurd':'Discord-aanvraag geweigerd',request.player);
+    return show();
+  }
+  if (body.action==='routes') {
+    saveRoutes(c,body,inv,now);
+    queue({action:'retry'});
+    await save('Discord-kanalen bijgewerkt');
+    return show();
+  }
+  if (body.action==='retry') {
+    queue({action:'retry'});
+    await save();
+    return show();
+  }
+  if (body.action==='test' || body.action==='share') {
+    const test=body.action==='test';
+    // Controleer nu; de bot controleert opnieuw vlak voor het versturen.
+    outgoing(viewOf(state,null,now,team.world,c.lang || 'nl'),c,inv,body);
+    queue(test?{action:'test',channel:body.channel}:{action:'share',topic:body.topic,id:body.id});
+    await save(test?'Discord-test verstuurd':'gedeeld via Discord',test?'Testbericht':TOPICS[body.topic][0]);
+    return show();
+  }
+  requireThat(false,'Onbekende Discord-actie.');
+}
