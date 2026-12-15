@@ -134,7 +134,7 @@ Gebruik Node.js 24, bij Pterodactyl een Node.js-egg met een Node 24-image. Zet d
 
 | Naam | Waarde |
 | --- | --- |
-| `DISCORD_TOKEN` | Het bottoken uit de Developer Portal |
+| `DISCORD_TOKEN` | Het bottoken uit de Developer Portal. `DISCORD_BOT_TOKEN` werkt ook, zoals in veel Pterodactyl-eggs |
 | `SUPABASE_URL` | Dezelfde project-URL als in Vercel |
 | `SUPABASE_SERVICE_ROLE_KEY` | Dezelfde secret key als in Vercel |
 

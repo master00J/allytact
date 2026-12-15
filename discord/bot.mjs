@@ -303,12 +303,14 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
 }
 
 // Start met de omgevingsvariabelen. Het token en de databasesleutel worden nooit gelogd.
+// DISCORD_BOT_TOKEN is dezelfde waarde onder de naam die veel Pterodactyl-eggs gebruiken.
 export async function startBot(env=process.env,{logger=console}={}) {
-  const missing=['DISCORD_TOKEN','SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY'].filter(k=>!env[k]?.trim());
+  const token=(env.DISCORD_TOKEN || env.DISCORD_BOT_TOKEN || '').trim();
+  const missing=[...(token?[]:['DISCORD_TOKEN']),...['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY'].filter(k=>!env[k]?.trim())];
   if (missing.length) throw new Error('Vul eerst in: '+missing.join(', '));
   const {database}=await import('../cloud/db.mjs');
   const {discordStore}=await import('../cloud/discord-store.mjs');
-  const bot=createBot({store:discordStore(database(env)),token:env.DISCORD_TOKEN.trim(),logger});
+  const bot=createBot({store:discordStore(database(env)),token,logger});
   await bot.start();
   return bot;
 }
