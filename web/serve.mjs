@@ -11,6 +11,10 @@ export function serve(handler) {
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Cache-Control','no-store');
     try {
+      if (pathname === '/en' || pathname === '/en/') {
+        res.writeHead(308, { Location: '/' });
+        return res.end();
+      }
       if (pathname.startsWith('/api/')) {
         const invoke = handler || (await import('../api/[action].js')).default;
         return await invoke(req,res);

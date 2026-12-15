@@ -21,6 +21,14 @@ await t('looptijd zonder en met toernooiveld', () => {
   assert.equal(C.travelSec(40, 4, 10), 5 * 3600 + 6000);
   assert.equal(C.travelSec(15, 4, 10), C.travelSec(15, 4, 0));
 });
+await t('afstanden volgen de taal', async () => {
+  const I = await import('../public/i18n.js');
+  await I.setLang('en', { persist: false });
+  assert.equal(C.fmtDec(12.3), '12.3');
+  await I.setLang('nl', { persist: false });
+  assert.equal(C.fmtDec(12.3), '12,3');
+  assert.equal(C.fmtDec(5), '5,0');
+});
 await t('tijdsduur lezen en schrijven', () => {
   assert.equal(C.parseDuration('1:24:30'), 5070);
   assert.equal(C.parseDuration('24:30'), 1470);
@@ -116,7 +124,9 @@ await t('eigen portret voor elke eenheid van elk volk', () => {
   assert.equal(C.findUnit('Eigen snelheid', 1), null);
   assert.match(Art.unitArt(2, 'hero'), /<use href="#ua2-h"\/>/);
 });
-await t('eenheidskenmerken en eigen iconen', () => {
+await t('eenheidskenmerken en eigen iconen', async () => {
+  const I = await import('../public/i18n.js');
+  await I.setLang('nl', { persist: false });
   assert.equal(C.unitKind(6, 0), 'inf');
   assert.equal(C.unitKind(6, 6), 'ram');
   assert.equal(C.unitKind(6, 7), 'cata');
@@ -394,6 +404,13 @@ await t('kaart: kleurmodi, filters, markering, overzicht en dagwijzigingen', asy
   assert.equal(MV.villageClass(V(0, 0, 2, 0, 50, 7), 'other', { mode: 'tribe' }), 't7');
   assert.equal(MV.villageClass(V(0, 0, 2, 0, 50, 4), 'other', { mode: 'tribe' }), 't0');
   assert.equal(MV.villageClass(V(0, 0, 2, 0, 50), 'ally', {}), 'ally');
+  assert.ok(MV.villageSize(20) < MV.villageSize(180) && MV.villageSize(180) < MV.villageSize(1200));
+  const now = Date.now();
+  assert.equal(MV.forceKind({ off: 12000, defInf: 200, defCav: 200 }, now).kind, 'off');
+  assert.equal(MV.forceKind({ off: 100, defInf: 8000, defCav: 8000 }, now).kind, 'def');
+  assert.equal(MV.forceKind({ off: 400, defInf: 400, defCav: 400 }, now).kind, 'mix');
+  assert.equal(MV.forceKind({ off: 12000, defInf: 200, defCav: 200 }, 0).kind, 'stale');
+  assert.ok(MV.forceKind({ off: 50, defInf: 50, defCav: 50 }, now).r < MV.forceKind({ off: 20000, defInf: 20000, defCav: 20000 }, now).r);
   // Filters raken nooit de eigen dorpen; lagen wel.
   const layers = { ours: 1, enemy: 1, other: 0 };
   const opt = { layers, minPop: 100, idleOnly: true, growth };
@@ -427,8 +444,10 @@ await t('elke taal heeft elke tekst, met dezelfde invulvelden', async () => {
 });
 await t('de server kiest zelf de taal, niet het besturingssysteem', async () => {
   const I = await import('../public/i18n.js');
-  assert.equal(I.detectLang(), 'nl');
-  assert.equal(I.getLang(), 'nl');
+  assert.equal(I.DEFAULT_LANG, 'en');
+  assert.equal(I.detectLang(), 'en');
+  await I.setLang('en', { persist: false });
+  assert.equal(I.getLang(), 'en');
 });
 await t('elke servermelding heeft een vertaling', async () => {
   const { SERVER_TEXT, translateServer } = await import('../public/server-text.js');
@@ -486,7 +505,7 @@ await t('website per taal: alles vertaald, met taalverwijzingen', async () => {
   const { translatePage, languagePages } = await import('../web/i18n-build.mjs');
   const { catalogs } = await import('../public/locales.js');
   const { LANGS } = await import('../public/i18n.js');
-  assert.deepEqual(languagePages(LANGS).map(p => p[1]), ['', 'en/', 'de/', 'it/', 'es/']);
+  assert.deepEqual(languagePages(LANGS).map(p => p[1]), ['nl/', '', 'de/', 'it/', 'es/']);
   const html = '<html lang="nl"><head><title data-i18n="site.title">x</title><meta name="description" data-i18n="site.description" data-i18n-days="14" content="x"></head>' +
     '<body><a class="brand" href="/" data-i18n-attr="aria-label:nav.home">A</a><div class="account"><span data-i18n="action.login">x</span></div></body></html>';
   const de = translatePage(html, 'de', 'de/', catalogs, LANGS);
@@ -495,7 +514,9 @@ await t('website per taal: alles vertaald, met taalverwijzingen', async () => {
   assert.match(de, /content="[^"]*14 Tage kostenlos\."/);
   assert.match(de, /aria-label="Allytact-Startseite"/);
   assert.match(de, /<option value="de" selected>Deutsch<\/option>/);
+  assert.match(de, /hreflang="en" href="https:\/\/allytact.com\/"/);
   assert.match(de, /hreflang="es" href="https:\/\/allytact.com\/es\/"/);
+  assert.match(de, /hreflang="x-default" href="https:\/\/allytact.com\/"/);
   assert.match(de, /rel="canonical" href="https:\/\/allytact.com\/de\/"/);
   assert.throws(() => translatePage('<p data-i18n="action.login">a <b>b</b></p>', 'en', 'en/', catalogs, LANGS), /alleen tekst/);
 });

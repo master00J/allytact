@@ -6,6 +6,7 @@
   --lapis-soft:light-dark(#e9f1f5,#264457); --ally:light-dark(#0d7865,#68d3b3); --alarm:light-dark(#bd422e,#ff866b);
   --alarm-soft:light-dark(#fcece6,#4a2d2c); --nap:light-dark(#936424,#eeb878);
   --grid:light-dark(#dedacb,#304753); --ground:light-dark(#f2efe4,#1d3139);
+  --map-basin:light-dark(#e7e2d2,#2a4656); --map-edge:light-dark(#d4cebc,#142632);
   --sans:"Segoe UI Variable","Segoe UI",system-ui,sans-serif; --title:Georgia,"Times New Roman",serif;
   --rail:224px; --pad:clamp(20px,2.4vw,48px); --gold:#f3cb86;
 }
@@ -214,7 +215,6 @@ a.report-row:hover b{color:var(--lapis)}
 .checklist-scroll{max-height:28vh;overflow-y:auto;margin:8px 0 12px}
 .head>p{min-width:min(100%,86ch);max-width:100%;text-wrap:pretty}
 .map .lbl{font-size:var(--label-size,.92px);stroke-width:var(--label-stroke,.22px);stroke-linejoin:round;pointer-events:none}
-.inside .mini-map .map .v{rx:.16px}
 .toast{overflow-wrap:anywhere}
 .toasts{pointer-events:none}
 .toast button{pointer-events:auto}

@@ -2,5 +2,5 @@
 // uit locales.js; web/build.mjs vervangt dit bestand door één los bestand per taal.
 export async function loadCatalog(lang) {
   const { catalogs } = await import('./locales.js');
-  return catalogs[lang] || catalogs.nl;
+  return catalogs[lang] || catalogs.en;
 }

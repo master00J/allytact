@@ -20,7 +20,7 @@ export function stripeClient(env) {
 
 export function checkPrice(price) {
   requireThat(price.active && price.type==='recurring' && price.currency===plan.currency &&
-    price.tax_behavior==='exclusive' && !price.recurring?.trial_period_days &&
+    price.tax_behavior==='inclusive' && !price.recurring?.trial_period_days &&
     price.unit_amount===plan.cents && price.recurring?.interval==='month' &&
     price.recurring.interval_count===1 && price.recurring.usage_type==='licensed' &&
     !price.transform_quantity && price.billing_scheme==='per_unit' && !price.currency_options?.eur?.custom_unit_amount,

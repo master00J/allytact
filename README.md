@@ -1,6 +1,6 @@
 # Allytact.com
 
-Allytact is een online hoofdkwartier voor Travian Legends. De eigenaar start een gratis proefperiode van 14 dagen zonder betaalkaart. Daarna kost één alliantie € 4,99 per maand excl. btw. Leden betalen niets extra.
+Allytact is een online hoofdkwartier voor Travian Legends. De eigenaar start een gratis proefperiode van 14 dagen zonder betaalkaart. Daarna kost één alliantie € 2,99 per maand incl. btw. Leden betalen niets extra.
 
 ## Website en SaaS
 

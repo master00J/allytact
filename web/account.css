@@ -8,7 +8,7 @@
 .box .btn{width:100%;margin-top:20px;min-height:48px;font-size:15px}
 .box button.link{border:0;background:none;font-size:14px;padding:0;margin-top:12px}
 .box small{font-size:13px;color:var(--mute);display:block;margin-top:16px}
-.box .error{color:#ffa799;border-left:3px solid #e18772;margin-top:15px;padding-left:13px}
+.box .error{color:#ffa799;border:1px solid #e18772;margin-top:15px;padding:10px 12px;border-radius:8px}
 .box label{display:block;margin-top:20px;font-size:14px;font-weight:600}
 .box input{display:block;width:100%;font-size:16px;font-weight:400;background:#0a101c;border:1px solid #ffffff3b;border-radius:7px;padding:11px 14px;margin-top:7px}
 .box input::placeholder{color:#8794aa}

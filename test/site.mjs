@@ -17,10 +17,10 @@ try {
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
   for (const width of [320,390,701,820,980,981,1024,1280,1440,1920]) {
     await page.setViewportSize({width,height:900});
-    await page.goto(base,{waitUntil:'networkidle'});
+    await page.goto(base+'/nl/',{waitUntil:'networkidle'});
     await page.evaluate(()=>document.fonts.ready);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'layout at '+width);
-    assert.match(await page.innerText('#prijzen'),/4,99\s+per maand\s+excl\. btw/);
+    assert.match(await page.innerText('#prijzen'),/2,99\s+per maand\s+incl\. btw/);
     if(width===390){
       await page.click('#toggle');
       await page.click('#nav a[href="#faq"]');
@@ -30,7 +30,7 @@ try {
   }
   // Landingspagina: rondleiding met tabs, kaartvoorbeeld, Discord, rekenhulp en prijs per lid.
   await page.setViewportSize({width:1280,height:900});
-  await page.goto(base,{waitUntil:'networkidle'});
+  await page.goto(base+'/nl/',{waitUntil:'networkidle'});
   await page.click('#tab-map');
   assert.ok(await page.isVisible('#pane-map') && await page.isHidden('#pane-def'));
   await page.click('[data-mode="act"]');
@@ -53,10 +53,10 @@ try {
   await page.fill('#calc [name=to]','201|0');
   assert.ok(await page.isVisible('[data-out=bad]'));
   await page.fill('#per-members','10');
-  assert.match(await page.innerText('[data-per-cost]'),/0,50/);
+  assert.match(await page.innerText('[data-per-cost]'),/0,30/);
   await page.click('.actions .gold');
   await page.waitForSelector('.box .info');
-  assert.match(await page.innerText('.box'),/4,99 per maand excl\. btw/);
+  assert.match(await page.innerText('.box'),/2,99 per maand incl\. btw/);
   await page.click('.box a[href="/demo/"]');
   await page.waitForSelector('#map-mini .v');
   for(const [role,name] of Object.entries({max:'Maximus',ida:'Iduna',luna:'Luna',finn:'Fenna',lea:'Aurelia'})) {
@@ -125,12 +125,12 @@ try {
   assert.match(await page.innerText('.box'),/Gratis proefperiode tot/);
   assert.equal(await page.locator('[data-action="checkout"]').count(),0);
   assert.equal(await page.locator('[data-action="portal"]').count(),0);
-  // Een Engelstalige bezoeker komt op de Engelse site, zonder Nederlandse tekst; de taalkeuze blijft bewaard.
-  const visitor=await browser.newPage({locale:'en-GB'});
+  // Eerste bezoek is Engels, ook met een Duitse browser; de taalkeuze blijft bewaard.
+  const visitor=await browser.newPage({locale:'de-DE'});
   visitor.on('pageerror',err=>errors.push(err.message));
   visitor.on('response',r=>{if(r.status()>=400) errors.push(r.url())});
   await visitor.goto(base+'/',{waitUntil:'networkidle'});
-  await visitor.waitForURL(/\/en\/$/);
+  assert.equal(new URL(visitor.url()).pathname,'/');
   assert.equal(await visitor.getAttribute('html','lang'),'en');
   assert.match(await visitor.innerText('h1'),/Lead your alliance/);
   assert.equal(await visitor.locator('script[src*="locales"]').count(),0);

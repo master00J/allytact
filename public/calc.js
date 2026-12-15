@@ -264,6 +264,11 @@ export function fmtNum(n) {
   return Math.round(n).toLocaleString(numberLocale());
 }
 
+export function fmtDec(n, digits = 1) {
+  if (!isFinite(n)) return '–';
+  return Number(n).toLocaleString(numberLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
 // Opzettelijk één ondubbelzinnige regel per melding. Bij relatieve tijden blijft
 // het tijdstip van plakken het uitgangspunt, ook tijdens controle van het voorbeeld.
 export function parseIncoming(text, now, offset=0) {

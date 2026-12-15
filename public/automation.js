@@ -199,7 +199,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     let source='', now=Date.now(), batch=[];
     openForm({title:t('auto.pasteTitle'),submit:t('action.postCalls'),
       body:`<p class="note">${t('auto.pasteP')}</p>
-        ${fld('import-lines',t('auto.pasteLines'),'<textarea id="import-lines" name="lines" rows="5" placeholder="Haven (12|-3) over 01:24:30; Raven&#10;(10|4) 23:59:30"></textarea>',
+        ${fld('import-lines',t('auto.pasteLines'),`<textarea id="import-lines" name="lines" rows="5" placeholder="${esc(t('auto.pastePh')).replaceAll('\n','&#10;')}"></textarea>`,
         t('auto.pasteHint'))}
         <div id="import-result"></div>`,
       onInput(fd) {

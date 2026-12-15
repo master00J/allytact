@@ -1,6 +1,6 @@
-// The Checkout endpoint verifies this amount against Stripe before starting any sale.
+// Checkout controleert dit bedrag bij Stripe. De getoonde prijs is inclusief btw.
 export const plan = {
-  cents: 499,
+  cents: 299,
   currency: 'eur',
   trialDays: 14
 };

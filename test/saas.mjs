@@ -13,7 +13,7 @@ import { dashboard } from '../cloud/teams.mjs';
 
 const env = {APP_URL:'https://allytact.com',STRIPE_SECRET_KEY:'sk_test_example',
   STRIPE_WEBHOOK_SECRET:'whsec_example',STRIPE_PRICE_ID:'price_allytact'};
-const fee = {id:env.STRIPE_PRICE_ID,active:true,currency:'eur',unit_amount:499,tax_behavior:'exclusive',
+const fee = {id:env.STRIPE_PRICE_ID,active:true,currency:'eur',unit_amount:299,tax_behavior:'inclusive',
   product:{active:true,tax_code:'txcd_10103000'},
   billing_scheme:'per_unit',type:'recurring',recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};
 function taxFixture(status='active',data=[{status:'active',country:'NL',country_options:{nl:{type:'standard'}}}]) {
@@ -133,7 +133,7 @@ test('Conflicting saves cannot overwrite a newer revision or change billing',asy
   await assert.rejects(saveTeam(db,edit),{status:409});
 });
 
-test('Checkout fails before customer creation when tax setup or the tax-exclusive price is missing',async()=>{
+test('Checkout fails before customer creation when tax setup or the tax-inclusive price is missing',async()=>{
   const team={owner_id:'leader',id:'team',trial_until:tomorrow};
   for (const [tax,price] of [
     [taxFixture('pending'),fee],
@@ -141,7 +141,7 @@ test('Checkout fails before customer creation when tax setup or the tax-exclusiv
     [taxFixture('active',[{status:'expired'}]),fee],
     [taxFixture(),{...fee,product:{...fee.product,active:false}}],
     [taxFixture(),{...fee,product:{...fee.product,tax_code:null}}],
-    [taxFixture(),{...fee,tax_behavior:'inclusive'}],
+    [taxFixture(),{...fee,tax_behavior:'exclusive'}],
     [taxFixture(),{...fee,recurring:{...fee.recurring,trial_period_days:14}}]
   ]) {
     const stripe={tax,prices:{retrieve:async()=>price},customers:{create:()=>assert.fail('customer created')}};
@@ -383,7 +383,7 @@ test('Launch check exercises actual HTTP routes and raw webhook signatures witho
   vars.APP_URL='http://127.0.0.1:'+server.address().port;
   const send=async(url,params)=>{
     if (url===vars.SUPABASE_URL+'/auth/v1/settings') return Response.json({external:{email:true},disable_signup:false,mailer_autoconfirm:false});
-    if (url===vars.APP_URL+'/') return new Response('Allytact € 4,99 per maand excl. btw');
+    if (url===vars.APP_URL+'/') return new Response('Allytact € 2,99 per maand incl. VAT');
     assert.equal(new URL(url).origin,vars.APP_URL);
     return fetch(url,params);
   };

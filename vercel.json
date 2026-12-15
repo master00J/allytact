@@ -39,30 +39,22 @@
   ],
   "redirects": [
     {
-      "source": "/",
-      "has": [
-        {
-          "type": "cookie",
-          "key": "allytact-lang",
-          "value": "^(?<lang>en|de|it|es)$"
-        }
-      ],
-      "destination": "/:lang/",
-      "permanent": false
+      "source": "/en",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/en/",
+      "destination": "/",
+      "permanent": true
     },
     {
       "source": "/",
       "has": [
         {
-          "type": "header",
-          "key": "accept-language",
-          "value": "^(?<lang>en|de|it|es)(?:[-,;].*)?$"
-        }
-      ],
-      "missing": [
-        {
           "type": "cookie",
-          "key": "allytact-lang"
+          "key": "allytact-lang",
+          "value": "^(?<lang>nl|de|it|es)$"
         }
       ],
       "destination": "/:lang/",

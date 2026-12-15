@@ -1,6 +1,6 @@
 # Allytact.com online zetten
 
-Allytact kost € 4,99 per maand excl. btw voor één alliantie in één spelwereld. De eigenaar krijgt 14 dagen gratis toegang zonder betaalkaart. Het proefabonnement start bij het aanmaken van de alliantie. De rest van de spelers kan kosteloos lid worden. Een account kan één alliantie bezitten en lid zijn van meerdere allianties.
+Allytact kost € 2,99 per maand incl. btw voor één alliantie in één spelwereld. De eigenaar krijgt 14 dagen gratis toegang zonder betaalkaart. Het proefabonnement start bij het aanmaken van de alliantie. De rest van de spelers kan kosteloos lid worden. Een account kan één alliantie bezitten en lid zijn van meerdere allianties.
 
 ## 1. Lokaal bekijken
 
@@ -17,7 +17,7 @@ De verkooppagina en demo werken zonder externe accounts. De demo draait in het t
 
 ## Talen
 
-De interface bestaat in het Nederlands, Engels, Duits, Italiaans en Spaans. De teksten staan in `public/locales*.js`: één regel per sleutel met alle vijf de talen. De bouwstap maakt daar één los bestand per taal van, zodat de browser alleen de gekozen taal laadt. De verkoopsite wordt per taal kant-en-klaar gebouwd: Nederlands op `/`, de andere talen op `/en/`, `/de/`, `/it/` en `/es/`, met `hreflang`-verwijzingen voor zoekmachines. Vercel stuurt een nieuwe bezoeker op `/` naar de taal van de browser. Kiest iemand zelf een taal, dan bewaart het cookie `allytact-lang` die keuze.
+De interface bestaat in het Nederlands, Engels, Duits, Italiaans en Spaans. De teksten staan in `public/locales*.js`: één regel per sleutel met alle vijf de talen. De bouwstap maakt daar één los bestand per taal van, zodat de browser alleen de gekozen taal laadt. De verkoopsite wordt per taal kant-en-klaar gebouwd: Engels op `/`, de andere talen op `/nl/`, `/de/`, `/it/` en `/es/`, met `hreflang`-verwijzingen voor zoekmachines. Een eerste bezoek op `/` is Engels. Kiest iemand zelf een taal, dan bewaart het cookie `allytact-lang` die keuze.
 
 De server antwoordt in het Nederlands. Bij een foutmelding haalt de browser de vertaling op uit `public/server-text.js`. Een nieuwe zin in een servermelding moet daar ook in staan; `npm test` controleert dat. De inlogmail staat in `supabase/templates/sign-in.html` en moet na een wijziging opnieuw in Supabase worden ingesteld.
 
@@ -40,7 +40,7 @@ De server antwoordt in het Nederlands. Bij een foutmelding haalt de browser de v
 
 ## 3. Stripe
 
-1. Begin in een Stripe-sandbox. Maak een product **Allytact** met één vaste terugkerende prijs van **€ 4,99 per maand excl. btw** voor één eenheid. Gebruik de categorie **Software as a service (SaaS) – personal use** (txcd_10103000) en kies **exclusive** op de prijs. De gratis periode begint in Allytact, dus laat de proefperiode op de prijs leeg.
+1. Begin in een Stripe-sandbox. Maak een product **Allytact** met één vaste terugkerende prijs van **€ 2,99 per maand incl. btw** voor één eenheid. Gebruik de categorie **Software as a service (SaaS) – personal use** (txcd_10103000) en kies **inclusive** op de prijs. De gratis periode begint in Allytact, dus laat de proefperiode op de prijs leeg.
 2. Activeer in de [Customer Portal](https://dashboard.stripe.com/settings/billing/portal) factuurgeschiedenis, beheer van betaalmethoden en opzegging aan het einde van de periode. Laat prijswissels en hoeveelheidswijzigingen uit.
 3. Maak een beperkte Stripe-sleutel voor de server. Geef schrijftoegang voor klanten, Checkout-sessies en het klantenportaal. Geef leestoegang voor prijzen, producten, abonnementen, Stripe Tax-instellingen en registraties. Sla de sleutel in Vercel op als `STRIPE_SECRET_KEY` van het type **Secret**. Gebruik voor productie uitsluitend de livesleutel van Allytact en de bijbehorende prijs-ID.
 4. Voeg in Stripe Workbench een webhook toe op `/api/webhook` onder de huidige publieke `APP_URL`. Bewaar de ondertekeningssleutel van dit specifieke endpoint als `STRIPE_WEBHOOK_SECRET` van het type **Secret**. Kies de onderstaande gebeurtenissen. Controleer of de webhook bereikbaar is als je Vercel Deployment Protection gebruikt.

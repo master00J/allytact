@@ -28,9 +28,9 @@ onLang(() => {
   else login();
 });
 
-function show(title,html,tag=t('account.tag')) {
+function show(title,html) {
   problem.hidden = true;
-  root.innerHTML = `<div class="eyebrow">${tag} <i></i></div><h1>${title}</h1>${html}`;
+  root.innerHTML = `<h1>${title}</h1>${html}`;
 }
 function error(text) {
   problem.textContent = text;

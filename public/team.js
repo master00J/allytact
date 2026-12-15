@@ -141,6 +141,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     const online = ms.filter(m => Date.now()-m.lastSeen < 600000).length;
     const lead = role() === 'leider';
     const next = timeline().filter(i => i.time > Date.now()).slice(0,4);
+    const staleN = COMMAND.includes(role()) ? list('troops').filter(r => Date.now() - (r.upd || r.at) > 48 * 3600000).length : 0;
     return `<section class="band home"><div class="wrap">
       <div class="panorama">
         <div class="eyebrow">${esc(s.tag || t('common.alliance'))} <span>◆</span> ${esc(S.world?.source || S.gameHost || t('dash.local'))}</div>
@@ -150,6 +151,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
       </div>
         <div class="scoreline">${metric('leden','leden',t('dash.scoreMembers'),ms.length,cap?'/ '+cap:'')}${metric('kaart','dorpen',t('dash.scoreVillages'),vills)}${metric('doelen','doelen',t('dash.scorePop'),pop?N(pop):'–')}${metric('verdediging','verdediging',t('dash.scoreCalls'),openDefense().length)}${metric('aanvallen','aanvallen',t('dash.scoreOps'),openOps().length)}</div>
       ${!meInfo().vills.length || lead && ms.length === 1 ? `<div class="panel first-steps"><div><b>${t('dash.firstTitle')}</b><p class="muted small">${!meInfo().vills.length ? t('dash.firstVillages') : t('dash.firstMembers')}</p></div><div class="row">${button('profile',t('dash.profile'),'small')}${lead ? (S.idx ? button('import-roster',t('mem.import'),'small') : '') + button('invite',t('invite.title'),'small primary') + (CLOUD && !CLOUD.discord ? '' : '<a href="#discord" class="btn small">Discord</a>') : ''}</div></div>` : ''}
+      ${staleN ? `<div class="panel first-steps"><div><b>${t('troops.stale')}</b><p class="muted small">${t('dash.staleLine', { n: staleN })}</p></div><div class="row">${link('troepen', t('nav.troops'))}${link('kaart', t('dash.openMap'))}</div></div>` : ''}
       <div class="home-grid">
         <div class="panel queue">${section(t('dash.now')+' <span class="counter">'+feed.length+'</span>',link('agenda',t('nav.agenda')))}
           ${feed.length ? feed.slice(0,5).map(dashboardItem).join('') : empty(t('dash.quiet'),t('dash.quietSub'))}
@@ -280,7 +282,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
         S.agendaFilter='all'; location.hash='agenda'; render();
       }});
   }
-  A['agenda-file'] = () => download('alliantie-'+todayStr()+'.ics',calendar(agendaSelection()),'text/calendar');
+  A['agenda-file'] = () => download(t('file.calendar')+'-'+todayStr()+'.ics',calendar(agendaSelection()),'text/calendar');
   A['event-new'] = () => eventForm();
   A['event-edit'] = el => eventForm(doc('events',el.dataset.id));
   A['event-del'] = el => remove('events',doc('events',el.dataset.id),t('agenda.del'));
@@ -590,7 +592,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
         toast(t('toast.tasksMade',{n:ops.length}));
       }});
   };
-  A['troop-csv'] = () => download('troepen-'+todayStr()+'.csv',csv([
+  A['troop-csv'] = () => download(t('file.troops')+'-'+todayStr()+'.csv',csv([
     [t('troops.csvPlayer'),t('troops.csvVillage'),'X','Y',t('troops.csvTribe'),t('troops.csvUnits'),...Array.from({length:10},(_,i)=>t('troops.csvUnitN',{n:i+1})),t('troops.csvHero'),t('troops.csvOff'),t('troops.csvDefInf'),t('troops.csvDefCav'),t('troops.csvUpkeep'),...['infantry','cavalry','attack','scouts','crop'].map(k=>t('troops.'+k)),t('troops.csvStatus'),t('troops.csvTime'),t('troops.csvNote')],
     ...reports().map(r => {
       const tribe = memberTribe(r.memberId);
@@ -619,7 +621,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
   }
   A['recruit-new'] = () => recruitForm();
   A['recruit-edit'] = el => recruitForm(doc('recruits',el.dataset.id));
-  A['member-csv'] = () => download('leden-'+todayStr()+'.csv',csv([
+  A['member-csv'] = () => download(t('file.members')+'-'+todayStr()+'.csv',csv([
     [t('mem.csvPlayer'),t('mem.csvRole'),t('mem.csvTribe'),t('mem.csvVillages'),t('mem.csvPop'),t('mem.csvStatus'),t('mem.csvSitter'),t('mem.csvHours'),t('mem.csvSeen')],
     ...members().map(m => [m.name,roleLabel(m.role),tribeLabel(m.tribe),m.vills.length,m.pop,m.status,m.sitter,m.activeHours,C.toLocalInput(m.lastSeen,tz())])
   ]),'text/csv');

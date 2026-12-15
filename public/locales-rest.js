@@ -333,7 +333,11 @@ export function registerRest(add) {
   add('map.others', 'Overige spelers', 'Other players', 'Andere Spieler', 'Altri giocatori', 'Otros jugadores');
   add('map.natars', 'Nataren', 'Natars', 'Nataren', 'Natari', 'Natares');
   add('map.pickTile', 'Kies een veld', 'Pick a tile', 'Wähle ein Feld', 'Scegli una casella', 'Elige una casilla');
-  add('map.pickP', 'Klik of tik op de kaart. Sleep om te schuiven, scroll of knijp om te zoomen.', 'Click or tap the map. Drag to pan, scroll or pinch to zoom.', 'Klicke oder tippe auf die Karte. Ziehen zum Schieben, Scrollen oder Kneifen zum Zoomen.', 'Clicca o tocca la mappa. Trascina per spostare, scorri o pizzica per lo zoom.', 'Pulsa el mapa. Arrastra para mover, rueda o pellizca para zoom.');
+  add('map.pickP', 'Klik of tik op de kaart. Sleep om te schuiven, scroll of knijp om te zoomen. Pijltjestoetsen en +/− als de kaart focus heeft.', 'Click or tap the map. Drag to pan, scroll or pinch to zoom. Arrow keys and +/− when the map is focused.', 'Klicke oder tippe auf die Karte. Ziehen zum Schieben, Scrollen oder Kneifen zum Zoomen. Pfeiltasten und +/−, wenn die Karte Fokus hat.', 'Clicca o tocca la mappa. Trascina per spostare, scorri o pizzica per lo zoom. Frecce e +/− quando la mappa ha il focus.', 'Pulsa el mapa. Arrastra para mover, rueda o pellizca para zoom. Flechas y +/− cuando el mapa tiene el foco.');
+  add('map.north', 'N', 'N', 'N', 'N', 'N');
+  add('map.scale', '{n} velden', '{n} fields', '{n} Felder', '{n} campi', '{n} casillas');
+  add('map.minimap', 'Wereldschets: klik om te springen', 'World sketch: click to jump', 'Weltskizze: klicken zum Springen', 'Schizzo del mondo: clic per saltare', 'Boceto del mundo: pulsa para saltar');
+  add('map.hood', 'Aangrenzende velden', 'Neighbouring tiles', 'Benachbarte Felder', 'Caselle vicine', 'Casillas vecinas');
   add('map.village', 'Dorp', 'Village', 'Dorf', 'Villaggio', 'Aldea');
   add('map.player', 'Speler', 'Player', 'Spieler', 'Giocatore', 'Jugador');
   add('map.tribe', 'Volk', 'Tribe', 'Volk', 'Popolo', 'Pueblo');
@@ -552,6 +556,7 @@ export function registerRest(add) {
   add('auto.pasteP', 'Eén doel en aankomsttijd per regel. Gebruik servertijd of “over” met een duur. Voeg eventueel na een puntkomma de aanvaller toe.', 'One target and arrival time per line. Use server time or “in” with a duration. Optionally add the attacker after a semicolon.', 'Ein Ziel und eine Ankunftszeit pro Zeile. Nutze Serverzeit oder „in“ mit einer Dauer. Optional den Angreifer nach einem Semikolon.', 'Un obiettivo e un orario di arrivo per riga. Usa ora del server o «tra» con una durata. Opzionale l’attaccante dopo un punto e virgola.', 'Un objetivo y una hora de llegada por línea. Usa hora del servidor o «en» con una duración. Opcional el atacante tras un punto y coma.');
   add('auto.pasteLines', 'Meldingen', 'Reports', 'Meldungen', 'Segnalazioni', 'Avisos');
   add('auto.pasteHint', 'Een kloktijd die al voorbij is telt voor morgen. Een datum mag ervoor staan als JJJJ-MM-DD. Maximaal 50 regels.', 'A clock time that has already passed counts for tomorrow. A date may go in front as YYYY-MM-DD. 50 lines max.', 'Eine Uhrzeit, die schon vorbei ist, zählt für morgen. Ein Datum darf davor stehen als JJJJ-MM-TT. Maximal 50 Zeilen.', 'Un orario già passato conta per domani. Una data può stare davanti come AAAA-MM-GG. Massimo 50 righe.', 'Una hora que ya pasó cuenta para mañana. Una fecha puede ir delante como AAAA-MM-DD. Máximo 50 líneas.');
+  add('auto.pastePh', 'Haven (12|-3) over 01:24:30; Raven\n(10|4) 23:59:30', 'Harbor (12|-3) in 01:24:30; Raven\n(10|4) 23:59:30', 'Hafen (12|-3) in 01:24:30; Raven\n(10|4) 23:59:30', 'Porto (12|-3) tra 01:24:30; Raven\n(10|4) 23:59:30', 'Puerto (12|-3) en 01:24:30; Raven\n(10|4) 23:59:30');
   add('auto.alertsTitle', 'Lokale meldingen', 'Local alerts', 'Lokale Meldungen', 'Avvisi locali', 'Avisos locales');
   add('auto.alertsP', 'Zolang je dashboard openstaat, krijg je een seintje voor je vertrek, afspraken en deadlines. Nieuwe verdedigingsoproepen worden meteen gemeld.', 'While your dashboard is open you get a ping before departure, events and deadlines. New defense calls are reported at once.', 'Solange dein Dashboard offen ist, bekommst du einen Hinweis vor Abmarsch, Terminen und Fristen. Neue Verteidigungsrufe werden sofort gemeldet.', 'Finché la dashboard è aperta ricevi un avviso prima di partenza, appuntamenti e scadenze. Le nuove richieste di difesa si segnalano subito.', 'Mientras el panel esté abierto recibes un aviso antes de salir, citas y plazos. Las llamadas de defensa nuevas se avisan al momento.');
   add('auto.warnMe', 'Waarschuw mij', 'Warn me', 'Warne mich', 'Avvisami', 'Avísame');
@@ -736,6 +741,13 @@ export function registerRest(add) {
   add('map.chg.owner', 'Veroverd, was van {name}.', 'Conquered, previously owned by {name}.', 'Erobert, gehörte zuvor {name}.', 'Conquistato, prima era di {name}.', 'Conquistada, antes era de {name}.');
   add('map.chg.gone', '{village} van {name} is verdwenen.', '{village} of {name} has disappeared.', '{village} von {name} ist verschwunden.', '{village} di {name} è scomparso.', '{village} de {name} ha desaparecido.');
   add('map.intelLine', 'Laatste inlichting van {when}: {what}', 'Latest intel from {when}: {what}', 'Letzte Aufklärung vom {when}: {what}', 'Ultime informazioni del {when}: {what}', 'Última información del {when}: {what}');
+  add('map.troops', 'Troepenopgaven', 'Troop reports', 'Truppenmeldungen', 'Rapporti truppe', 'Partes de tropas');
+  add('map.copyXy', 'Kopieer {xy}', 'Copy {xy}', '{xy} kopieren', 'Copia {xy}', 'Copiar {xy}');
+  add('map.force.off', 'Aanval', 'Attack', 'Angriff', 'Attacco', 'Ataque');
+  add('map.force.def', 'Verdediging', 'Defence', 'Verteidigung', 'Difesa', 'Defensa');
+  add('map.force.mix', 'Gemengd', 'Mixed', 'Gemischt', 'Misto', 'Mixto');
+  add('map.force.stale', 'Verouderd', 'Out of date', 'Veraltet', 'Obsoleto', 'Desactualizado');
+  add('map.force.unk', 'Opgave', 'Report', 'Meldung', 'Rapporto', 'Parte');
   add('map.png', 'Afbeelding opslaan', 'Save image', 'Bild speichern', 'Salva immagine', 'Guardar imagen');
   add('map.pngDone', 'Afbeelding van de kaart opgeslagen.', 'Map image saved.', 'Kartenbild gespeichert.', 'Immagine della mappa salvata.', 'Imagen del mapa guardada.');
   add('map.pngFail', 'De afbeelding kon niet worden gemaakt.', 'The image could not be created.', 'Das Bild konnte nicht erstellt werden.', 'Non è stato possibile creare l’immagine.', 'No se pudo crear la imagen.');

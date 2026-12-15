@@ -2,9 +2,9 @@
 export const ORIGIN = 'https://allytact.com';
 export const COOKIE = 'allytact-lang';
 
-// Nederlands staat op de hoofdmap, de andere talen in een eigen map.
+// Engels staat op de hoofdmap, de andere talen in een eigen map.
 export function languagePages(langs) {
-  return Object.keys(langs).map(lang => [lang, lang === 'nl' ? '' : lang + '/']);
+  return Object.keys(langs).map(lang => [lang, lang === 'en' ? '' : lang + '/']);
 }
 
 const text = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -54,7 +54,7 @@ export function translatePage(html, lang, folder, catalogs, langs) {
   const links = languagePages(langs).map(([code, dir]) =>
     '  <link rel="alternate" hreflang="' + code + '" href="' + ORIGIN + '/' + dir + '">').join('\n');
   html = html.replace('</head>', '  <link rel="canonical" href="' + ORIGIN + '/' + folder + '">\n' + links +
-    '\n  <link rel="alternate" hreflang="x-default" href="' + ORIGIN + '/en/">\n</head>');
+    '\n  <link rel="alternate" hreflang="x-default" href="' + ORIGIN + '/">\n</head>');
   const picker = '<label class="lang-picker"><span class="vh">' + text(lookup(dict, lang, 'lang.label')) + '</span><select data-site-lang aria-label="' +
     attr(lookup(dict, lang, 'lang.label')) + '">' + Object.entries(langs).map(([code, name]) =>
     '<option value="' + code + '"' + (code === lang ? ' selected' : '') + '>' + text(name) + '</option>').join('') + '</select></label>';
@@ -73,7 +73,7 @@ export function langPlugin(catalogs) {
       build.onLoad({ filter: /.*/, namespace: ns }, ({ path }) => {
         if (path === 'loader') {
           const cases = Object.keys(catalogs).map(code => "case '" + code + "':return import('allytact-lang:" + code + "').then(m=>m.default);").join('');
-          return { contents: 'export function loadCatalog(lang){switch(lang){' + cases + "default:return import('allytact-lang:nl').then(m=>m.default);}}", loader: 'js' };
+          return { contents: 'export function loadCatalog(lang){switch(lang){' + cases + "default:return import('allytact-lang:en').then(m=>m.default);}}", loader: 'js' };
         }
         if (!Object.hasOwn(catalogs, path)) throw new Error('Onbekende taal ' + path);
         return { contents: 'export default ' + JSON.stringify(catalogs[path]) + ';', loader: 'js' };

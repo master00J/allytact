@@ -136,6 +136,7 @@ export function registerUi(add) {
   add('dash.quietSub', 'Geen openstaande acties.', 'No open actions.', 'Keine offenen Aktionen.', 'Nessuna azione aperta.', 'Ninguna acción abierta.');
   add('dash.map', 'Gebiedskaart', 'Area map', 'Gebietskarte', 'Mappa dell’area', 'Mapa de zona');
   add('dash.openMap', 'Open kaart', 'Open map', 'Karte öffnen', 'Apri mappa', 'Abrir mapa');
+  add('dash.staleLine', '{n} opgaven zijn ouder dan twee dagen. Vernieuw ze of zet de troepenlaag op de kaart uit voor een helder beeld.', '{n} reports are older than two days. Refresh them or turn the troop layer off on the map for a clearer picture.', '{n} Meldungen sind älter als zwei Tage. Aktualisiere sie oder schalte die Truppenlage auf der Karte aus, damit es klarer wird.', '{n} rapporti hanno più di due giorni. Aggiornali o spegni il livello truppe sulla mappa per una vista più chiara.', '{n} partes tienen más de dos días. Actualízalos o apaga la capa de tropas en el mapa para verlo más claro.');
   add('dash.viewAll', 'Alles bekijken', 'View all', 'Alles ansehen', 'Vedi tutto', 'Ver todo');
   add('dash.firstAnn', 'Eerste aankondiging plaatsen', 'Post first announcement', 'Erste Ankündigung schreiben', 'Pubblica il primo annuncio', 'Publicar el primer anuncio');
   add('dash.noPosts', 'Nog geen berichten', 'No posts yet', 'Noch keine Beiträge', 'Ancora nessun messaggio', 'Aún no hay mensajes');
@@ -378,6 +379,9 @@ export function registerUi(add) {
   add('log.title', 'Logboek', 'Log', 'Protokoll', 'Registro', 'Registro');
   add('log.lead', 'De laatste 250 wijzigingen, alleen zichtbaar voor leiders.', 'The last 250 changes, visible to leaders only.', 'Die letzten 250 Änderungen, nur für Leiter sichtbar.', 'Le ultime 250 modifiche, visibili solo ai capi.', 'Los últimos 250 cambios, visibles solo para líderes.');
   add('log.download', 'Gegevens downloaden', 'Download data', 'Daten herunterladen', 'Scarica dati', 'Descargar datos');
+  add('file.troops', 'troepen', 'troops', 'truppen', 'truppe', 'tropas');
+  add('file.members', 'leden', 'members', 'mitglieder', 'membri', 'miembros');
+  add('file.calendar', 'alliantie', 'alliance', 'allianz', 'alleanza', 'alianza');
   add('log.backup', 'Lokale back-up', 'Local backup', 'Lokales Backup', 'Backup locale', 'Copia local');
   add('log.recent', 'Recente wijzigingen', 'Recent changes', 'Letzte Änderungen', 'Modifiche recenti', 'Cambios recientes');
   add('log.allParts', 'Alle onderdelen', 'All sections', 'Alle Bereiche', 'Tutte le sezioni', 'Todas las secciones');

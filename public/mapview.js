@@ -21,6 +21,16 @@ export function allyColors(alliances, ownAid = 0, n = PALETTE_SIZE) {
   return new Map(top.map((a, i) => [a.aid, i]));
 }
 
+// Hoe groot een dorp op de kaart is: inwoners, niet bakjes. Kapitaal krijgt daarboven een ring.
+export function villageSize(pop) {
+  const n = Number(pop) || 0;
+  if (n < 50) return 0.52;
+  if (n < 150) return 0.7;
+  if (n < 400) return 0.88;
+  if (n < 900) return 1.08;
+  return 1.28;
+}
+
 // CSS-klassen van een dorp in de gekozen kleurmodus. 'mine' geeft je eigen dorpen in elke modus een rand.
 export function villageClass(v, r, { mode = 'rel', colors = new Map(), growth = {} } = {}) {
   const mine = r === 'me' ? ' mine' : '';
@@ -72,3 +82,19 @@ export function viewStats(villages, { rel, box, growth = {}, filter = () => true
 // Dagwijzigingen die bij een vak horen: nieuwe dorpen, veroveringen en verdwenen dorpen.
 export const PLACE_CHANGES = ['new', 'owner', 'gone'];
 export const placeChanges = (changes = []) => changes.filter(c => PLACE_CHANGES.includes(c.type) && Number.isFinite(c.x) && Number.isFinite(c.y));
+
+// Opgaven ouder dan twee dagen: zelfde grens als de troepenlijst.
+export const TROOP_STALE_MS = 48 * 3600000;
+
+// Kleur en straal van een opgave op de kaart: aanval, verdediging, gemengd, of verouderd.
+export function forceKind(combat, at, now = Date.now()) {
+  const stale = now - (Number(at) || 0) > TROOP_STALE_MS;
+  if (!combat) return { kind: stale ? 'stale' : 'unk', r: 0.7 };
+  const off = Number(combat.off) || 0;
+  const defInf = Number(combat.defInf) || 0;
+  const defCav = Number(combat.defCav) || 0;
+  const def = (defInf + defCav) / 2;
+  const kind = off > def * 1.25 ? 'off' : def > off * 1.25 ? 'def' : 'mix';
+  const r = 0.58 + Math.min(1.05, Math.log10(1 + off + defInf + defCav) * 0.32);
+  return { kind: stale ? 'stale' : kind, r };
+}

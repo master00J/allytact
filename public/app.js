@@ -4,7 +4,7 @@ import { parseReport } from './reports.js';
 import { installTeam } from './team.js';
 import { unitArt } from './unit-art.js';
 import { findTargets, TARGET_KINDS } from './insights.js';
-import { MAP_MODES, ACTIVITY, MAP_TRIBES, allyColors, villageClass, shown as mapShown, matches, viewStats, placeChanges } from './mapview.js';
+import { MAP_MODES, ACTIVITY, MAP_TRIBES, allyColors, villageClass, villageSize, shown as mapShown, matches, viewStats, placeChanges, forceKind, TROOP_STALE_MS } from './mapview.js';
 import { t, tn, onLang, setLang, langPicker, labeled, tribeLabel, roleLabel, applyDom, serverText, numberLocale } from './i18n.js';
 const CLOUD = globalThis.allytact;
 const DEMO = /^\/demo(\/|$)/.test(location.pathname);
@@ -73,8 +73,8 @@ const VS_CHOICE = { get mix() { return t('vs.mix'); }, get inf() { return t('vs.
 const S = {
   token: CLOUD ? (DEMO ? null : 'account') : store.get('token'), me: null, rev: 0, docs: {}, booted: false, online: true,
   world: null, idx: null, view: 'overzicht', dirty: false,
-  map: { cx: 0, cy: 0, span: 60, sel: null, centered: false, mode: 'rel', minPop: 0, idleOnly: false, focus: null, anchor: null, reach: { unit: -1, hours: 2 },
-    layers: { ours: 1, ally: 1, nap: 1, enemy: 1, other: 1, natar: 1, claims: 1, marks: 1, changes: 1, intel: 1 } },
+  map: { cx: 0, cy: 0, span: 60, sel: null, centered: false, mode: 'rel', minPop: 0, idleOnly: false, focus: null, anchor: null, reach: { unit: -1, hours: 2, ox: null, oy: null },
+    layers: { ours: 1, ally: 1, nap: 1, enemy: 1, other: 1, natar: 1, claims: 1, marks: 1, changes: 1, intel: 1, troops: 1 } },
   mini: { cx: 0, cy: 0, span: 46 },
   radius: Number(store.get('radius')) || 25,
   targets: { kind: 'inactive', dist: 25, pop: 'any' }
@@ -86,7 +86,12 @@ try {
   if (MAP_MODES.includes(m.mode)) S.map.mode = m.mode;
   S.map.minPop = Math.max(0, Number(m.minPop) || 0);
   S.map.idleOnly = !!m.idleOnly;
-  if (m.reach) S.map.reach = { unit: Number.isInteger(m.reach.unit) ? m.reach.unit : -1, hours: Number(m.reach.hours) || 2 };
+  if (m.reach) S.map.reach = {
+    unit: Number.isInteger(m.reach.unit) ? m.reach.unit : -1,
+    hours: Number(m.reach.hours) || 2,
+    ox: Number.isFinite(m.reach.ox) ? m.reach.ox : null,
+    oy: Number.isFinite(m.reach.oy) ? m.reach.oy : null
+  };
 } catch { }
 const saveMapView = () => store.set('mapview', JSON.stringify({ mode: S.map.mode, minPop: S.map.minPop, idleOnly: S.map.idleOnly, reach: S.map.reach }));
 try { Object.assign(S.targets, JSON.parse(store.get('targets') || '{}')); } catch { }
@@ -103,6 +108,11 @@ const canEdit = (c,d) => editable(c,role(),S.me,d);
 const when = ms => C.fmtWhen(ms, tz());
 const cd = (ms, past) => `<span class="num" data-cd="${Number(ms)}"${past ? ` data-past="${esc(past)}"` : ''}>${esc(C.fmtDuration((ms - Date.now()) / 1000))}</span>`;
 const xy = (x, y) => C.fmtXY({ x, y });
+function mapGo(x, y, label = xy(x, y)) {
+  const nx = Number(x), ny = Number(y);
+  if (!Number.isFinite(nx) || !Number.isFinite(ny)) return esc(label);
+  return `<a href="#kaart" data-act="goto" data-x="${nx}" data-y="${ny}">${esc(label)}</a>`;
+}
 function game(type,x,y) {
   const url = C.gameLink(S.gameHost,type,x,y);
   const title = {tile:t('game.tile'),market:t('game.market'),rally:t('game.rally')}[type];
@@ -247,16 +257,17 @@ async function loadWorld(refresh) {
   S.loadingWorld = true;
   try {
     const w = await api('/api/world' + (refresh ? '?refresh=1' : ''));
-    if (w.unavailable) throw new Error(w.warning);
+    const warn = w.warning ? await serverText(w.warning) : '';
+    if (w.unavailable) throw new Error(warn || w.warning);
     if (!S.token && $('#g-world') && $('#g-world').value!==w.source) { S.loadingWorld=false;return; }
     S.world = w;
-    S.worldError = w.warning;
+    S.worldError = warn;
     S.idx = indexWorld(w);
     fillDatalists();
-    if (refresh) toast(w.warning || t('toast.worldLoaded'),w.warning ? 'err' : '');
+    if (refresh) toast(warn || t('toast.worldLoaded'), warn ? 'err' : '');
   } catch (e) {
-    S.worldError = e.message;
-    if (refresh) toast(e.message, 'err');
+    S.worldError = await serverText(e.message);
+    if (refresh) toast(S.worldError, 'err');
   }
   S.loadingWorld=false;
   if (S.booted) rerender();
@@ -526,10 +537,10 @@ function callHTML(d) {
   }).join('');
   const mayEdit = canEdit('defense', d) || d.memberId === S.me;
   return `<article class="call">
-    <div class="call-head ${done ? 'calm' : ''}"><div><h3>${esc(d.vName || t('common.village'))} ${xy(d.x, d.y)}</h3><p>${esc(mname(d.memberId))} · ${esc(KINDS[d.kind] || t('common.unknown'))}${d.waves ? ' · ' + tn(Number(d.waves), 'count.wave', 'count.waves') : ''}</p></div>
+    <div class="call-head ${done ? 'calm' : ''}"><div><h3>${esc(d.vName || t('common.village'))} ${mapGo(d.x, d.y)}</h3><p>${esc(mname(d.memberId))} · ${esc(KINDS[d.kind] || t('common.unknown'))}${d.waves ? ' · ' + tn(Number(d.waves), 'count.wave', 'count.waves') : ''}</p></div>
     <div class="big">${done ? t('common.past') : cd(d.arrival, t('common.now'))}<small>${esc(when(d.arrival))}</small></div></div>
     <div class="call-body">
-      <div class="facts"><span>${t('def.attacker', { name: `<b>${esc(d.attacker || t('form.unknown'))}</b>` })}${d.ax != null && d.ay != null && d.ax !== '' ? ' ' + xy(d.ax, d.ay) : ''}</span><span>${t('def.need', { need: `<b>${esc(NEEDS[d.need] || t('need.def'))}</b>` })}</span>${d.vs && d.vs !== 'mix' ? `<span>${t('def.with', { vs: `<b>${t(d.vs === 'inf' ? 'vs.infWord' : 'vs.cavWord')}</b>` })}</span>` : ''}</div>
+      <div class="facts"><span>${t('def.attacker', { name: `<b>${esc(d.attacker || t('form.unknown'))}</b>` })}${d.ax != null && d.ay != null && d.ax !== '' ? ' ' + mapGo(d.ax, d.ay) : ''}</span><span>${t('def.need', { need: `<b>${esc(NEEDS[d.need] || t('need.def'))}</b>` })}</span>${d.vs && d.vs !== 'mix' ? `<span>${t('def.with', { vs: `<b>${t(d.vs === 'inf' ? 'vs.infWord' : 'vs.cavWord')}</b>` })}</span>` : ''}</div>
       ${d.note ? `<div class="note">${esc(d.note)}</div>` : ''}
       ${coverage}${done?'':T.helpPanel(d)}${tl}
       ${resp.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.helper')}</th><th>${t('form.sends')}</th><th>${t('common.time')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : done ? '' : `<p class="muted">${t('def.noHelp')}</p>`}
@@ -711,11 +722,11 @@ function opHTML(o) {
   const parts = list('ops_part').filter(p => p.opId === o.id).map(p => ({ ...p, ...partTimes(o, p) })).sort((a, b) => a.send - b.send);
   const mine = parts.find(p => p.memberId === S.me && !p.sent);
   const rows = parts.map(p => `<tr class="${p.memberId === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(p.memberId))}${esc(mname(p.memberId))}</div></td>
-    <td>${esc(p.fromName || '')} ${xy(p.fx, p.fy)}</td><td>${unitLabel(p.unit, p.memberId)}${troopText(p) ? `<br><span class="muted small">${esc(troopText(p))}</span>` : ''}</td><td>${esc(WAVES[p.wave] || '')} +${Number(p.offset || 0)}s<br><small>${esc(when(p.landing))}</small></td>
+    <td>${esc(p.fromName || '')} ${mapGo(p.fx, p.fy)}</td><td>${unitLabel(p.unit, p.memberId)}${troopText(p) ? `<br><span class="muted small">${esc(troopText(p))}</span>` : ''}</td><td>${esc(WAVES[p.wave] || '')} +${Number(p.offset || 0)}s<br><small>${esc(when(p.landing))}</small></td>
     <td class="r num">${C.fmtDuration(p.sec)}</td><td class="r num"><b>${esc(when(p.send))}</b><br><span class="muted small">${p.sent ? t('common.sent') : cd(p.send, t('common.late'))}</span></td>
     <td class="r">${p.memberId === S.me && !p.sent && !done ? sendBtn(p, o.tx, o.ty, 'attack') : ''}${canEdit('ops_part',p) && !p.sent && !done ? `<button class="btn small" type="button" data-act="part-sent" data-id="${p.id}">${t('action.sent')}</button>` : ''}${canEdit('ops_part', p) ? ` <button class="btn small quiet" type="button" data-act="part-del" data-id="${p.id}">${t('action.remove')}</button>` : ''}</td></tr>`).join('');
   return `<article class="call">
-    <div class="call-head ${done ? 'calm' : 'op'}"><div><h3>${esc(o.name)}</h3><p>${t('op.targetLine', { target: esc(o.target || ''), xy: xy(o.tx, o.ty), kind: t('op.kind.' + (o.kind === 'nep' || o.kind === 'mix' ? o.kind : 'echt')) })}</p></div>
+    <div class="call-head ${done ? 'calm' : 'op'}"><div><h3>${esc(o.name)}</h3><p>${t('op.targetLine', { target: esc(o.target || ''), xy: mapGo(o.tx, o.ty), kind: t('op.kind.' + (o.kind === 'nep' || o.kind === 'mix' ? o.kind : 'echt')) })}</p></div>
     <div class="big">${done ? t('common.finished') : cd(o.landing, t('common.landed'))}<small>${t('op.landing', { when: esc(when(o.landing)) })}</small></div></div>
     <div class="call-body">
       ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
@@ -733,8 +744,10 @@ function opHTML(o) {
 // ---------- kaart ----------
 function mapBox(kind) {
   const full = kind === 'full';
-  return `<div class="mapwrap"><svg class="map${full ? '' : ' static'}" id="map-${kind}" role="img" aria-label="${t('map.aria')}"></svg>
-    ${full ? `<div class="mapctl"><button type="button" data-act="zoom" data-d="-1" aria-label="${t('map.zoomIn')}">${icon('plus')}</button><button type="button" data-act="zoom" data-d="1" aria-label="${t('map.zoomOut')}">${icon('min')}</button><button type="button" data-act="map-me" aria-label="${t('map.toMine')}">${icon('mij')}</button><button type="button" data-act="map-png" aria-label="${t('map.png')}" title="${t('map.png')}">${icon('download')}</button></div>` : ''}
+  return `<div class="mapwrap"><svg class="map${full ? '' : ' static'}" id="map-${kind}" role="img" aria-label="${t('map.aria')}"${full ? ` tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - Escape c"` : ''}></svg>
+    ${full ? `<div class="mapctl"><button type="button" data-act="zoom" data-d="-1" aria-label="${t('map.zoomIn')}">${icon('plus')}</button><button type="button" data-act="zoom" data-d="1" aria-label="${t('map.zoomOut')}">${icon('min')}</button><button type="button" data-act="map-me" aria-label="${t('map.toMine')}">${icon('mij')}</button><button type="button" data-act="map-png" aria-label="${t('map.png')}" title="${t('map.png')}">${icon('download')}</button></div>
+    <div class="maphud" aria-hidden="true"><div class="compass"><b>${esc(t('map.north'))}</b></div><div class="map-scale"><i data-map-bar></i><span data-map-scale></span></div></div>
+    <div class="minimap" hidden><svg id="map-nav" role="img" aria-label="${t('map.minimap')}" viewBox="-200.5 -200.5 401 401"></svg></div>` : ''}
     <div class="mapinfo" id="mapinfo-${kind}">${S.world ? '' : S.worldError ? t('map.local') : t('common.loading')}</div></div>`;
 }
 
@@ -748,17 +761,46 @@ function mapColors() {
 }
 const mapGrowth = () => S.world?.growth || {};
 const mapFilter = () => ({ layers: S.map.layers, minPop: S.map.minPop, idleOnly: S.map.idleOnly, growth: mapGrowth() });
+const myTribe = () => Number(me().tribe) || (meInfo().tribe) || 0;
+function pinReach(p) {
+  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+  S.map.reach.ox = p.x;
+  S.map.reach.oy = p.y;
+  saveMapView();
+}
+function reachOrigin() {
+  const sel = S.map.sel;
+  if (sel) return sel;
+  const R = S.map.reach;
+  if (Number.isFinite(R.ox) && Number.isFinite(R.oy)) return { x: R.ox, y: R.oy };
+  const v = meInfo().vills[0];
+  return v ? { x: v.x, y: v.y } : null;
+}
+function troopAt(x, y) {
+  let best = null;
+  for (const r of list('troops')) {
+    if (r.x !== x || r.y !== y) continue;
+    if (!best || (r.upd || r.at) > (best.upd || best.at)) best = r;
+  }
+  return best;
+}
+function reachSelects() {
+  const tribeId = myTribe(), us = C.units(tribeId), R = S.map.reach;
+  if (!us.length) return '';
+  return `<label class="mapopt">${t('map.reach')} <select data-chg="map-reach" data-k="unit">${opt(-1, t('map.reachOff'), R.unit)}${us.map((u, i) => opt(i, C.unitSpec(tribeId, i).name, R.unit)).join('')}</select></label>${us[R.unit] ? `<label class="mapopt"><select data-chg="map-reach" data-k="hours" aria-label="${t('map.reach')}">${[1, 2, 3, 4, 6, 8, 12, 24].map(h => opt(h, t('map.hoursN', { n: h }), R.hours)).join('')}</select></label>` : ''}`;
+}
 function mapLegend() {
   const mode = S.map.mode, f = S.map.focus;
   const item = (cls, label, act = '') => act ? `<button type="button" class="leg${act.on ? ' on' : ''}" data-act="map-focus" data-aid="${act.aid}"><i class="sw ${cls}"></i>${label}</button>` : `<span class="leg"><i class="sw ${cls}"></i>${label}</span>`;
+  let html = '';
   if (mode === 'ally' && S.idx) {
     const own = Number(settings().aid) || 0;
     const top = [...mapColors()].map(([aid, i]) => [S.idx.byAid.get(aid), i]).filter(([a]) => a);
-    return `<div class="mapleg">${item('ours', esc(settings().tag ? '[' + settings().tag + ']' : t('map.ours')), own && S.idx.byAid.get(own) ? { aid: own, on: f?.aid === own } : '')}${top.map(([a, i]) => item('p' + i, esc('[' + a.tag + ']'), { aid: a.aid, on: f?.aid === a.aid })).join('')}${item('rest', t('map.restAllies'))}${item('solo', t('map.noAlly'))}${item('natar', t('map.natars'))}</div>`;
-  }
-  if (mode === 'act') return `<div class="mapleg">${ACTIVITY.map(k => item('act-' + k, t('map.act.' + k))).join('')}</div>`;
-  if (mode === 'tribe') return `<div class="mapleg">${MAP_TRIBES.map(id => item('t' + id, esc(tribeLabel(id)))).join('')}</div>`;
-  return '';
+    html = `<div class="mapleg">${item('ours', esc(settings().tag ? '[' + settings().tag + ']' : t('map.ours')), own && S.idx.byAid.get(own) ? { aid: own, on: f?.aid === own } : '')}${top.map(([a, i]) => item('p' + i, esc('[' + a.tag + ']'), { aid: a.aid, on: f?.aid === a.aid })).join('')}${item('rest', t('map.restAllies'))}${item('solo', t('map.noAlly'))}${item('natar', t('map.natars'))}</div>`;
+  } else if (mode === 'act') html = `<div class="mapleg">${ACTIVITY.map(k => item('act-' + k, t('map.act.' + k))).join('')}</div>`;
+  else if (mode === 'tribe') html = `<div class="mapleg">${MAP_TRIBES.map(id => item('t' + id, esc(tribeLabel(id)))).join('')}</div>`;
+  if (S.map.layers.troops && list('troops').length) html += `<div class="mapleg">${['off', 'def', 'mix', 'stale'].map(k => item('force-' + k, t('map.force.' + k))).join('')}</div>`;
+  return html;
 }
 function focusCount(f) {
   if (!f || !S.idx) return 0;
@@ -791,8 +833,9 @@ V.kaart = () => {
       <label class="mapopt">${t('map.mode')} <select data-chg="map-mode">${MAP_MODES.map(m => opt(m, t('map.mode.' + m), S.map.mode)).join('')}</select></label>
       <label class="mapopt">${t('map.minPop')} <input type="number" min="0" step="50" inputmode="numeric" placeholder="0" value="${S.map.minPop || ''}" data-chg="map-pop"></label>
       <label class="mapopt"><input type="checkbox" data-chg="map-idle"${S.map.idleOnly ? ' checked' : ''}>${t('map.idleOnly')}</label>
+      ${reachSelects()}
     </div>
-    <div class="layers">${chip('ours', t('map.ours'), 'var(--lapis)')}${chip('ally', t('map.allies'), 'var(--ally)')}${chip('nap', t('map.nap'), 'var(--nap)')}${chip('enemy', t('map.enemies'), 'var(--alarm)')}${chip('other', t('map.others'), 'var(--other)')}${chip('natar', t('map.natars'), 'var(--natar)')}${chip('claims', t('map.spots'), 'var(--lapis)')}${chip('marks', t('map.marks'), 'var(--alarm)')}${chip('changes', t('map.changes'), 'var(--chg-new)')}${chip('intel', t('intel.title'), 'var(--intel)')}</div>
+    <div class="layers">${chip('ours', t('map.ours'), 'var(--lapis)')}${chip('ally', t('map.allies'), 'var(--ally)')}${chip('nap', t('map.nap'), 'var(--nap)')}${chip('enemy', t('map.enemies'), 'var(--alarm)')}${chip('other', t('map.others'), 'var(--other)')}${chip('natar', t('map.natars'), 'var(--natar)')}${chip('claims', t('map.spots'), 'var(--lapis)')}${chip('marks', t('map.marks'), 'var(--alarm)')}${chip('changes', t('map.changes'), 'var(--chg-new)')}${chip('intel', t('intel.title'), 'var(--intel)')}${chip('troops', t('map.troops'), 'var(--lapis)')}</div>
     ${mapLegend()}
     ${f ? `<div class="mapfocus"><span>${t('map.focus', { name: '<b>' + esc(f.label) + '</b>', n: N(focusCount(f)) })}</span><button class="btn small quiet" type="button" data-act="map-unfocus">${t('map.focusClear')}</button></div>` : ''}
     <div class="mapbox">${mapBox('full')}<div class="mapside"><aside class="panel tile" id="tile">${tileHTML()}</aside><div class="panel" id="mapstats"></div></div></div>
@@ -819,12 +862,25 @@ function tileHTML() {
   const mark = list('marks').find(m => m.x === sel.x && m.y === sel.y);
   const near = nearestMine(sel);
   const m = v ? (v.member || list('members').find(mm => mm.approved && mm.uid && Number(mm.uid) === v.uid)) : null;
-  let html = `<h3>${xy(sel.x, sel.y)}</h3>`;
+  let html = `<h3><button type="button" class="link-button tile-xy" data-act="copy-xy" data-x="${sel.x}" data-y="${sel.y}" aria-label="${t('map.copyXy', { xy: xy(sel.x, sel.y) })}">${xy(sel.x, sel.y)}</button></h3>${hoodHTML(sel.x, sel.y)}`;
   if (v) {
     const p = S.idx?.byUid.get(v.uid);
     html += `<dl class="kv"><dt>${t('map.village')}</dt><dd>${esc(v.name)}${v.cap ? ' (' + t('common.capital') + ')' : ''}</dd><dt>${t('map.player')}</dt><dd>${esc(v.player)}${m ? ' · ' + t('common.member') : ''}</dd><dt>${t('map.tribe')}</dt><dd>${esc(tribeLabel(v.tid))}</dd><dt>${t('map.ally')}</dt><dd>${v.tag ? esc(v.tag) : t('common.noAlly')}</dd><dt>${t('map.pop')}</dt><dd>${N(v.pop)} ${t('map.playerPop', { n: N(p ? p.pop : v.pop) })}</dd>${growthDD(v.uid)}</dl>`;
   } else {
     html += `<p class="muted">${t('map.emptyTile')}</p>`;
+  }
+  const report = troopAt(sel.x, sel.y);
+  if (report) {
+    const tribe = tribeOfMember(report.memberId);
+    const c = C.hasTroopDetail(report) ? C.troopCombat(tribe, C.troopUnits(report)) : null;
+    const old = Date.now() - (report.upd || report.at) > TROOP_STALE_MS;
+    html += `<p class="small" style="margin-top:8px"><span class="tag ${old ? 'alarm' : 'ally'}">${t('map.troops')}</span> ${esc(mname(report.memberId))}${c ? ' · ' + esc(C.describeCombat(c, { short: true })) : C.hasTroopDetail(report) ? '' : ' · ' + t('troops.bucketsOnly')}<br><a href="#troepen">${esc(when(report.upd || report.at))}</a></p>`;
+  }
+  for (const d of openDefense().filter(d => d.x === sel.x && d.y === sel.y)) {
+    html += `<p class="small" style="margin-top:8px"><a class="tag alarm" href="#verdediging">${t('nav.defense')}</a> ${esc(cd(d.arrival))}</p>`;
+  }
+  for (const o of openOps().filter(o => o.tx === sel.x && o.ty === sel.y)) {
+    html += `<p class="small" style="margin-top:8px"><a class="tag" href="#aanvallen">${esc(o.name)}</a></p>`;
   }
   if (claim) html += `<p style="margin-top:8px"><span class="tag">${esc(CLAIMT[claim.type] || t('map.spot'))}</span> ${claim.for ? t('map.reserved', { name: '<b>' + esc(mname(claim.for)) + '</b>' }) : t('map.tipFree')}</p>`;
   if (mark) html += `<p style="margin-top:8px"><span class="tag alarm">${esc(MARKT[mark.kind] || '')}</span> ${esc(mark.label || '')}</p>`;
@@ -833,11 +889,11 @@ function tileHTML() {
   }
   const intel = latestIntel(sel.x, sel.y);
   if (intel) html += `<p class="small" style="margin-top:8px"><span class="tag dim">${t('intel.title')}</span> ${esc(t('map.intelLine', { when: when(intel.seen), what: intelSummary(intel) || t('intel.kind.' + intel.kind) }))}</p>`;
-  const tribeId = Number(me().tribe) || (meInfo().tribe) || 0;
+  const tribeId = myTribe();
   const us = C.units(tribeId), ts = Number(me().ts) || 0, ws = settings().worldSpeed || 1;
   const pick = us.length ? [0, 5, 6, 7, 9].map(i => us[i] ? [i, us[i][1]] : null).filter(Boolean) : [];
   const trips = d => pick.length ? `<dl class="kv small">${pick.map(([i, sp]) => `<dt>${esc(C.unitSpec(tribeId, i).name)}</dt><dd class="num">${C.fmtDuration(C.travelSec(d, sp, ts, ws))}</dd>`).join('')}</dl>` : '';
-  const fields = d => `<b class="num">${d.toFixed(1).replace('.', ',')}</b>`;
+  const fields = d => `<b class="num">${C.fmtDec(d)}</b>`;
   const a = S.map.anchor, measuring = a && (a.x !== sel.x || a.y !== sel.y);
   if (measuring) {
     const d = C.dist(a, sel);
@@ -846,12 +902,8 @@ function tileHTML() {
     html += `<p class="small muted" style="margin-top:8px">${t('map.fromMine', { name: esc(near.v.name || t('map.yourVillage')), xy: xy(near.v.x, near.v.y), dist: fields(near.d) })}</p>${trips(near.d)}`;
   }
   if (a && !measuring) html += `<p class="muted small" style="margin-top:8px">${t('map.measureHint')}</p>`;
-  // Bereik: hoe ver een eigen eenheid vanaf dit vak komt binnen de gekozen tijd.
-  if (us.length) {
-    const R = S.map.reach, unit = us[R.unit];
-    html += `<div class="reachbox"><label class="mapopt">${t('map.reach')} <select data-chg="map-reach" data-k="unit">${opt(-1, t('map.reachOff'), R.unit)}${us.map((u, i) => opt(i, C.unitSpec(tribeId, i).name, R.unit)).join('')}</select></label>
-      ${unit ? `<select data-chg="map-reach" data-k="hours" aria-label="${t('map.reach')}">${[1, 2, 3, 4, 6, 8, 12, 24].map(h => opt(h, t('map.hoursN', { n: h }), R.hours)).join('')}</select><p class="small" style="margin:6px 0 0">${t('map.reachLine', { h: t('map.hoursN', { n: R.hours }), n: fields(C.reachFields(R.hours * 3600, unit[1], ts, ws)) })}</p>` : ''}</div>`;
-  }
+  const R = S.map.reach, unit = us[R.unit];
+  if (unit) html += `<p class="small" style="margin-top:8px">${t('map.reachLine', { h: t('map.hoursN', { n: R.hours }), n: fields(C.reachFields(R.hours * 3600, unit[1], ts, ws)) })}</p>`;
   const acts = [];
   if (game('tile',sel.x,sel.y)) acts.push(game('tile',sel.x,sel.y),game('market',sel.x,sel.y),game('rally',sel.x,sel.y));
   if (!v && !claim && Math.max(Math.abs(sel.x),Math.abs(sel.y)) <= 200) acts.push(`<button class="btn primary" type="button" data-act="claim-new">${t('action.reserve')}</button>`);
@@ -877,8 +929,40 @@ function activityTag(g) {
   return `<span class="tag dim">${t('map.noGrowth')}</span>`;
 }
 
+function mapGround(kind) {
+  const hatch = 'map-' + kind + '-hatch';
+  return `<defs>
+    <pattern id="${hatch}" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path class="hatch-line" d="M0 20L20 0"/>
+    </pattern>
+  </defs>
+  <rect class="land" x="-200.5" y="-200.5" width="401" height="401"/>
+  <circle class="wash" cx="0" cy="0" r="170"/>
+  <rect class="soil" x="-200.5" y="-200.5" width="401" height="401" fill="url(#${hatch})"/>
+  <circle class="basin" cx="0" cy="0" r="20"/>
+  <text class="origin" x="2.6" y="-2.4">0,0</text>`;
+}
+function villageMark(v, cls, s, title) {
+  const rx = Math.min(0.28, s * 0.32);
+  const multi = v.uid && (S.idx?.byUid.get(v.uid)?.villages.length || 0) > 1;
+  const ring = v.cap && multi ? `<circle class="cap" cx="${v.x}" cy="${-v.y}" r="${s * 0.78}"/>` : '';
+  return `${ring}<rect class="v ${cls}${v.cap && multi ? ' capv' : ''}" x="${v.x - s / 2}" y="${-v.y - s / 2}" width="${s}" height="${s}" rx="${rx}">${title ? `<title>${title}</title>` : ''}</rect>`;
+}
+function hoodHTML(x, y) {
+  const look = { mode: S.map.mode, colors: mapColors(), growth: mapGrowth() };
+  const rel = relations();
+  const cells = [];
+  for (let dy = 1; dy >= -1; dy--) for (let dx = -1; dx <= 1; dx++) {
+    const vx = x + dx, vy = y + dy, here = !dx && !dy;
+    const v = S.idx?.byXY.get(vx + '|' + vy);
+    const cls = v ? villageClass(v, rel(v), look) : 'void';
+    const label = xy(vx, vy) + (v ? ' · ' + v.player : '');
+    cells.push(`<button type="button" class="hood-cell ${esc(cls)}${here ? ' on' : ''}" data-act="goto" data-x="${vx}" data-y="${vy}" aria-label="${esc(label)}"${here ? ' aria-current="true"' : ''}></button>`);
+  }
+  return `<div class="hood" role="group" aria-label="${t('map.hood')}">${cells.join('')}</div>`;
+}
 function mapContent(rel, kind) {
-  const out = [], L = S.map.layers, full = kind === 'full';
+  const out = [mapGround(kind)], L = S.map.layers, full = kind === 'full';
   // De volledige kaart volgt kleurmodus, filters en markering; de kleine kaart toont altijd relaties.
   const look = full ? { mode: S.map.mode, colors: mapColors(), growth: mapGrowth() } : null;
   const filter = full ? mapFilter() : null, focus = full ? S.map.focus : null;
@@ -890,10 +974,10 @@ function mapContent(rel, kind) {
     for (const v of S.idx.byXY.values()) {
       const r = rel(v);
       if (filter && !mapShown(v, r, filter)) continue;
-      const s = v.pop < 60 ? 0.55 : v.pop < 200 ? 0.72 : 0.9;
+      const s = villageSize(v.pop);
       const hit = focus && matches(v, focus);
       const cls = (look ? villageClass(v, r, look) : r) + (focus ? hit ? ' hi' : ' fade' : '');
-      out.push(`<rect class="v ${cls}" x="${v.x - s / 2}" y="${-v.y - s / 2}" width="${s}" height="${s}"><title>${esc(v.player)}${v.tag ? ' [' + esc(v.tag) + ']' : ''} · ${esc(v.name)} ${xy(v.x,v.y)} · ${N(v.pop)}</title></rect>`);
+      out.push(villageMark(v, cls, s, `${esc(v.player)}${v.tag ? ' [' + esc(v.tag) + ']' : ''} · ${esc(v.name)} ${xy(v.x,v.y)} · ${N(v.pop)}`));
       if (r === 'me' || r === 'ours') labels.push(`<text class="lbl ours" data-owner="${esc(v.uid)}" data-order="${(r==='me'?0:3)+(v.cap?0:1)}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(v.player)}</text>`);
       else if (hit) labels.push(`<text class="lbl" data-owner="${esc(v.uid)}" data-order="${v.cap ? 3 : 4}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(v.player)}</text>`);
     }
@@ -902,7 +986,7 @@ function mapContent(rel, kind) {
     if (!m.approved || full && !L.ours) continue;
     for (const v of (m.villages || [])) {
       if (S.idx && S.idx.byXY.has(v.x + '|' + v.y)) continue;
-      out.push(`<rect class="v ${m.id === S.me ? 'me' : 'ours'}" x="${v.x - 0.4}" y="${-v.y - 0.4}" width=".8" height=".8"/>`);
+      out.push(villageMark(v, m.id === S.me ? 'me' : 'ours', 0.8));
       labels.push(`<text class="lbl ours" data-owner="${esc(m.uid || m.id)}" data-order="${m.id===S.me?0:3}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(m.name)}</text>`);
     }
   }
@@ -936,18 +1020,28 @@ function mapContent(rel, kind) {
       out.push(`<rect class="intel" x="${i.x - 0.8}" y="${-i.y - 0.8}" width="1.6" height="1.6" rx=".8"><title>${esc(t('intel.title'))} · ${xy(i.x, i.y)}</title></rect>`);
     }
   }
-  if (full && S.map.sel) {
-    const sel = S.map.sel, a = S.map.anchor, R = S.map.reach;
-    const tribeId = Number(me().tribe) || (meInfo().tribe) || 0, unit = C.units(tribeId)[R.unit];
-    if (unit) {
+  if (full && L.troops) {
+    for (const r of list('troops')) {
+      const c = C.hasTroopDetail(r) ? C.troopCombat(tribeOfMember(r.memberId), C.troopUnits(r)) : null;
+      const f = forceKind(c, r.upd || r.at);
+      out.push(`<circle class="force ${f.kind}" cx="${r.x}" cy="${-r.y}" r="${f.r}"><title>${esc(mname(r.memberId))} · ${esc(r.vName || xy(r.x, r.y))}</title></circle>`);
+    }
+  }
+  if (full) {
+    const sel = S.map.sel, a = S.map.anchor, origin = reachOrigin(), R = S.map.reach;
+    const unit = C.units(myTribe())[R.unit];
+    if (unit && origin) {
       const r = C.reachFields(R.hours * 3600, unit[1], Number(me().ts) || 0, settings().worldSpeed || 1);
-      if (r > 0) out.push(`<circle class="reach" cx="${sel.x}" cy="${-sel.y}" r="${r}"/>`);
+      if (r > 0) {
+        out.push(`<circle class="reach" cx="${origin.x}" cy="${-origin.y}" r="${r}"/>`);
+        if (!sel || sel.x !== origin.x || sel.y !== origin.y) out.push(`<circle class="reach-origin" cx="${origin.x}" cy="${-origin.y}" r=".4"/>`);
+      }
     }
     if (a) {
       out.push(`<circle class="anchor" cx="${a.x}" cy="${-a.y}" r=".7"/>`);
-      if (a.x !== sel.x || a.y !== sel.y) out.push(`<line class="measure" x1="${a.x}" y1="${-a.y}" x2="${sel.x}" y2="${-sel.y}"/>`);
+      if (sel && (a.x !== sel.x || a.y !== sel.y)) out.push(`<line class="measure" x1="${a.x}" y1="${-a.y}" x2="${sel.x}" y2="${-sel.y}"/>`);
     }
-    out.push(`<rect class="sel" x="${sel.x - 0.6}" y="${-sel.y - 0.6}" width="1.2" height="1.2" rx=".15"/>`);
+    if (sel) out.push(`<rect class="sel" x="${sel.x - 0.6}" y="${-sel.y - 0.6}" width="1.2" height="1.2" rx=".15"/>`);
   }
   return out.join('') + labels.join('');
 }
@@ -998,9 +1092,11 @@ async function exportMap() {
   const clone = svg.cloneNode(true), cache = new Map();
   const from = [...svg.querySelectorAll('*')], to = [...clone.querySelectorAll('*')];
   const props = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin', 'opacity', 'paint-order', 'font-size', 'font-weight', 'font-family', 'display'];
+  const keep = new Set(['defs', 'radialGradient', 'linearGradient', 'pattern', 'stop']);
   from.forEach((el, i) => {
     if (el.tagName === 'title') return to[i].remove();
-    const key = el.tagName + '|' + el.getAttribute('class') + '|' + el.getAttribute('style');
+    if (keep.has(el.tagName) || el.classList.contains('land') || el.classList.contains('soil') || el.classList.contains('wash') || el.classList.contains('basin') || el.classList.contains('origin')) return;
+    const key = [el.tagName, el.getAttribute('class'), el.getAttribute('style'), el.getAttribute('fill'), el.getAttribute('stroke'), el.getAttribute('opacity'), el.getAttribute('fill-opacity')].join('|');
     let style = cache.get(key);
     if (!style) {
       const cs = getComputedStyle(el);
@@ -1025,7 +1121,7 @@ async function exportMap() {
   canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
   const a = document.createElement('a');
   a.href = canvas.toDataURL('image/png');
-  a.download = `allytact-${(settings().tag || 'kaart').replace(/[^\w-]+/g, '')}-${Math.round(S.map.cx)}_${Math.round(S.map.cy)}.png`;
+  a.download = `allytact-${(settings().tag || t('nav.map')).replace(/[^\w-]+/g, '')}-${Math.round(S.map.cx)}_${Math.round(S.map.cy)}.png`;
   document.body.append(a);
   a.click();
   a.remove();
@@ -1046,6 +1142,24 @@ function mountMaps() {
     svg.innerHTML = mapContent(relations(), kind);
     const layoutLabels=mapLabels(svg);
     const info = $('#mapinfo-' + kind);
+    const scale = kind === 'full' ? svg.parentElement.querySelector('[data-map-scale]') : null;
+    const bar = kind === 'full' ? svg.parentElement.querySelector('[data-map-bar]') : null;
+    const nav = kind === 'full' ? $('#map-nav') : null;
+    if (nav) {
+      const box = nav.parentElement;
+      if (!S.idx) box.hidden = true;
+      else {
+        box.hidden = false;
+        const dots = [];
+        const rel = relations();
+        for (const v of S.idx.byXY.values()) {
+          const r = rel(v);
+          if (r === 'other') continue;
+          dots.push(`<rect class="v ${r}" x="${v.x - 0.9}" y="${-v.y - 0.9}" width="1.8" height="1.8" rx=".35"/>`);
+        }
+        nav.innerHTML = `<rect class="nav-land" x="-200.5" y="-200.5" width="401" height="401"/>${dots.join('')}<rect id="map-nav-view" class="nav-view"/>`;
+      }
+    }
     let statsTimer;
     const setVB = () => {
       const w = svg.clientWidth || 600, h = svg.clientHeight || 400;
@@ -1056,6 +1170,17 @@ function mountMaps() {
       if (kind === 'full') {
         clearTimeout(statsTimer);
         statsTimer = setTimeout(() => { const el = $('#mapstats'); if (el) el.innerHTML = statsHTML({ x0: st.cx - sx / 2, x1: st.cx + sx / 2, y0: st.cy - sy / 2, y1: st.cy + sy / 2 }); }, 150);
+        const view = $('#map-nav-view');
+        if (view) {
+          view.setAttribute('x', st.cx - sx / 2);
+          view.setAttribute('y', -st.cy - sy / 2);
+          view.setAttribute('width', sx);
+          view.setAttribute('height', sy);
+        }
+        const px = w / sx;
+        const nice = [5, 10, 20, 25, 50, 100].find(n => n * px >= 52) || 100;
+        if (scale) scale.textContent = t('map.scale', { n: nice });
+        if (bar) bar.style.width = Math.round(nice * px) + 'px';
       }
       if (info) info.textContent = `${!S.world ? (S.worldError ? t('map.localDot') : t('map.loadDot')) : ''}${t('map.center', { xy: xy(Math.round(st.cx), Math.round(st.cy)) })}`;
     };
@@ -1069,7 +1194,7 @@ function mountMaps() {
       return { x: Math.round(p.x), y: -Math.round(p.y) };
     };
     if (kind === 'mini') {
-      svg.addEventListener('click', e => { const tile = toTile(e); S.map.sel = tile; S.map.cx = tile.x; S.map.cy = tile.y; location.hash = 'kaart'; });
+      svg.addEventListener('click', e => { const tile = toTile(e); S.map.sel = tile; pinReach(tile); S.map.cx = tile.x; S.map.cy = tile.y; location.hash = 'kaart'; });
       continue;
     }
     const pts = new Map();
@@ -1103,7 +1228,7 @@ function mountMaps() {
       if (pts.size) return;
       svg.classList.remove('drag');
       S.dragging = false;
-      if (!moved && e.type === 'pointerup') { S.map.sel = toTile(e); render(); return; }
+      if (!moved && e.type === 'pointerup') { const tile = toTile(e); S.map.sel = tile; pinReach(tile); render(); return; }
       if (S.dirty) { S.dirty = false; render(); }
     };
     svg.addEventListener('pointerup', up);
@@ -1118,6 +1243,41 @@ function mountMaps() {
       st.span = ns;
       setVB();
     }, { passive: false });
+    svg.addEventListener('keydown', e => {
+      const step = st.span * 0.14;
+      const pan = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+      if (pan) {
+        e.preventDefault();
+        st.cx = Math.max(-200, Math.min(200, st.cx + pan[0]));
+        st.cy = Math.max(-200, Math.min(200, st.cy + pan[1]));
+        setVB();
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        S.map.sel = null;
+        S.map.focus = null;
+        render();
+        return;
+      }
+      if ((e.key === 'c' || e.key === 'C') && S.map.sel && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        copyText(xy(S.map.sel.x, S.map.sel.y));
+        return;
+      }
+      if (e.key !== '+' && e.key !== '=' && e.key !== '-' && e.key !== '_') return;
+      e.preventDefault();
+      const f = e.key === '-' || e.key === '_' ? 1.15 : 1 / 1.15;
+      st.span = Math.min(401, Math.max(12, st.span * f));
+      setVB();
+    });
+    if (nav) nav.addEventListener('click', e => {
+      const pt = nav.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const p = pt.matrixTransform(nav.getScreenCTM().inverse());
+      st.cx = Math.max(-200, Math.min(200, Math.round(p.x)));
+      st.cy = Math.max(-200, Math.min(200, -Math.round(p.y)));
+      setVB();
+    });
   }
 }
 
@@ -1162,7 +1322,7 @@ function recruitHTML() {
     <label class="row" style="margin:0;font-weight:600">${t('mem.within')} <select data-chg="radius" style="width:auto">${[10, 15, 25, 40, 60].map(r => `<option${r === R ? ' selected' : ''}>${r}</option>`).join('')}</select> ${t('mem.fieldsOf', { xy: xy(c.x, c.y) })}</label>
     <p>${t('mem.recruitP')}</p></div>
   <div class="grid-wide">
-    <div class="panel"><h3>${t('mem.candidates')}</h3>${near.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th class="r">${t('form.pop')}</th><th class="r">${t('mem.distance')}</th><th>${t('map.activity')}</th><th></th></tr></thead><tbody>${near.map(n => `<tr><td><a href="#kaart" data-act="goto" data-x="${(n.p.cap || n.p.villages[0]).x}" data-y="${(n.p.cap || n.p.villages[0]).y}">${esc(n.p.player)}</a><br><span class="muted small">${esc(tribeLabel(n.p.tid))}</span></td><td class="r num">${N(n.p.pop)}</td><td class="r num">${n.d.toFixed(1).replace('.', ',')}</td><td>${activityTag(n.g)}</td><td class="r">${listed.has(n.p.uid) ? `<span class="tag dim">${t('common.onList')}</span>` : `<button class="btn small" type="button" data-act="rec-add" data-uid="${n.p.uid}">${t('action.onList')}</button>`}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${S.idx ? t('mem.noNear') : S.worldError ? t('mem.addManual') : t('common.loading')}</p>`}</div>
+    <div class="panel"><h3>${t('mem.candidates')}</h3>${near.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th class="r">${t('form.pop')}</th><th class="r">${t('mem.distance')}</th><th>${t('map.activity')}</th><th></th></tr></thead><tbody>${near.map(n => `<tr><td><a href="#kaart" data-act="goto" data-x="${(n.p.cap || n.p.villages[0]).x}" data-y="${(n.p.cap || n.p.villages[0]).y}">${esc(n.p.player)}</a><br><span class="muted small">${esc(tribeLabel(n.p.tid))}</span></td><td class="r num">${N(n.p.pop)}</td><td class="r num">${C.fmtDec(n.d)}</td><td>${activityTag(n.g)}</td><td class="r">${listed.has(n.p.uid) ? `<span class="tag dim">${t('common.onList')}</span>` : `<button class="btn small" type="button" data-act="rec-add" data-uid="${n.p.uid}">${t('action.onList')}</button>`}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${S.idx ? t('mem.noNear') : S.worldError ? t('mem.addManual') : t('common.loading')}</p>`}</div>
     <div class="panel"><h3>${t('mem.recruitList')}</h3>${recs.length ? recs.map(r => `<div class="task"><span>${avatar(r.name)}</span><span><b>${esc(r.name)}</b><small>${r.x != null ? xy(r.x, r.y) + ' · ' : ''}${t('mem.by', { name: esc(mname(r.owner || r.by)) })}${r.followup ? t('mem.followOn', { date: esc(dateLabel(r.followup)) }) : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></span>
       <span class="row">${canEdit('recruits', r) ? `<select data-chg="rec-status" data-id="${r.id}" aria-label="${t('mem.statusOf', { name: esc(r.name) })}" style="width:auto">${Object.entries(RS).map(([k, l]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${l}</option>`).join('')}</select><button class="btn small quiet" type="button" data-act="recruit-edit" data-id="${r.id}">${t('action.follow')}</button><button class="btn small quiet" type="button" data-act="rec-del" data-id="${r.id}">${t('action.remove')}</button>` : `<span class="tag">${esc(RS[r.status] || '')}</span>`}</span></div>`).join('') : `<p class="muted">${t('mem.listEmpty')}</p>`}</div>
   </div>`;
@@ -1202,7 +1362,7 @@ function reqHTML(r) {
     const pc = v => Math.min(100, need ? v / need * 100 : 0);
     return `<div class="bar"><span>${l}</span><span class="tr"><i class="p" style="width:${pc(pledged)}%"></i><i class="s" style="width:${pc(sent)}%"></i></span><span class="num">${N(pledged)} / ${N(need)}</span></div>`;
   }).join('');
-  return `<article class="call"><div class="call-head ${r.status === 'klaar' ? 'calm' : 'op'}"><div><h3>${esc(mname(r.memberId || r.by))}</h3><p>${esc(r.vName || '')} ${r.x != null ? xy(r.x, r.y) : ''}${r.reason ? ' · ' + esc(r.reason) : ''}</p></div>
+  return `<article class="call"><div class="call-head ${r.status === 'klaar' ? 'calm' : 'op'}"><div><h3>${esc(mname(r.memberId || r.by))}</h3><p>${esc(r.vName || '')} ${r.x != null ? mapGo(r.x, r.y) : ''}${r.reason ? ' · ' + esc(r.reason) : ''}</p></div>
     <div class="big">${r.deadline && r.status !== 'klaar' ? cd(r.deadline, t('common.expired')) : ''}<small>${r.deadline ? t('common.until') + esc(when(r.deadline)) : t('common.noDeadline')}</small></div></div>
     <div class="call-body"><div class="bars">${bars}</div><p class="muted small" style="margin:8px 0 12px">${t('res.legend')}</p>
     ${pl.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('form.from')}</th><th>${t('form.sends')}</th><th>${t('form.stand')}</th><th></th></tr></thead><tbody>${pl.map(p => `<tr class="${p.by === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(p.memberId || p.by))}${esc(mname(p.memberId || p.by))}</div></td><td class="small">${RES().filter(([k]) => Number(p[k]) > 0).map(([k, l]) => `${l} ${N(p[k])}`).join(' · ')}</td>
@@ -1243,11 +1403,11 @@ function supplyHTML(s) {
     const pc = n => goal ? Math.min(100, n / goal * 100) : plan ? n / plan * 100 : 0;
     return `<div class="bar"><span>${l}</span><span class="tr"><i class="p" style="width:${pc(plan)}%"></i><i class="s" style="width:${pc(set)}%"></i></span><span class="num">${N(plan)}${goal ? ' / ' + N(goal) : ''}</span></div>`;
   }).join('');
-  const body = routes.map(r => `<tr class="${r.memberId === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(r.memberId))}${esc(mname(r.memberId))}</div><span class="muted small">${esc(r.fromName || '')} ${xy(r.fx, r.fy)}</span></td>
+  const body = routes.map(r => `<tr class="${r.memberId === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(r.memberId))}${esc(mname(r.memberId))}</div><span class="muted small">${esc(r.fromName || '')} ${mapGo(r.fx, r.fy)}</span></td>
     <td class="small">${RES().filter(([k]) => Number(r[k]) > 0).map(([k, l]) => l + ' ' + N(r[k])).join(' · ')}<br><span class="muted">${esc(routeWhen(r))}</span></td>
     <td>${r.active ? `<span class="tag grow">${t('sup.active')}</span>` : `<span class="tag dim">${t('sup.todo')}</span>`}</td>
     <td class="r">${r.memberId === S.me && !stopped ? routeBtn(s, r) : ''}${canEdit('supply_route', r) && !stopped ? `<button class="btn small" type="button" data-act="route-active" data-id="${r.id}">${r.active ? t('sup.markOff') : t('sup.markActive')}</button> <button class="btn small quiet" type="button" data-act="route-edit" data-id="${r.id}">${t('action.edit')}</button> ` : ''}${canEdit('supply_route', r) ? `<button class="btn small quiet" type="button" data-act="route-del" data-id="${r.id}">${t('action.remove')}</button>` : ''}</td></tr>`).join('');
-  return `<article class="call"><div class="call-head ${stopped ? 'calm' : 'op'}"><div><h3>${esc(s.name)}</h3><p>${t('sup.kind.' + s.kind)} · ${esc(v?.name || s.vName || '')} ${xy(s.x, s.y)}${v?.player ? ' · ' + esc(v.player) : ''}</p></div>
+  return `<article class="call"><div class="call-head ${stopped ? 'calm' : 'op'}"><div><h3>${esc(s.name)}</h3><p>${t('sup.kind.' + s.kind)} · ${esc(v?.name || s.vName || '')} ${mapGo(s.x, s.y)}${v?.player ? ' · ' + esc(v.player) : ''}</p></div>
     <div class="big">${stopped ? t('sup.stopped') : N(RES_KEYS.reduce((n, k) => n + day(k), 0))}<small>${stopped ? '' : t('sup.perDay')}</small></div></div>
     <div class="call-body">${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
     ${bars ? `<div class="bars">${bars}</div><p class="muted small" style="margin:8px 0 12px">${t('sup.legend')}</p>` : ''}
@@ -1342,7 +1502,7 @@ V.diplomatie = () => {
     }).join('')}</div>
   </div></section>
   <section class="band alt"><div class="wrap"><div class="head"><h2>${t('dip.nearH')}</h2><p>${t('dip.nearP', { xy: xy(c.x, c.y) })}</p></div>
-    ${near.length ? `<div class="panel tbl"><table class="stack"><thead><tr><th>${t('dip.tag')}</th><th class="r">${t('common.player')}</th><th class="r">${t('form.pop')}</th><th class="r">${t('dip.closest')}</th><th></th></tr></thead><tbody>${near.map(n => `<tr><td><b>${esc(n.al.tag)}</b></td><td class="r num">${n.al.players.size}</td><td class="r num">${N(n.al.pop)}</td><td class="r num">${n.d.toFixed(1).replace('.', ',')}</td><td class="r">${known.has(n.al.aid) ? `<span class="tag dim">${t('common.inList')}</span>` : canCreate('diplo') ? `<button class="btn small" type="button" data-act="dip-new" data-aid="${n.al.aid}">${t('action.add')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><b>${t('dip.noneNearH')}</b>${t('dip.noneNearP')}</div>`}
+    ${near.length ? `<div class="panel tbl"><table class="stack"><thead><tr><th>${t('dip.tag')}</th><th class="r">${t('common.player')}</th><th class="r">${t('form.pop')}</th><th class="r">${t('dip.closest')}</th><th></th></tr></thead><tbody>${near.map(n => `<tr><td><b>${esc(n.al.tag)}</b></td><td class="r num">${n.al.players.size}</td><td class="r num">${N(n.al.pop)}</td><td class="r num">${C.fmtDec(n.d)}</td><td class="r">${known.has(n.al.aid) ? `<span class="tag dim">${t('common.inList')}</span>` : canCreate('diplo') ? `<button class="btn small" type="button" data-act="dip-new" data-aid="${n.al.aid}">${t('action.add')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty"><b>${t('dip.noneNearH')}</b>${t('dip.noneNearP')}</div>`}
   </div></section>`;
 };
 
@@ -1683,7 +1843,7 @@ function helpForm(d, memberId=S.me, suggestion) {
       const pts = pick || C.helpPoints({ unit: r.unit, units: Number(fd.units) }, tribe);
       const slow = pick?.unit ? t('def.slowestIs', { name: `<b>${esc(pick.unit.split('|')[0])}</b>` }) : '';
       box.className = 'calc' + (late ? ' late' : '');
-      box.innerHTML = `${slow}${t('def.calcLine', { dist: r.d.toFixed(1).replace('.', ','), dur: `<b>${C.fmtDuration(r.sec)}</b>` })}<br>${t('def.leaveAt', { clock: `<b>${esc(C.fmtClock(r.latest, tz()))}</b>`, when: r.latest > Date.now() ? t('common.over') + cd(r.latest) : t('common.alreadyPast') })}<br>${late ? t('def.lateCalc', { dur: `<b>${C.fmtDuration((r.eta - d.arrival) / 1000)}</b>` }) : t('def.earlyCalc', { dur: `<b>${C.fmtDuration((d.arrival - r.eta) / 1000)}</b>` })}`
+      box.innerHTML = `${slow}${t('def.calcLine', { dist: C.fmtDec(r.d), dur: `<b>${C.fmtDuration(r.sec)}</b>` })}<br>${t('def.leaveAt', { clock: `<b>${esc(C.fmtClock(r.latest, tz()))}</b>`, when: r.latest > Date.now() ? t('common.over') + cd(r.latest) : t('common.alreadyPast') })}<br>${late ? t('def.lateCalc', { dur: `<b>${C.fmtDuration((r.eta - d.arrival) / 1000)}</b>` }) : t('def.earlyCalc', { dur: `<b>${C.fmtDuration((d.arrival - r.eta) / 1000)}</b>` })}`
         + (pts.defInf || pts.defCav ? `<br>${t('def.ptsCall', { inf: `<b>${N(pts.defInf)}</b>`, cav: `<b>${N(pts.defCav)}</b>` })}${d.needDef ? t('def.countsAs', { n: `<b>${N(C.defenseValue(pts, d.vs))}</b>` }) : ''}.` : '');
     },
     async onSubmit(fd) {
@@ -1776,7 +1936,7 @@ function joinForm(o, memberId=S.me) {
       if (!from || !(u.speed > 0)) { box.innerHTML = t('op.pickVillageUnit'); return; }
       const times = partTimes(o, { fx: from.x, fy: from.y, ...u, offset:Number(fd.offset), ts: Number(fd.ts) || 0 });
       box.className = 'calc' + (times.send < Date.now() ? ' late' : '');
-      box.innerHTML = `${t('op.calcLine', { dist: times.d.toFixed(1).replace('.', ','), dur: `<b>${C.fmtDuration(times.sec)}</b>`, when: `<b>${esc(when(times.landing))}</b>` })}<br>${t('op.leaveLine', { when: `<b>${esc(when(times.send))}</b>`, extra: times.send < Date.now() ? t('op.missLanding') : t('op.overLeave', { cd: cd(times.send) }) })}`;
+      box.innerHTML = `${t('op.calcLine', { dist: C.fmtDec(times.d), dur: `<b>${C.fmtDuration(times.sec)}</b>`, when: `<b>${esc(when(times.landing))}</b>` })}<br>${t('op.leaveLine', { when: `<b>${esc(when(times.send))}</b>`, extra: times.send < Date.now() ? t('op.missLanding') : t('op.overLeave', { cd: cd(times.send) }) })}`;
     },
     async onSubmit(raw) {
       const { pick, fd } = withPick(raw);
@@ -2070,13 +2230,15 @@ async function linkDevice(memberId) {
   } catch (e) { toast(e.message, 'err'); }
 }
 
+function copyText(text, ok = t('toast.textCopied'), title = t('action.copy')) {
+  const done = () => toast(ok);
+  const fallback = () => openForm({ title, submit: '', body: `<textarea rows="4" readonly>${esc(text)}</textarea>` });
+  try { navigator.clipboard.writeText(text).then(done, fallback); } catch { fallback(); }
+}
 function copySchedule(o) {
   const parts = list('ops_part').filter(p => p.opId === o.id).map(p => ({ ...p, ...partTimes(o, p) })).sort((a, b) => a.send - b.send);
   const lines = [t('sched.head', { name: o.name, target: o.target || '', xy: xy(o.tx, o.ty) }), t('sched.landing', { when: when(o.landing) }), '', ...parts.map(p => t('sched.row', { when: when(p.send), name: mname(p.memberId), unit: unitName(p.unit, p.memberId), xy: xy(p.fx, p.fy), wave: WAVES[p.wave] || '', offset: p.offset || 0, land: when(p.landing) }))];
-  const text = lines.join('\n');
-  const done = () => toast(t('toast.schedCopied'));
-  const fallback = () => openForm({ title: t('sched.title'), submit: '', body: `<textarea rows="10" readonly>${esc(text)}</textarea><p class="muted small">${t('sched.copyHint')}</p>` });
-  try { navigator.clipboard.writeText(text).then(done, fallback); } catch { fallback(); }
+  copyText(lines.join('\n'), t('toast.schedCopied'), t('sched.title'));
 }
 
 // ---------- acties ----------
@@ -2161,7 +2323,8 @@ const A = {
   },
   'rec-del': el => remove('recruits', doc('recruits', el.dataset.id)),
   zoom: el => { S.map.span = Math.min(401, Math.max(12, S.map.span * (Number(el.dataset.d) > 0 ? 1.4 : 1 / 1.4))); render(); },
-  'map-me': () => { const c = meInfo().vills[0] || center(); S.map.cx = c.x; S.map.cy = c.y; S.map.span = 40; render(); },
+  'map-me': () => { const c = meInfo().vills[0] || center(); S.map.cx = c.x; S.map.cy = c.y; S.map.span = 40; pinReach(c); render(); },
+  'copy-xy': el => copyText(xy(Number(el.dataset.x), Number(el.dataset.y))),
   'map-focus': el => {
     const aid = Number(el.dataset.aid), uid = Number(el.dataset.uid);
     const next = aid ? { type: 'ally', aid, label: '[' + (S.idx?.byAid.get(aid)?.tag || aid) + ']' } : uid ? { type: 'player', uid, label: S.idx?.byUid.get(uid)?.player || String(uid) } : null;
@@ -2173,7 +2336,7 @@ const A = {
   'map-anchor': () => { if (S.map.sel) S.map.anchor = { ...S.map.sel }; render(); },
   'map-unanchor': () => { S.map.anchor = null; render(); },
   'map-png': () => exportMap().then(() => toast(t('map.pngDone'))).catch(() => toast(t('map.pngFail'), 'err')),
-  goto: el => { dlg.open && dlg.close(); S.map.cx = Number(el.dataset.x); S.map.cy = Number(el.dataset.y); S.map.sel = { x: S.map.cx, y: S.map.cy }; S.map.span = Math.min(S.map.span, 40); if (location.hash !== '#kaart') location.hash = 'kaart'; else render(); },
+  goto: el => { dlg.open && dlg.close(); S.map.cx = Number(el.dataset.x); S.map.cy = Number(el.dataset.y); S.map.sel = { x: S.map.cx, y: S.map.cy }; pinReach(S.map.sel); S.map.span = Math.min(S.map.span, 40); if (location.hash !== '#kaart') location.hash = 'kaart'; else render(); },
   'claim-new': () => claimForm(S.map.sel),
   'claim-take': el => patch('claims', doc('claims', el.dataset.id), { for: S.me }).then(() => toast(t('toast.claimYours'))).catch(() => { }),
   'claim-del': el => remove('claims', doc('claims', el.dataset.id), t('del.claimFree')),
@@ -2215,7 +2378,10 @@ document.addEventListener('click', e => {
   Promise.resolve(A[a.dataset.act](a)).catch(err=>toast(err.message,'err'));
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') $('#menu').hidden = true;
+  if (e.key === 'Escape') {
+    $('#menu').hidden = true;
+    if (S.view === 'kaart' && S.map.sel && !e.target.closest('input,select,textarea,dialog')) { S.map.sel = null; render(); }
+  }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-act]')) { e.preventDefault(); A[e.target.dataset.act](e.target); }
 });
 document.addEventListener('change', e => { const el = e.target.closest('[data-chg]'); if (el && CHG[el.dataset.chg]) CHG[el.dataset.chg](el); });
@@ -2244,7 +2410,7 @@ document.addEventListener('submit', e => {
     }
     if (!loc) return toast(t('err.notFound'), 'err');
     S.map.cx = loc.x; S.map.cy = loc.y; S.map.span = span;
-    if (!al) S.map.sel = loc;
+    if (!al) { S.map.sel = loc; pinReach(loc); }
     render();
   }
 });

@@ -21,7 +21,8 @@ for (const tribe of [...ART_TRIBES,0]) {
 const SHOWCASE = [[1,0],[1,5],[2,2],[3,0],[3,3],[6,2],[6,5],[7,5],[8,0],[8,3],[9,2],[9,5]];
 const army = lang => '<div class="roster" role="list">'+SHOWCASE.map(([tribe,slot]) => {
   const name = catalogs[lang]['unit.'+tribe+'.'+slot], tribeName = catalogs[lang]['tribe.'+tribe];
-  return '<figure role="listitem"><img src="/assets/units/'+unitArtId(tribe,slot)+'.svg" width="96" height="96" loading="lazy" alt=""><figcaption><b>'+name+'</b><span>'+tribeName+'</span></figcaption></figure>';
+  const alt = String(name).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+  return '<figure role="listitem"><img src="/assets/units/'+unitArtId(tribe,slot)+'.svg" width="96" height="96" loading="lazy" alt="'+alt+'"><figcaption><b>'+name+'</b><span>'+tribeName+'</span></figcaption></figure>';
 }).join('')+'</div>';
 for (const [family, file, name] of [
   ['inter','latin-wght','inter'], ['source-serif-4','latin-standard','serif']

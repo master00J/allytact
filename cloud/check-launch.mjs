@@ -32,7 +32,7 @@ export async function inspect(env, {connect=database,payments=stripeClient,send=
   await probe('Website en maandprijs',async()=>{
     const page=await request('/');
     const html=await page.text();
-    return page.ok && html.includes('Allytact') && html.includes(price) && html.includes('excl. btw');
+    return page.ok && html.includes('Allytact') && html.includes(price) && html.includes('incl. VAT');
   });
   await probe('Actieve configuratie van de website',async()=>{
     const config=await (await request('/api/config')).json();
@@ -52,7 +52,7 @@ export async function inspect(env, {connect=database,payments=stripeClient,send=
       return !admin.error && anon.error?.code==='42501';
     });
   }
-  await probe('Stripe-prijs van '+price+' per maand excl. btw voor online software',async()=>{
+  await probe('Stripe-prijs van '+price+' per maand incl. btw voor online software',async()=>{
     await checkProduct(stripe,env.STRIPE_PRICE_ID);
     return true;
   });

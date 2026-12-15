@@ -9,21 +9,18 @@ function remember(lang) {
   document.cookie = 'allytact-lang=' + lang + '; path=/; max-age=31536000; samesite=lax';
 }
 function visit(lang) {
-  const target = lang === 'nl' ? '/' : '/' + lang + '/';
+  const target = lang === 'en' ? '/' : '/' + lang + '/';
   if (target !== location.pathname) location.assign(target + location.hash);
 }
 document.querySelector('[data-site-lang]')?.addEventListener('change', e => {
   remember(e.target.value);
   visit(e.target.value);
 });
-// Normaal stuurt Vercel bezoekers al naar hun taal. Lukt dat niet, dan doet de browser het.
-// Zoekmachines blijven op de Nederlandse pagina; elke taal heeft een eigen adres voor hen.
-if (location.pathname === '/' && page === 'nl' && !/bot|crawl|spider|slurp/i.test(navigator.userAgent)) {
+// Eerste bezoek is Engels op /. Een eerdere keuze (cookie/localStorage) gaat terug naar die taal.
+if (location.pathname === '/' && page === 'en' && !/bot|crawl|spider|slurp/i.test(navigator.userAgent)) {
   let saved = '';
   try { saved = localStorage.getItem('allytact.lang') || ''; } catch { }
-  const wanted = LANGS.includes(saved) ? saved
-    : (navigator.languages || [navigator.language]).map(l => String(l || '').slice(0, 2).toLowerCase()).find(l => LANGS.includes(l));
-  if (wanted && wanted !== 'nl') visit(wanted);
+  if (LANGS.includes(saved) && saved !== 'en') visit(saved);
 }
 
 const menu = document.getElementById('toggle');
@@ -210,10 +207,11 @@ if (mapMock) {
 
 // ---- Discord: het commando wordt getypt, daarna volgt het privéantwoord ----
 const dc = document.querySelector('.mock-dc');
-let typeTimer;
+let typeTimer, replyTimer;
 function playDiscord() {
   if (!dc) return;
   clearInterval(typeTimer);
+  clearTimeout(replyTimer);
   const line = dc.querySelector('[data-type]'), reply = dc.querySelector('[data-reply]');
   const text = line.dataset.type;
   reply.classList.remove('on');
@@ -222,7 +220,10 @@ function playDiscord() {
   line.textContent = '';
   typeTimer = setInterval(() => {
     line.textContent = text.slice(0, ++i);
-    if (i >= text.length) { clearInterval(typeTimer); setTimeout(() => reply.classList.add('on'), 650); }
+    if (i >= text.length) {
+      clearInterval(typeTimer);
+      replyTimer = setTimeout(() => reply.classList.add('on'), 650);
+    }
   }, 55);
 }
 
@@ -230,6 +231,9 @@ function playDiscord() {
 const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
 const plays = { 'pane-def': playDefense, 'pane-dc': playDiscord };
 function select(tab, focus = false) {
+  clearInterval(defTimer);
+  clearInterval(typeTimer);
+  clearTimeout(replyTimer);
   for (const t of tabs) {
     const on = t === tab;
     t.setAttribute('aria-selected', String(on));
@@ -303,7 +307,7 @@ if (form && Object.keys(data).length) {
     out('dist').textContent = words('fields').replace('{n}', d.toLocaleString(page, { maximumFractionDigits: 1 }));
     out('travel').textContent = hms(travel);
     out('depart').textContent = clockOf(at);
-    out('day').textContent = days === -1 ? words('prev') : days < -1 ? '−' + -days + ' d' : '';
+    out('day').textContent = days === -1 ? words('prev') : days < -1 ? words('ago').replace('{n}', String(-days)) : '';
   };
   form.addEventListener('input', calc);
   form.addEventListener('change', calc);
@@ -318,6 +322,7 @@ if (per) {
   const money = new Intl.NumberFormat(page, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 });
   const update = () => {
     count.textContent = range.value;
+    range.setAttribute('aria-valuenow', range.value);
     cost.textContent = money.format(Number(per.dataset.cents) / Number(range.value) / 100);
   };
   range.addEventListener('input', update);

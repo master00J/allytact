@@ -1,4 +1,4 @@
-// Taal van de interface. Nederlands is de bron; Engels, Duits, Italiaans en Spaans zijn vertalingen.
+// Taal van de interface. Nederlands is de brontaal van de catalogi; nieuwe bezoekers zien Engels.
 import { loadCatalog } from './locales-load.js';
 
 export const LANGS = {
@@ -8,10 +8,11 @@ export const LANGS = {
   it: 'Italiano',
   es: 'Español'
 };
+export const DEFAULT_LANG = 'en';
 export const LOCALES = { nl: 'nl-NL', en: 'en-GB', de: 'de-DE', it: 'it-IT', es: 'es-ES' };
 const KEY = 'allytact.lang';
 const listeners = new Set();
-let lang = 'nl';
+let lang = DEFAULT_LANG;
 let dict = {};
 
 function supported(code) {
@@ -20,22 +21,16 @@ function supported(code) {
 }
 
 export function detectLang() {
-  // Op de server kiest de code zelf een taal; de taal van het besturingssysteem telt daar niet.
-  if (!globalThis.document) return 'nl';
+  // Op de server, en bij een eerste bezoek, is Engels de standaard — niet de browsertaal.
   try {
     const saved = supported(globalThis.localStorage?.getItem(KEY));
     if (saved) return saved;
   } catch { /* privémodus */ }
-  const nav = globalThis.navigator?.languages || [globalThis.navigator?.language];
-  for (const item of nav || []) {
-    const hit = supported(item);
-    if (hit) return hit;
-  }
-  return 'nl';
+  return DEFAULT_LANG;
 }
 
 export function getLang() { return lang; }
-export function numberLocale() { return LOCALES[lang] || 'nl-NL'; }
+export function numberLocale() { return LOCALES[lang] || LOCALES[DEFAULT_LANG]; }
 
 // Bewaart de keuze; het cookie laat de website direct in die taal openen.
 function remember(code) {
@@ -45,7 +40,7 @@ function remember(code) {
 
 // Wisselt van taal zodra de vertalingen van die taal binnen zijn.
 export async function setLang(code, { persist = true } = {}) {
-  const next = supported(code) || 'nl';
+  const next = supported(code) || DEFAULT_LANG;
   if (next === lang) {
     if (globalThis.document) document.documentElement.lang = next;
     if (persist) remember(lang);
