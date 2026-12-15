@@ -1,6 +1,7 @@
 // Rekenhulp voor afstanden, looptijden en tijden. Gedeeld door browser en tests.
 // Alleen standaardwaarden van Travian Legends (x1); bij twijfel kan een lid zelf een snelheid invullen.
 import { numberLocale, t, unitLabel, tribeLabel } from './i18n.js';
+import { ROUTE_EVERY } from './policy.js';
 
 export const MAP = 401; // kaart van -200 tot 200, randen lopen rond
 
@@ -87,7 +88,30 @@ export function sendLink(host, { x, y, move = 'reinforce', units = [], hero = 0,
   if (Number(hero) > 0) parts.push('troop[t11]=1');
   parts.push('c=3', 'gid=16', 'eventType=' + MOVES[move]);
   const url = base + '&' + parts.join('&');
-  return Number.isInteger(did) && did > 0 ? url.replace('/build.php?', '/build.php?newdid=' + did + '&') : url;
+  return withVillage(url, did);
+}
+// newdid kiest het vertrekdorp, zoals de dorpenlijst van het spel dat ook doet.
+const withVillage = (url, did) => url && Number.isInteger(did) && did > 0 ? url.replace('/build.php?', '/build.php?newdid=' + did + '&') : url;
+// Marktplaats met het doel ingevuld en, als bekend, het eigen vertrekdorp gekozen.
+export function marketLink(host, { x, y, did = 0 } = {}) { return withVillage(gameLink(host, 'market', x, y), did); }
+
+// Officiële Gold Club-link (support.travian.com, artikel 157): opent het formulier voor een nieuwe
+// handelsroute met doeldorp, hoeveelheden, tijd en herhaling ingevuld. De speler bevestigt in het spel.
+// Routes kunnen alleen naar eigen dorpen of naar wereldwonder- en artefactdorpen van de alliantie of confederatie.
+export function tradeRouteLink(host, { dest, res = [], hour = 0, minute = 0, times = 1, every = 24, mode = 'deliver', did = 0 } = {}) {
+  if (!/^(?:[a-z0-9-]+\.)+travian\.com$/i.test(host || '') || !(Number.isInteger(dest) && dest > 0)) return '';
+  const amounts = [0, 1, 2, 3].map(i => Math.floor(Number(res[i]) || 0));
+  if (!amounts.every(n => n >= 0 && n <= 1e7) || !amounts.some(n => n > 0)) return '';
+  if (!(Number.isInteger(hour) && hour >= 0 && hour <= 23 && Number.isInteger(minute) && minute >= 0 && minute <= 59)) return '';
+  if (![1, 2, 3].includes(times) || !ROUTE_EVERY.includes(every) || !['deliver', 'send'].includes(mode)) return '';
+  const parts = ['gid=17', 't=3', 'did_dest=' + dest, ...amounts.map((n, i) => 'r' + (i + 1) + '=' + n),
+    'trade_route_mode=' + mode, 'hour=' + hour, 'minute=' + minute, 'repeat=' + times, 'every=' + every, 'action=traderoute'];
+  return withVillage('https://' + host + '/build.php?' + parts.join('&'), did);
+}
+// Grondstoffen per dag uit één route: leveringen per keer maal het aantal keren per dag.
+export function routePerDay(r) {
+  const n = (Number(r?.times) || 0) * (ROUTE_EVERY.includes(Number(r?.every)) ? 24 / Number(r.every) : 0);
+  return Object.fromEntries(['wood', 'clay', 'iron', 'crop'].map(k => [k, (Number(r?.[k]) || 0) * n]));
 }
 // Eenheden die bij een hulp of golf zijn vastgelegd (u1..u10), of null.
 export function plannedUnits(r) {
@@ -193,7 +217,7 @@ export function fromLocalInput(v, offsetMin = 0) {
   return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - offsetMin * 60000;
 }
 
-function pasteText(s) {
+export function pasteText(s) {
   return String(s || '')
     .replace(/\u00a0/g, ' ')
     .replace(/\r\n/g, '\n')

@@ -13,15 +13,21 @@ export const RULES = {
   resreq: rule(), respledge: rule(), diplo: rule(diplo, diplo), goals: rule(['leider']),
   claims: rule(), marks: rule(LEADS, attack), recruits: rule('all', diplo),
   donations: rule(), events: rule(LEADS), polls: rule(LEADS), messages: rule(), responses: rule('all', []),
-  troops: rule('all', COMMAND)
+  troops: rule('all', COMMAND),
+  intel: rule('all', COMMAND), supply: rule(defense, defense), supply_route: rule('all', defense)
 };
 export const LABELS = {
   members: 'Lid', settings: 'Instellingen', announcements: 'Aankondiging', tasks: 'Taak',
   defense: 'Oproep', defense_resp: 'Hulp', ops: 'Operatie', ops_part: 'Golf',
   resreq: 'Verzoek', respledge: 'Toezegging', diplo: 'Diplomatie', goals: 'Doel',
   claims: 'Plek', marks: 'Markering', recruits: 'Kandidaat', events: 'Afspraak',
-  donations: 'Bijdrage', polls: 'Stemming', messages: 'Bericht', responses: 'Reactie', troops: 'Troepenopgave'
+  donations: 'Bijdrage', polls: 'Stemming', messages: 'Bericht', responses: 'Reactie', troops: 'Troepenopgave',
+  intel: 'Inlichting', supply: 'Bevoorrading', supply_route: 'Handelsroute'
 };
+// Handelsroutes (Gold Club): het spel kent deze herhalingen in uren, en één tot drie leveringen per keer.
+export const ROUTE_EVERY = [1, 2, 3, 4, 6, 8, 12, 24];
+// Travian staat routes alleen toe naar eigen dorpen en naar wereldwonder- of artefactdorpen van de alliantie of confederatie.
+export const SUPPLY_KINDS = ['ww', 'artifact'];
 export const BALLOT = { yes: 'Aanwezig', maybe: 'Misschien', no: 'Afwezig' };
 export const TROOPS = { infantry: 'Verdediging te voet', cavalry: 'Verdediging te paard', attack: 'Aanval', scouts: 'Verkenners', crop: 'Graan beschikbaar' };
 export const allowed = (col, role) => {
@@ -32,7 +38,7 @@ export function editable(col, role, me, d) {
   const r = RULES[col];
   if (!r || !d) return false;
   if (r.manage.includes(role)) return true;
-  if (['troops','ops_part','defense_resp','resreq','respledge','donations'].includes(col)) return (d.memberId || d.by) === me;
+  if (['troops','ops_part','defense_resp','resreq','respledge','donations','supply_route'].includes(col)) return (d.memberId || d.by) === me;
   if (col === 'claims' && d.for) return d.for === me;
   return allowed(col,role) && d.by === me;
 }

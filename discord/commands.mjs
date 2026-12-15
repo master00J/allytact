@@ -1,37 +1,45 @@
 import { requireThat,validId } from '../domain.mjs';
 import { BALLOT,LEADS } from '../public/policy.js';
-import { COMMANDS } from '../public/discord-options.js';
+import { COMMANDS,discordName } from '../public/discord-options.js';
 import { fmtXY,parseXY,parseDuration,fromLocalInput,toLocalInput } from '../public/calc.js';
 import { clean,stamp,message,resourceNames,gameButton } from './cards.mjs';
+import { say,resWord,cmd as slash } from './text.mjs';
 
-const str=(name,description,max_length=100,required=true,autocomplete=false)=>({type:3,name,description,max_length,required,autocomplete});
-const num=(name,description,required=false,min_value=0,max_value=1000000000)=>({type:4,name,description,required,min_value,max_value});
-const choice=(name,description,values)=>({...str(name,description),choices:Object.entries(values).map(([value,name])=>({name,value}))});
-const title=str('titel','Korte titel',120);
-const village=str('dorp','Kies een eigen dorp of vul x|y in',40,true,true);
-const reference=str('code','Kies uit de lijst of gebruik de code uit het bericht',40,true,true);
-const resources=Object.values(resourceNames).map(v=>num(v,'Hoeveelheid '+v));
-const time=' in servertijd, JJJJ-MM-DD UU:MM of UU:MM:SS';
-const options={
-  koppel:[str('code','Eenmalige Discord-code uit het dashboard',32,false),str('spelernaam','Alleen voor een aanvraag zonder code, na verificatie door de leider',40,false)],
-  operaties:[{...reference,required:false},{...village,required:false},str('looptijd','Exacte duur uit Travian in UU:MM:SS',12,false),num('vertraging','Extra seconden na de geplande landing',false,0,3600),
-    {...choice('golf','Soort golf',{opruimen:'Opruimen',kata:'Katapulten',verovering:'Verovering',nep:'Nep'}),required:false}],
-  oproep:[village,str('aankomst','Aankomst'+time,19),num('verdedigers','Hoeveel verdedigers wil je ontvangen?'),num('graan','Benodigd graan')],
-  hulp:[reference,village,str('looptijd','Exacte duur uit Travian in UU:MM:SS',12),num('verdedigers','Aantal verdedigers',true,1),str('vertrek','Gepland vertrek'+time,19,false)],
-  toezeggen:[reference,...resources,{...village,required:false},str('reistijd','Duur uit de marktplaats in UU:MM:SS',12,false)],
-  verzoek:[village,...resources,str('reden','Waarvoor zijn de grondstoffen nodig?',100,false)],
-  bijdrage:[reference,num('aantal','Bijgeschreven bedrag inclusief eventuele bonus',true,1)],
-  opgave:[village,...['voet','paard','aanval','verkenners','graan'].map((k,i)=>num(k,['Verdedigers te voet','Verdedigers te paard','Aanvallers','Verkenners','Beschikbaar graan'][i],true))],
-  status:[choice('keuze','Je beschikbaarheid',{actief:'Actief',weg:'Even weg',vakantie:'Vakantie'})],
-  meldingen:[choice('keuze','Privéberichten voor jouw planning',{aan:'Aan',uit:'Uit'})],
-  overleg:[str('tekst','Bericht aan de algemene alliantiechat. Leeg laten om de laatste berichten te lezen.',1600,false)],
-  bericht:[title,str('tekst','Tekst voor het prikbord',1600)],
-  taak:[title,str('lid','Kies een lid, of laat leeg voor iedereen',40,false,true),str('deadline','Datum als JJJJ-MM-DD',10,false)],
-  afspraak:[title,str('start','Begin'+time,19),str('locatie','Waar spreken we af?',100,false)],
-  stemming:[title,str('opties','Twee tot acht keuzes gescheiden door een puntkomma',800),num('uren','Sluiten na dit aantal uur',false,1,744)]
+// Discord toont namen en beschrijvingen in de taal van de gebruiker; de bot krijgt altijd de Nederlandse naam terug.
+const LOCALES={en:['en-US','en-GB'],de:['de'],it:['it'],es:['es-ES','es-419']};
+const each=f=>Object.fromEntries(Object.entries(LOCALES).flatMap(([l,codes])=>codes.map(c=>[c,f(l)])));
+const names=key=>({name:key,name_localizations:each(l=>discordName(l,key))});
+const text=(key,vars,suffix)=>{
+  const f=l=>(say(l,key,typeof vars==='function'?vars(l):vars)+(suffix?say(l,suffix):'')).slice(0,100);
+  return {description:f('nl'),description_localizations:each(f)};
 };
-export const command={name:'alliantie',description:'Werk je planning bij in Alliantie HQ',type:1,
-  options:COMMANDS.map(([name,description])=>({type:1,name,description,options:options[name] || []}))};
+const str=(name,desc,max_length=100,required=true,autocomplete=false)=>({type:3,...names(name),...desc,max_length,required,autocomplete});
+const num=(name,desc,required=false,min_value=0,max_value=1000000000)=>({type:4,...names(name),...desc,required,min_value,max_value});
+const choice=(name,desc,values)=>({...str(name,desc),choices:Object.entries(values).map(([value,key])=>({name:say('nl',key),name_localizations:each(l=>say(l,key)),value}))});
+const title=str('titel',text('o.title'),120);
+const village=str('dorp',text('o.village'),40,true,true);
+const reference=str('code',text('o.code'),40,true,true);
+const resources=Object.entries(resourceNames).map(([k,v])=>num(v,text('o.amount',l=>({res:resWord(l,k)}))));
+const options={
+  koppel:[str('code',text('o.linkCode'),32,false),str('spelernaam',text('o.player'),40,false)],
+  operaties:[{...reference,required:false},{...village,required:false},str('looptijd',text('o.duration'),12,false),num('vertraging',text('o.delay'),false,0,3600),
+    {...choice('golf',text('o.wave'),{opruimen:'wave.opruimen',kata:'wave.kata',verovering:'wave.verovering',nep:'wave.nep'}),required:false}],
+  oproep:[village,str('aankomst',text('o.arrival',null,'o.time'),19),num('verdedigers',text('o.want')),num('graan',text('o.cropNeed'))],
+  hulp:[reference,village,str('looptijd',text('o.duration'),12),num('verdedigers',text('o.units'),true,1),str('vertrek',text('o.depart',null,'o.time'),19,false)],
+  toezeggen:[reference,...resources,{...village,required:false},str('reistijd',text('o.market'),12,false)],
+  verzoek:[village,...resources,str('reden',text('o.reason'),100,false)],
+  bijdrage:[reference,num('aantal',text('o.credited'),true,1)],
+  opgave:[village,...['voet','paard','aanval','verkenners','graan'].map((k,i)=>num(k,text(['o.inf','o.cav','o.att','o.scouts','o.cropHave'][i]),true))],
+  status:[choice('keuze',text('o.status'),{actief:'status.actief',weg:'status.weg',vakantie:'status.vakantie'})],
+  meldingen:[choice('keuze',text('o.dm'),{aan:'o.on',uit:'o.off'})],
+  overleg:[str('tekst',text('o.chat'),1600,false)],
+  bericht:[title,str('tekst',text('o.board'),1600)],
+  taak:[title,str('lid',text('o.member'),40,false,true),str('deadline',text('o.date'),10,false)],
+  afspraak:[title,str('start',text('o.start',null,'o.time'),19),str('locatie',text('o.place'),100,false)],
+  stemming:[title,str('opties',text('o.options'),800),num('uren',text('o.hours'),false,1,744)]
+};
+export const command={...names('alliantie'),...text('cmdDesc'),type:1,
+  options:COMMANDS.map(([name,description])=>({type:1,...names(name),description,description_localizations:each(l=>say(l,'dc.cmd.'+name).slice(0,100)),options:options[name] || []}))};
 
 export function autocomplete(v,me,cmd,field,input) {
   let matches=[];
@@ -44,10 +52,10 @@ export function autocomplete(v,me,cmd,field,input) {
   }
   return matches.filter(r=>r.join(' ').toLowerCase().includes(String(input || '').toLowerCase())).slice(0,25).map(([name,value])=>({name:(name.trim() || value).slice(0,99),value}));
 }
-export const help=()=>message('Alliantie HQ',[
-  'Gebruik **/alliantie koppel** met een Discord-code uit het dashboard. Als de leider aanvragen toestaat kun je ook alleen je spelernaam opgeven.',
-  '','**/alliantie** gevolgd door',...COMMANDS.map(([n,d])=>'**'+n+'** · '+d),
-  '','Antwoorden op opdrachten zie je privé. Wijzigingen zijn volgens je rol zichtbaar in het dashboard en ingestelde kanalen. Spelacties doe je zelf in Travian.'
+export const help=(lang='nl')=>message(say(lang,'hq'),[
+  say(lang,'help.link',{cmd:slash(lang,'koppel')}),
+  '',say(lang,'help.then',{cmd:slash(lang)}),...COMMANDS.map(([n])=>'**'+discordName(lang,n)+'** · '+say(lang,'dc.cmd.'+n)),
+  '',say(lang,'help.foot')
 ].join('\n'));
 
 function future(str,v) {
@@ -73,25 +81,25 @@ function overview(v,me,cmd,page=0) {
   if (cmd==='operaties'||cmd==='verdediging') {
     const section=cmd==='operaties'?'ops_part':'defense_resp';
     const own=v.departures(me.id).filter(p=>p.key===section);
-    items.unshift(...own.map(p=>()=>message(p.title,'Vertrek '+stamp(p.time)+'\nMarkeer pas na je eigen verzending in Travian.',[
-      ...gameButton(p.link),{type:2,style:3,label:'Als verstuurd markeren',custom_id:'ah:'+p.key+':'+p.id+':'+p.rev+':sent'}])));
+    items.unshift(...own.map(p=>()=>message(p.title,v.L('depAt',{when:stamp(p.time)})+'\n'+v.L('markAfterOwn'),[
+      ...gameButton(p.link,v.lang),{type:2,style:3,label:v.L('markSent'),custom_id:'ah:'+p.key+':'+p.id+':'+p.rev+':sent'}])));
   }
   if (cmd==='grondstoffen') {
     const mine=v.list('respledge').filter(p=>p.memberId===me.id && !p.sent && !p.received && v.current('resreq',v.get('resreq',p.reqId)));
-    items.unshift(...mine.map(p=>()=>message('Jouw toezegging aan '+v.name(v.get('resreq',p.reqId).memberId),
-      Object.entries(resourceNames).filter(([k])=>p[k]).map(([k,label])=>p[k]+' '+label).join(' · ')+'\nMarkeer pas na verzending in Travian.',[
-        {type:2,style:3,label:'Als verstuurd markeren',custom_id:'ah:respledge:'+p.id+':'+p.at+':sent'}])));
+    items.unshift(...mine.map(p=>()=>message(v.L('myPledge',{name:v.name(v.get('resreq',p.reqId).memberId)}),
+      Object.keys(resourceNames).filter(k=>p[k]).map(k=>v.N(p[k])+' '+resWord(v.lang,k)).join(' · ')+'\n'+v.L('markAfter'),[
+        {type:2,style:3,label:v.L('markSent'),custom_id:'ah:respledge:'+p.id+':'+p.at+':sent'}])));
   }
-  if (!items.length) return message('Alliantie HQ','Je bent bij. Geen openstaande items voor '+cmd+'.');
+  if (!items.length) return message(v.L('hq'),v.L('allClear',{cmd:slash(v.lang,cmd)}));
   const i=Math.min(page,items.length-1),result=items[i]();
-  result.embeds[0].footer={text:'Alliantie HQ · '+(i+1)+' van '+items.length};
+  result.embeds[0].footer={text:v.L('page',{hq:v.L('hq'),i:i+1,n:items.length})};
   const nav=(label,to)=>({type:2,style:2,label,custom_id:'ah:pagina:'+cmd+':'+to});
-  if (items.length>1) result.components.push({type:1,components:[...(i>0?[nav('Vorige',i-1)]:[]),...(i+1<items.length?[nav('Volgende',i+1)]:[])]});
+  if (items.length>1) result.components.push({type:1,components:[...(i>0?[nav(v.L('prev'),i-1)]:[]),...(i+1<items.length?[nav(v.L('next'),i+1)]:[])]});
   return result;
 }
 
 export function execute({v,me,cmd,args={},key,write,chat=false}) {
-  const ok=desc=>message('Alliantie HQ',desc,[],0x277f78);
+  const ok=desc=>message(v.L('hq'),desc,[],0x277f78);
   const add=(col,data)=>write([{op:'set',col,data}]);
   const change=(col,id,data)=>write([{op:'merge',col,id,data}]);
   const ownVillage=()=>{
@@ -110,7 +118,7 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
       if (col==='respledge') requireThat(!row.received && row.at===Number(version),'Bekijk de actuele toezegging.');
       else requireThat(v.departures(me.id).some(p=>p.id===id && p.key===col && p.rev===Number(version)),'Je planning is gewijzigd. Open een nieuw overzicht.');
       change(col,id,{sent:true});
-      return ok('Gemarkeerd als verstuurd in het dashboard.');
+      return ok(v.L('marked'));
     }
     requireThat(['announcements','events','polls','tasks'].includes(col),'Onbekende reactie.');
     const d=v.get(col,id);
@@ -119,7 +127,7 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     const prev=v.list('responses').find(r=>r.topic===col && r.targetId===id && r.by===me.id);
     const data={topic:col,targetId:id,round:Number(version),choice};
     if (prev) change('responses',prev.id,data); else add('responses',data);
-    const label=col==='polls'?clean(choice):({read:'Gelezen',done:'Afgewerkt',...BALLOT})[choice];
+    const label=col==='polls'?clean(choice):Object.hasOwn(BALLOT,choice)?v.L('ballot.'+choice):v.L(choice==='read'?'read':'done');
     return ok(clean(d.title)+' · '+label);
   }
   if (cmd==='operaties' && Object.keys(args).length) {
@@ -132,36 +140,36 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     requireThat(time>v.now,'Deze vertrektijd is al voorbij.');
     requireThat(!v.list('ops_part').some(r=>r.memberId===me.id && r.opId===args.code && r.fx===p.x && r.fy===p.y && (r.offset || 0)===offset),'Er is al een golf met dit dorp en deze vertraging.');
     add('ops_part',{opId:args.code,memberId:me.id,fromName:p.name,fx:p.x,fy:p.y,speed:6,unit:'Exacte looptijd',exact:sec,wave:args.golf || 'opruimen',offset,sent:false});
-    return ok('Golf ingepland · vertrek '+stamp(time)+'. Verstuur zelf in Travian.');
+    return ok(v.L('waveOk',{when:stamp(time)}));
   }
   if (Object.hasOwn(topics,cmd)) return overview(v,me,cmd);
   if (cmd==='overzicht') {
     const report=v.report();
-    report.embeds[0].description+='\n\n**'+clean(me.name)+'** · '+v.tasks(me.id).length+' openstaande taken';
+    report.embeds[0].description+='\n\n'+v.L('openTasks',{name:'**'+clean(me.name)+'**',n:v.tasks(me.id).length});
     const next=v.departures(me.id).find(p=>p.time>v.now);
-    if (next) report.embeds[0].description+='\nVolgende vertrek · '+next.title+' '+stamp(next.time);
+    if (next) report.embeds[0].description+='\n'+v.L('nextDep',{title:next.title,when:stamp(next.time)});
     return report;
   }
   if (cmd==='overleg') {
     requireThat(chat,'De leider heeft de alliantiechat via Discord niet aangezet.',403);
     if (args.tekst?.trim()) {
       add('messages',{channel:'alliantie',body:args.tekst.trim()});
-      return ok('Geplaatst in de algemene alliantiechat.');
+      return ok(v.L('chatPosted'));
     }
     const latest=v.list('messages').filter(m=>m.channel==='alliantie').sort((a,b)=>a.at-b.at).slice(-8);
     const lines=latest.map(m=>'**'+v.name(m.by)+'** · <t:'+Math.floor(m.at/1000)+':t>\n'+clean(m.body,370)+(m.body.length>370?'…':''));
-    return message('Algemene alliantiechat',lines.join('\n\n') || 'Nog geen berichten. Voeg tekst toe aan /alliantie overleg om een bericht te plaatsen.');
+    return message(v.L('chatTitle'),lines.join('\n\n') || v.L('chatEmpty',{cmd:slash(v.lang,'overleg')}));
   }
   if (cmd==='status') {
     requireThat(['actief','weg','vakantie'].includes(args.keuze),'Onbekende status.');
     change('members',me.id,{status:args.keuze});
-    return ok('Je beschikbaarheid is bijgewerkt.');
+    return ok(v.L('statusOk'));
   }
   if (cmd==='oproep') {
     const {x,y,name}=ownVillage(),arrival=future(args.aankomst,v);
     requireThat(!v.open('defense').some(d=>d.x===x && d.y===y && d.arrival===arrival),'Deze oproep bestaat al.');
     add('defense',{memberId:me.id,x,y,vName:name,arrival,status:'open',kind:'onbekend',waves:1,need:args.graan?'beide':'def',needUnits:args.verdedigers || 0,needCrop:args.graan || 0});
-    return ok('Oproep geplaatst voor '+fmtXY({x,y})+' · '+stamp(arrival));
+    return ok(v.L('callOk',{xy:fmtXY({x,y}),when:stamp(arrival)}));
   }
   if (cmd==='hulp') {
     const d=v.get('defense',args.code);
@@ -172,7 +180,7 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     const eta=sendAt+sec*1000;
     requireThat(sendAt>v.now && eta<=d.arrival,'De hulp komt te laat of de vertrektijd is voorbij. Standaard rekent de tool met 30 seconden marge.');
     add('defense_resp',{memberId:me.id,callId:args.code,fromName:p.name,fx:p.x,fy:p.y,speed:6,unit:'Exacte looptijd',exact:sec,units:args.verdedigers,sendAt,eta,sent:false});
-    return ok('Hulp ingepland. Vertrek '+stamp(sendAt)+' · aankomst '+stamp(eta)+'. Verstuur zelf in Travian.');
+    return ok(v.L('helpOk',{send:stamp(sendAt),eta:stamp(eta)}));
   }
   if (cmd==='opgave') {
     const {x,y,name}=ownVillage();
@@ -181,14 +189,14 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     const data={x,y,vName:name,memberId:me.id,infantry:args.voet,cavalry:args.paard,attack:args.aanval,scouts:args.verkenners,crop:args.graan,detail:false,hero:0};
     for (let i=1;i<=10;i++) data['u'+i]=0;
     if (d) change('troops',d.id,data); else add('troops',{...data,available:true});
-    return ok('Opgave voor '+fmtXY({x,y})+' opgeslagen. Alleen jij en de militaire leiding zien de aantallen in het dashboard.');
+    return ok(v.L('troopsOk',{xy:fmtXY({x,y})}));
   }
   if (cmd==='toezeggen' || cmd==='verzoek') {
     const data=Object.fromEntries(Object.entries(resourceNames).map(([k,n])=>[k,args[n] || 0]));
     if (cmd==='verzoek') {
       const p=ownVillage();
       add('resreq',{...data,memberId:me.id,x:p.x,y:p.y,vName:p.name,reason:args.reden || '',status:'open'});
-      return ok('Verzoek geplaatst voor '+fmtXY(p)+'.');
+      return ok(v.L('reqOk',{xy:fmtXY(p)}));
     }
     requireThat(v.current('resreq',v.get('resreq',args.code)),'Geen open verzoek gevonden.');
     if (args.dorp) {
@@ -201,12 +209,12 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
       data.exact=sec;
     }
     add('respledge',{...data,memberId:me.id,reqId:args.code,sent:false,received:false});
-    return ok('Toezegging opgeslagen. Verstuur de grondstoffen zelf in Travian.');
+    return ok(v.L('pledgeOk'));
   }
   if (cmd==='bijdrage') {
     requireThat(v.current('goals',v.get('goals',args.code)),'Geen actief donatiedoel gevonden.');
     add('donations',{goalId:args.code,amount:args.aantal,memberId:me.id});
-    return ok('Bijdrage geregistreerd. De stand van de bonus is bijgewerkt.');
+    return ok(v.L('donateOk'));
   }
   requireThat(LEADS.includes(me.role),'Alleen de alliantieleiding kan dit plaatsen.',403);
   const title=args.titel;
@@ -215,5 +223,5 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
   else if (cmd==='afspraak') add('events',{title,start:future(args.start,v),location:args.locatie || ''});
   else if (cmd==='stemming') add('polls',{title,options:args.opties.split(';').map(s=>s.trim()),deadline:args.uren?v.now+args.uren*3600000:null});
   else requireThat(false,'Onbekend commando.');
-  return ok(clean(title)+' staat in het dashboard.');
+  return ok(v.L('leadOk',{title:clean(title)}));
 }

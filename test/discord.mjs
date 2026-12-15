@@ -76,7 +76,19 @@ try {
         if (!field.required) optional=true;
         else assert.equal(optional,false);
       }
+      // Ook in elke vertaling zijn namen uniek, kort en zonder hoofdletters of spaties.
+      for(const locale of ['en-US','en-GB','de','it','es-ES','es-419']) {
+        const names=list.map(c=>c.name_localizations[locale]);
+        assert.equal(names.length,new Set(names).size,locale);
+        for(const field of list) {
+          assert.match(field.name_localizations[locale],/^[-_\p{Ll}\p{N}]{1,32}$/u);
+          assert.ok(field.description_localizations[locale].length>=1 && field.description_localizations[locale].length<=100,locale+' '+field.name);
+          for(const c of field.choices || []) assert.ok(c.name_localizations[locale].length<=100);
+        }
+      }
     }
+    assert.equal(command.name_localizations.de,'allianz');
+    assert.equal(command.options.find(o=>o.name==='hulp').name_localizations['en-GB'],'reinforce');
   });
   await test('configuratie alleen lokaal door leider, geheim buiten database en antwoorden',async()=>{
     await assert.rejects(request(M,'connect',{guildId,token}),{status:403});
@@ -293,6 +305,43 @@ try {
     const dm=[...deliveries(v,{links:{u1:{memberId:'m1',dm:1}},minutes:10,receipts:{}})].find(d=>d.uid==='u1');
     assert.equal(dm.payload.components[0].components[0].label,'Openen in Travian');
   });
+  await test('kanalen in de taal van de alliantie, privéberichten in de taal van het lid',()=>{
+    const at=Date.UTC(2030,0,1,12);
+    const db={rev:1,docs:{
+      settings:{alliance:{v:1,data:{name:'Wolves',worldSpeed:1,tzOffset:0}}},
+      members:{m1:{v:1,data:{name:'Ada',uid:501,approved:true,role:'lid',tribe:1}}},
+      defense:{d1:{v:1,data:{memberId:'m1',x:1,y:2,vName:'Thuis',arrival:at+7200000,status:'open',needDef:5000,vs:'cav',needCrop:2000,at:at-1000}}},
+      resreq:{r1:{v:1,data:{memberId:'m1',x:1,y:2,vName:'Thuis',wood:1500,status:'open',at:at-1000}}},
+      ops:{o1:{v:1,data:{name:'Dawn',tx:20,ty:20,landing:at+6*3600000,status:'gepland'}}},
+      ops_part:{p1:{v:1,data:{opId:'o1',memberId:'m1',fx:14,fy:9,speed:3,u8:40,sent:false}}}
+    }};
+    const world={villages:[[14,9,1,777,'Thuis',501,'Ada',0,'',300,1]]};
+    const v=viewOf(db,world,at,'ts1.x1.europe.travian.com');
+    const card=(view,col,id)=>view.card(col,view.list(col).find(d=>d.id===id));
+    assert.equal(card(v,'defense','d1').embeds[0].title,'Verdediging · Ada');
+    assert.match(text(card(v,'defense','d1')),/Nog 5\.000 verdediging tegen cavalerie\n/);
+    const en=card(v.as('en'),'defense','d1');
+    assert.equal(en.embeds[0].title,'Defense · Ada');
+    assert.match(text(en),/5,000 defense against cavalry still needed/);
+    assert.match(text(en),/\*\*\/alliance reinforce\*\* · code d1/);
+    assert.match(text(card(v.as('de'),'resreq','r1')),/Noch 1\.500 Holz nötig/);
+    assert.match(text(card(v.as('it'),'resreq','r1')),/Servono ancora 1\.?500 di legno/);
+    assert.match(v.as('es').report().embeds[0].description,/1 miembros · 1 aldeas · 300 habitantes/);
+    assert.doesNotMatch(v.report().embeds[0].description,/Vaste bevoorrading/);
+    db.docs.supply={s1:{v:1,data:{name:'WW',x:0,y:0,kind:'ww',status:'actief'}}};
+    assert.match(viewOf(db,world,at,'').as('en').report().embeds[0].description,/Standing supply: 1/);
+    delete db.docs.supply;
+    assert.equal(v.as('en'),v.as('en'),'één weergave per taal');
+    const soon=at+6*3600000-Math.round(Math.hypot(6,11)/3*3600)*1000-60000;
+    const later=viewOf(db,world,soon,'ts1.x1.europe.travian.com');
+    const jobs=[...deliveries(later,{lang:'en',routes:{defense:{channel:'c1',since:0}},links:{u1:{memberId:'m1',dm:1,lang:'it'}},minutes:10,receipts:{}})];
+    assert.equal(jobs.find(j=>j.channel==='c1').payload.embeds[0].title,'Defense · Ada');
+    const dm=jobs.find(j=>j.uid==='u1');
+    assert.equal(dm.payload.embeds[0].title,'Il tuo orario di partenza si avvicina');
+    assert.equal(dm.payload.components[0].components[0].label,'Apri in Travian');
+    const dutch=[...deliveries(later,{routes:{defense:{channel:'c1',since:0}},links:{},minutes:10,receipts:{}})];
+    assert.equal(dutch[0].payload.embeds[0].title,'Verdediging · Ada','zonder keuze blijft het Nederlands');
+  });
   await test('dagbericht in servertijd, herstart zonder dubbele melding en intrekken van toegang',async()=>{
     now+=86400000;
     db.discord.digest='00:00';
@@ -301,9 +350,18 @@ try {
     assert.ok(n>0);
     await service.pump();
     assert.equal(sent.filter(s=>s.payload.embeds[0].title.startsWith('Test ·')).length,n);
+    const it=event('oproep',{dorp:'99|99',aankomst:future(3600)},{locale:'it'});
+    assert.equal(text(it),'Usa le coordinate di un villaggio collegato al tuo profilo.');
+    assert.equal(it.embeds[0].title,'QG dell’alleanza');
+    assert.equal(db.discord.links[uid].lang,'it');
+    const help=event('help',{},{locale:'en-US'});
+    assert.match(text(help),/^Use \*\*\/alliance link\*\* with a Discord code/);
+    assert.match(text(help),/\*\*reinforce\*\* · /);
+    assert.match(text(event('help',{},{locale:'fr'})),/^Gebruik \*\*\/alliantie koppel\*\*/);
     write(patch('members','member',{approved:false}));service.afterWrite();
     assert.equal((await request(L)).links.length,1);
     assert.match(text(event('overzicht')),/Discord-code/);
+    assert.match(text(event('overzicht',{},{locale:'de'})),/^Nutze deinen persönlichen Discord-Code mit \*\*\/allianz koppeln\*\*/);
     await request(L,'pause');assert.ok(!connected);
     await request(L,'forget');assert.equal(secretValue,'');assert.equal((await request(L)).links.length,0);
   });

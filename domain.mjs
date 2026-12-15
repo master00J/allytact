@@ -1,4 +1,4 @@
-import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, allowed, editable, visible } from './public/policy.js';
+import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, ROUTE_EVERY, SUPPLY_KINDS, allowed, editable, visible } from './public/policy.js';
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('');
 export const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{2,40}$/.test(id) && !(id in Object.prototype);
@@ -28,10 +28,14 @@ const fields = {
   donations: 'goalId memberId amount',
   events: 'title start end note location closed', polls: 'title options deadline closed',
   messages: 'body channel', responses: 'topic targetId memberId choice round',
-  troops: 'memberId x y vName speed ts infantry cavalry attack scouts crop note available detail hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10'
+  troops: 'memberId x y vName speed ts infantry cavalry attack scouts crop note available detail hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10',
+  // Wat een rapport over een dorp buiten de alliantie liet zien: troepen thuis of het aanvallende leger.
+  intel: 'x y vName player uid tribe kind side seen u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero extra wood clay iron crop wall note',
+  supply: 'name x y vName kind note status wood clay iron crop',
+  supply_route: 'supplyId memberId fromName fx fy wood clay iron crop hour minute times every mode active'
 };
-const numbers = new Set(('amount uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10').split(' '));
-const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail']);
+const numbers = new Set(('amount uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every').split(' '));
+const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active']);
 const structures = new Set(['villages', 'checklist', 'options']);
 const parents = { defense_resp: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
 const topics = ['tasks', 'announcements', 'events', 'polls'];
@@ -85,6 +89,7 @@ export function applyOps(db, me, ops) {
       if (c === parent) for (const [k] of related(child, row => row[key] === id)) erase(child,k);
     }
     if (c === 'goals') for (const [k] of related('donations',r=>r.goalId===id)) erase('donations',k);
+    if (c === 'supply') for (const [k] of related('supply_route',r=>r.supplyId===id)) erase('supply_route',k);
     if (topics.includes(c)) for (const [k] of related('responses', r => r.topic === c && r.targetId === id)) erase('responses', k);
     if (c === 'members') {
       const removed=get('members',id).data;
@@ -108,7 +113,7 @@ export function applyOps(db, me, ops) {
     if (!d) return permit(allowed(c,me.role));
     permit(visible(me,c,id,d));
     if (c === 'responses') return permit(d.by === me.id);
-    if (['troops','ops_part','defense_resp','resreq','respledge'].includes(c) && d.memberId === me.id) return;
+    if (['troops','ops_part','defense_resp','resreq','respledge','supply_route'].includes(c) && d.memberId === me.id) return;
     if (c === 'respledge' && !del && keys.length === 1 && 'received' in patch && get('resreq',d.reqId)?.data.memberId === me.id) return;
     if (c === 'claims' && d.for && d.for !== me.id && me.role !== 'leider') permit(false, 'Deze plek is al gereserveerd.');
     if (c === 'claims' && (del && d.for === me.id || !del && !d.for && keys.length === 1 && patch.for === me.id)) return;
@@ -125,7 +130,7 @@ export function applyOps(db, me, ops) {
       next[k] = v;
     };
     const position = (x='x',y='y') => requireThat(coord(next[x]) && coord(next[y]), 'Vul geldige coördinaten in.');
-    if ('memberId' in next || ['troops','defense','responses','resreq','donations'].includes(c) || Object.hasOwn(parents,c)) {
+    if ('memberId' in next || ['troops','defense','responses','resreq','donations','supply_route'].includes(c) || Object.hasOwn(parents,c)) {
       const owner = next.memberId || (d?.memberId ?? next.by);
       permit(owner === me.id || RULES[c].manage.includes(me.role) || (d && c === 'respledge' && owner === d.memberId), 'Je mag alleen voor jezelf reageren.');
       if (c !== 'defense') permit(owner === (d?.memberId || next.by) || (!d && RULES[c].manage.includes(me.role)));
@@ -269,6 +274,32 @@ export function applyOps(db, me, ops) {
         for (const k of res) conflict((next[k] || 0) + others.reduce((n,[,r]) => n + (r.data[k] || 0),0) <= (p[k] || 0), 'Er is al genoeg toegezegd. Bekijk de openstaande aantallen opnieuw.');
       }
     }
+    if (c === 'intel') {
+      position();
+      requireThat(date(next.seen) && next.seen <= Date.now() + 86400000, 'Controleer de tijd van het rapport.');
+      requireThat(['scout','battle','manual'].includes(next.kind) && ['home','army'].includes(next.side), 'Kies wat het rapport laat zien.');
+      for (let i = 1; i <= 10; i++) requireThat(next['u' + i] == null || int(next['u' + i]), 'Vul de tien eenheden in als hele getallen.');
+      requireThat(next.hero == null || int(next.hero, 0, 1), 'Controleer het aantal helden.');
+      requireThat([...res, 'extra'].every(k => next[k] == null || int(next[k])) && (next.tribe == null || int(next.tribe, 1, 9)), 'Controleer de aantallen in het rapport.');
+      requireThat(next.wall == null || int(next.wall, 0, 20), 'Gebruik een niveau van 0 tot 20.');
+      const troops = Array.from({ length: 10 }, (_, i) => next['u' + (i + 1)]).some(n => n != null);
+      requireThat(troops || res.some(k => next[k] != null) || next.wall != null || next.note?.trim(), 'Het rapport bevat geen troepen, grondstoffen of muur.');
+    }
+    if (c === 'supply') {
+      text('name', 60); position();
+      next.status ??= 'actief';
+      requireThat(SUPPLY_KINDS.includes(next.kind) && ['actief','gestopt'].includes(next.status), 'Kies een wereldwonder- of artefactdorp.');
+      requireThat(res.every(k => int(next[k] ?? 0)), 'Vul hele aantallen in vanaf nul.');
+      unique(r => r.x === next.x && r.y === next.y, 'Dit dorp heeft al een bevoorrading.');
+    }
+    if (c === 'supply_route') {
+      const p = get('supply', next.supplyId)?.data;
+      conflict(p && p.status !== 'gestopt', 'Dit onderdeel is al gesloten of verwijderd.');
+      permit(!d || d.supplyId === next.supplyId);
+      position('fx','fy');
+      requireThat(int(next.hour, 0, 23) && int(next.minute, 0, 59) && int(next.times, 1, 3) && ROUTE_EVERY.includes(next.every) && ['deliver','send'].includes(next.mode), 'Controleer de tijd en herhaling van de route.');
+      requireThat(res.every(k => int(next[k] ?? 0, 0, 10000000)) && res.some(k => next[k] > 0), 'Vul positieve aantallen grondstoffen in.');
+    }
     if (c === 'resreq' || c === 'respledge') {
       requireThat(res.every(k => int(next[k] ?? 0)) && res.some(k => next[k] > 0), 'Vul positieve aantallen grondstoffen in.');
       if (c==='resreq') {
@@ -354,7 +385,7 @@ export function renewTasks(db,now=Date.now()) {
 // zodat een actieve alliantie de werkruimte niet volschrijft. Oude verwijdermarkeringen
 // gaan ook weg; een apparaat dat langer stillag, laadt daarna alles opnieuw.
 // Herhaaltaken, aankondigingen, troepen, diplomatie, doelen en bijdragen blijven staan.
-export const KEEP = { defense: 7, ops: 14, resreq: 14, tasks: 30, events: 30, polls: 30, chat: 500, tombstones: 30 };
+export const KEEP = { defense: 7, ops: 14, resreq: 14, tasks: 30, events: 30, polls: 30, intel: 45, supply: 14, chat: 500, tombstones: 30 };
 const DAY = 86400000;
 export function housekeep(db, now = Date.now()) {
   if (now - (db.housekeptAt || 0) < 3600000) return false;
@@ -378,6 +409,9 @@ export function housekeep(db, now = Date.now()) {
   for (const [id, r] of live('ops')) if (before(r.data.landing, KEEP.ops)) drop('ops', id, 'ops_part', 'opId');
   for (const [id, r] of live('resreq')) if (r.data.status === 'klaar' && before(r.data.upd || r.data.at, KEEP.resreq)) drop('resreq', id, 'respledge', 'reqId');
   for (const [id, r] of live('tasks')) if (!r.data.repeat && r.data.due && before(Date.parse(r.data.due), KEEP.tasks)) drop('tasks', id);
+  // Rapporten verouderen: na anderhalve maand zegt een verkenning weinig meer.
+  for (const [id, r] of live('intel')) if (before(r.data.seen, KEEP.intel)) drop('intel', id);
+  for (const [id, r] of live('supply')) if (r.data.status === 'gestopt' && before(r.data.upd || r.data.at, KEEP.supply)) drop('supply', id, 'supply_route', 'supplyId');
   for (const [id, r] of live('events')) if (before(r.data.end || r.data.start, KEEP.events)) drop('events', id);
   for (const [id, r] of live('polls')) if (before(r.data.deadline || (r.data.closed ? r.data.upd || r.data.at : 0), KEEP.polls)) drop('polls', id);
   const channels = {};

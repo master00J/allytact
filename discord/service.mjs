@@ -6,14 +6,16 @@ import { execute,help,autocomplete } from './commands.mjs';
 import { deliveries,shareable } from './plan.mjs';
 import { connect,reason,snowflake } from './gateway.mjs';
 import { secretStore } from './secret.mjs';
+import { say,botLang,cmd,BOT_LANGS } from './text.mjs';
+import { translateServer } from '../public/server-text.js';
 
 const fresh=()=>({enabled:false,guildId:'',routes:{},links:{},receipts:{},minutes:10,digest:'08:00',roleId:'',pingRole:'',reminders:false,chat:false,allowRequests:false,pending:{}});
 const code=()=>randomBytes(8).toString('hex').toUpperCase();
 const leader=me=>requireThat(me?.approved && me.role==='leider','Dit kan alleen de leider beheren.',403);
 const nowIso=()=>new Date().toISOString();
-const denied=()=>message('Alliantie HQ','Gebruik je persoonlijke Discord-code via /alliantie koppel. Vraag de leider om hulp als je al gekoppeld bent.',[],0xa84335);
+const denied=(lang='nl')=>message(say(lang,'hq'),say(lang,'denied',{cmd:cmd(lang,'koppel')}),[],0xa84335);
 export function createDiscord({read,world,save,dir,offline=false,adapter=connect,secret=secretStore(dir),now=Date.now,host=()=>''}) {
-  const view=()=>viewOf(read(),world(),now(),host());
+  const view=()=>viewOf(read(),world(),now(),host(),config().lang || 'nl');
   const config=()=>read().discord || fresh();
   const limited=new Map(),codes=new Map(),interactions=new Map(),failed=new Map();
   let api=null,version=0,stopped=false,pumping=false,timer,rerun=false,retry=0;
@@ -115,16 +117,21 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
     const c=config();
     return online() && e.guildId===c.guildId && snowflake(e.userId) && (!c.roleId || e.roles?.includes(c.roleId));
   }
+  // Antwoorden volgen de Discord-taal van het lid, anders de taal van de alliantie.
+  const replyLang=e=>botLang(e.locale) || config().lang || 'nl';
   function handle(e) {
-    if (!canUse(e)) return e.autocomplete?[]:message('Alliantie HQ','Controleer de server en vereiste Discord-rol bij de leider.');
-    const c=config(),uid=e.userId,link=c.links[uid],v=view();
+    const lang=replyLang(e),L=(k,vars)=>say(lang,k,vars);
+    if (!canUse(e)) return e.autocomplete?[]:message(L('hq'),L('roleCheck'));
+    const c=config(),uid=e.userId,link=c.links[uid],v=view().as(lang);
+    // Privéberichten gebruiken de laatst bekende Discord-taal van het lid.
+    if (link && botLang(e.locale) && link.lang!==botLang(e.locale)) { link.lang=botLang(e.locale);save(); }
     const m=link && v.get('members',link.memberId);
     const me=m?.approved?{id:link.memberId,...m}:null;
     if (e.autocomplete) return me?autocomplete(v,me,e.cmd,e.autocomplete.field,e.autocomplete.input):[];
-    if (e.cmd==='help') return help();
+    if (e.cmd==='help') return help(lang);
     const key=e.id;
     for (const [k,t] of interactions) if (t<=now()) interactions.delete(k);
-    if (!snowflake(key) || interactions.has(key)) return message('Alliantie HQ','Deze actie is al verwerkt.');
+    if (!snowflake(key) || interactions.has(key)) return message(L('hq'),L('handled'));
     interactions.set(key,now()+900000);
     if (e.cmd==='koppel') {
       const rate=limited.get(uid) || [];
@@ -141,7 +148,7 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
         requireThat(c.pending[uid] || Object.keys(c.pending).length<120,'Er zijn te veel aanvragen. Neem contact op met de leider.');
         c.pending[uid]={id:code(),name:clean(e.name,60),player,at:now(),until:now()+7*86400000};
         changed('Discord','koppeling aangevraagd',player);
-        return message('Aanvraag ontvangen','De leider controleert je identiteit. Je hebt nog geen toegang. Probeer na bevestiging /alliantie overzicht.');
+        return message(L('reqTitle'),L('reqP',{cmd:cmd(lang,'overzicht')}));
       }
       requireThat(!player,'Gebruik een code of een spelernaam, niet beide.');
       const request=codes.get(pin);
@@ -149,21 +156,21 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
       requireThat(target?.approved && request.until>now() && !Object.values(c.links).some(l=>l.memberId===request.memberId),'Deze Discord-code is ongeldig of verlopen.');
       codes.delete(pin);limited.delete(uid);
       if (c.pending) delete c.pending[uid];
-      c.links[uid]={memberId:request.memberId,name:clean(e.name,60),at:now(),dm:0};
+      c.links[uid]={memberId:request.memberId,name:clean(e.name,60),at:now(),dm:0,...(botLang(e.locale)?{lang:botLang(e.locale)}:{})};
       changed(target.name,'Discord gekoppeld',target.name);
-      return message('Gekoppeld aan '+clean(target.name),'Open /alliantie overzicht voor je planning. Gebruik /alliantie meldingen voor privéberichten.');
+      return message(L('linked',{name:clean(target.name)}),L('linkedP',{overview:cmd(lang,'overzicht'),dm:cmd(lang,'meldingen')}));
     }
-    if (!me) return denied();
+    if (!me) return denied(lang);
     if (e.cmd==='ontkoppel') {
       delete c.links[uid];
       changed(me.name,'Discord ontkoppeld',me.name);
-      return message('Alliantie HQ','Je Discord-account is ontkoppeld.');
+      return message(L('hq'),L('unlinked'));
     }
     if (e.cmd==='meldingen') {
       link.dm=e.args?.keuze==='aan'?now():0;
       delete link.warning;
       changed(me.name,'privéberichten '+(link.dm?'aan':'uit'),me.name);
-      return message('Alliantie HQ',link.dm?'Je ontvangt privéberichten over je persoonlijke taken, afspraken en vertrek.':'Privéberichten zijn uitgeschakeld.');
+      return message(L('hq'),L(link.dm?'dmOn':'dmOff'));
     }
     const result=execute({v,me,chat:c.chat,cmd:e.cmd,args:e.args,key:e.key,write:ops=>{
       applyOps(read(),me,ops);
@@ -175,7 +182,10 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
   }
   function interact(event) {
     try { return handle(event); }
-    catch (e) { return event.autocomplete?[]:message('Alliantie HQ',e.status && e.status<500?clean(e.message):'Dit lukte niet. Controleer de huidige planning in het dashboard.',[],0xb13c31); }
+    catch (e) {
+      const lang=replyLang(event);
+      return event.autocomplete?[]:message(say(lang,'hq'),e.status && e.status<500?clean(translateServer(e.message,lang)):say(lang,'failed'),[],0xb13c31);
+    }
   }
   async function disconnect() {
     ++version;
@@ -203,7 +213,7 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
           status={...status,...s};
           if (s.state==='online') wake();
         },
-        onInteraction:e=>ver===version?interact(e):denied()});
+        onInteraction:e=>ver===version?interact(e):denied(replyLang(e))});
       if (ver!==version) return await next.close();
       api=next;
       wake();
@@ -213,7 +223,7 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
   }
   function summary(me) {
     const c=config(),l=Object.entries(c.links).find(([,x])=>x.memberId===me.id);
-    const base={offline,state:offline?'offline':status.state==='online' && !api?'verbinden':status.state,online:online(),enabled:c.enabled,minutes:c.minutes,chat:!!c.chat,
+    const base={offline,state:offline?'offline':status.state==='online' && !api?'verbinden':status.state,online:online(),enabled:c.enabled,minutes:c.minutes,chat:!!c.chat,lang:c.lang || '',
       self:l?{name:l[1].name,dm:!!l[1].dm,warning:l[1].warning}:null};
     if (me.role!=='leider' || offline) return base;
     const info=inventory();
@@ -295,11 +305,12 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
       requireThat(!body.roleId || role(body.roleId),'De vereiste Discord-rol bestaat niet.');
       requireThat(!body.pingRole || routes.defense && role(body.pingRole)?.mentionable,'Kies een vermeldbare rol en een verdedigingskanaal.');
       requireThat([1,5,10,15,30,60].includes(body.minutes) && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.digest),'Kies een geldige tijd en waarschuwingstermijn.');
+      requireThat(!body.lang || BOT_LANGS.includes(body.lang),'Kies een taal voor de bot.');
       for (const [k,old] of Object.entries(c.routes)) {
         if (old.channel===routes[k]?.channel) continue;
         for (const key of Object.keys(c.receipts)) if (key.startsWith(k+':') || key.startsWith('remind:'+k+':')) delete c.receipts[key];
       }
-      Object.assign(c,{routes,roleId:body.roleId || '',pingRole:body.pingRole || '',minutes:body.minutes,digest:body.digest,reminders:!!body.reminders,chat:body.chat===true,allowRequests:body.allowRequests===true});
+      Object.assign(c,{routes,lang:body.lang || c.lang || 'nl',roleId:body.roleId || '',pingRole:body.pingRole || '',minutes:body.minutes,digest:body.digest,reminders:!!body.reminders,chat:body.chat===true,allowRequests:body.allowRequests===true});
       failed.clear();
       changed(me.name,'Discord-kanalen bijgewerkt');
       wake();
@@ -315,7 +326,7 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
       requireThat(test || !channel(dest).public || c.routes[topic]?.publicOK,'Dit kanaal is openbaar geworden. Controleer de kanaalkeuzes opnieuw.');
       const v=view();
       let payload,key,hash;
-      if (test) payload=message('Alliantie HQ','De koppeling met Discord werkt. Dit is een test zonder alliantiegegevens.');
+      if (test) payload=message(v.L('hq'),v.L('test'));
       else if (topic==='report') payload=v.report();
       else {
         const d=validId(id) && v.list(topic).find(r=>r.id===id);

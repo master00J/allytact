@@ -16,35 +16,40 @@ function sampleUnits(tribe, i) {
 }
 // Teksten van de oefenwereld per taal. Namen van spelers en de meeste dorpen zijn overal gelijk.
 const TEXT = {
-  nl: {village:'Dorp',player:'Speler',field:'Veldzicht',north:'Noordwal',fort:'Het Fort',valley:'Vallei',tower:'Zwarte Toren',source:'Lokale oefenwereld',
+  nl: {sup:'Artefact in Lugdunum',supNote:'Elke dag graan voor de verdedigers rond het artefact.',intelNote:'Muur hersteld na onze laatste aanval.',
+    village:'Dorp',player:'Speler',field:'Veldzicht',north:'Noordwal',fort:'Het Fort',valley:'Vallei',tower:'Zwarte Toren',source:'Lokale oefenwereld',
     note:'Graag hulp tot na de derde golf.',help:'450 Druideruiters',op:'Operatie Dageraad',reason:'Uitbouw ambassade',
     annTitle:'Nachtwacht in het westen',annBody:'Geef vóór vanavond door wie de wacht kan overnemen. Zet ook je sitter in je profiel.',
     task:'Werk je troepenaantallen bij',taskNote:'Eén opgave per dorp.',goal:'Samen naar 25 dorpen',bonus:'Handel · niveau 1',
     event:'Alliantieraad',place:'Alliantiechat',eventNote:'Bespreking van het westfront en nieuwe dorpen.',
     poll:'Waar stichten we de volgende dorpen?',options:['Noordwest','Zuidwest','Rond de hoofdstad'],
     q:'Wie kan er vanavond bij de raad zijn?',a:'Ik ben erbij. Ik zet de laatste aantallen klaar.',lead:'Laten we de verdeling van de nachtwacht afstemmen.'},
-  en: {village:'Village',player:'Player',field:'Fieldview',north:'Northwall',fort:'The Fort',valley:'Valley',tower:'Black Tower',source:'Local practice world',
+  en: {sup:'Artifact in Lugdunum',supNote:'Crop every day for the defenders around the artifact.',intelNote:'Wall rebuilt after our last attack.',
+    village:'Village',player:'Player',field:'Fieldview',north:'Northwall',fort:'The Fort',valley:'Valley',tower:'Black Tower',source:'Local practice world',
     note:'Please help until after the third wave.',help:'450 Druidriders',op:'Operation Dawn',reason:'Embassy upgrade',
     annTitle:'Night watch in the west',annBody:'Before tonight, tell us who can take over the watch. Also add your sitter to your profile.',
     task:'Update your troop counts',taskNote:'One report per village.',goal:'Together to 25 villages',bonus:'Trade · level 1',
     event:'Alliance council',place:'Alliance chat',eventNote:'Discussing the western front and new villages.',
     poll:'Where do we settle our next villages?',options:['North-west','South-west','Around the capital'],
     q:'Who can make the council tonight?',a:'I’ll be there. I’ll have the latest numbers ready.',lead:'Let’s agree on how we split the night watch.'},
-  de: {village:'Dorf',player:'Spieler',field:'Feldblick',north:'Nordwall',fort:'Die Feste',valley:'Tal',tower:'Schwarzer Turm',source:'Lokale Übungswelt',
+  de: {sup:'Artefakt in Lugdunum',supNote:'Jeden Tag Getreide für die Verteidiger am Artefakt.',intelNote:'Mauer nach unserem letzten Angriff wieder aufgebaut.',
+    village:'Dorf',player:'Spieler',field:'Feldblick',north:'Nordwall',fort:'Die Feste',valley:'Tal',tower:'Schwarzer Turm',source:'Lokale Übungswelt',
     note:'Bitte helft bis nach der dritten Welle.',help:'450 Druidenreiter',op:'Operation Morgenrot',reason:'Ausbau der Botschaft',
     annTitle:'Nachtwache im Westen',annBody:'Sagt bis heute Abend, wer die Wache übernehmen kann. Tragt auch euren Sitter im Profil ein.',
     task:'Aktualisiere deine Truppenzahlen',taskNote:'Eine Meldung pro Dorf.',goal:'Gemeinsam zu 25 Dörfern',bonus:'Handel · Stufe 1',
     event:'Allianzrat',place:'Allianzchat',eventNote:'Besprechung der Westfront und neuer Dörfer.',
     poll:'Wo gründen wir die nächsten Dörfer?',options:['Nordwesten','Südwesten','Rund um die Hauptstadt'],
     q:'Wer kann heute Abend beim Rat sein?',a:'Ich bin dabei. Ich bereite die neuesten Zahlen vor.',lead:'Lasst uns die Einteilung der Nachtwache abstimmen.'},
-  it: {village:'Villaggio',player:'Giocatore',field:'Vistacampo',north:'Muronord',fort:'Il Forte',valley:'Valle',tower:'Torre Nera',source:'Mondo di prova locale',
+  it: {sup:'Artefatto a Lugdunum',supNote:'Grano ogni giorno per i difensori intorno all’artefatto.',intelNote:'Mura ricostruite dopo il nostro ultimo attacco.',
+    village:'Villaggio',player:'Giocatore',field:'Vistacampo',north:'Muronord',fort:'Il Forte',valley:'Valle',tower:'Torre Nera',source:'Mondo di prova locale',
     note:'Aiutateci fino a dopo la terza ondata.',help:'450 Cavalieri druidi',op:'Operazione Aurora',reason:'Potenziamento ambasciata',
     annTitle:'Guardia notturna a ovest',annBody:'Entro stasera dite chi può prendere il turno di guardia. Inserite anche il vostro sitter nel profilo.',
     task:'Aggiorna il numero delle tue truppe',taskNote:'Un rapporto per villaggio.',goal:'Insieme a 25 villaggi',bonus:'Commercio · livello 1',
     event:'Consiglio dell’alleanza',place:'Chat dell’alleanza',eventNote:'Discussione sul fronte ovest e sui nuovi villaggi.',
     poll:'Dove fondiamo i prossimi villaggi?',options:['Nord-ovest','Sud-ovest','Intorno alla capitale'],
     q:'Chi può esserci stasera al consiglio?',a:'Ci sono. Preparo gli ultimi numeri.',lead:'Mettiamoci d’accordo sui turni della guardia notturna.'},
-  es: {village:'Aldea',player:'Jugador',field:'Vistacampo',north:'Muronorte',fort:'El Fuerte',valley:'Valle',tower:'Torre Negra',source:'Mundo de práctica local',
+  es: {sup:'Artefacto en Lugdunum',supNote:'Cereal cada día para los defensores del artefacto.',intelNote:'Muralla reconstruida tras nuestro último ataque.',
+    village:'Aldea',player:'Jugador',field:'Vistacampo',north:'Muronorte',fort:'El Fuerte',valley:'Valle',tower:'Torre Negra',source:'Mundo de práctica local',
     note:'Ayudad hasta después de la tercera oleada, por favor.',help:'450 Jinetes druidas',op:'Operación Alba',reason:'Ampliación de la embajada',
     annTitle:'Guardia nocturna en el oeste',annBody:'Antes de esta noche, decid quién puede relevar la guardia. Poned también a vuestro sitter en el perfil.',
     task:'Actualiza tus cifras de tropas',taskNote:'Un parte por aldea.',goal:'Juntos a 25 aldeas',bonus:'Comercio · nivel 1',
@@ -101,6 +106,13 @@ export function seedDemo(put, lang = 'nl') {
   add('ops_part','golf',{opId:'zon',memberId:'lea',fromName:'Castrum',fx:12,fy:-7,unit:'Vuurkatapult',speed:3,wave:'kata',offset:2,sent:false});
   add('resreq','graan',{vName:'Thebe',x:18,y:-5,wood:3000,clay:2000,iron:0,crop:1000,reason:T.reason,deadline:now+8*hour,status:'open'},'finn');
   add('respledge','belofte',{reqId:'graan',wood:2000,memberId:'max',sent:true},'max');
+  // Inlichtingen over het doel van de operatie, en het leger dat Luna aanviel.
+  add('intel','verkenning',{x:18,y:-6,vName:T.tower,player:'Raven',uid:900,tribe:2,kind:'scout',side:'home',seen:now-3*hour,u1:640,u2:1200,u3:0,u4:40,u5:180,u6:0,u7:0,u8:0,u9:0,u10:0,hero:1,extra:300,wall:14,wood:8200,clay:7600,iron:5400,crop:12900,note:T.intelNote},'zev',3*hour);
+  add('intel','aanvaller',{x:18,y:-6,vName:T.tower,player:'Raven',uid:900,tribe:2,kind:'battle',side:'army',seen:now-26*hour,u1:2400,u2:0,u3:800,u4:0,u5:0,u6:120,u7:60,u8:0,u9:0,u10:0,hero:1},'luna',26*hour);
+  // Vaste bevoorrading van een artefactdorp met handelsroutes.
+  add('supply','artefact',{name:T.sup,x:10,y:-10,vName:'Lugdunum',kind:'artifact',status:'actief',wood:0,clay:0,iron:0,crop:150000,note:T.supNote},'ida',2*day);
+  add('supply_route','route1',{supplyId:'artefact',memberId:'max',fromName:'Vindobona',fx:14,fy:-4,wood:0,clay:0,iron:0,crop:6000,hour:6,minute:0,times:2,every:4,mode:'deliver',active:true},'max',day);
+  add('supply_route','route2',{supplyId:'artefact',memberId:'finn',fromName:'Thebe',fx:18,fy:-5,wood:0,clay:0,iron:0,crop:4000,hour:8,minute:30,times:1,every:6,mode:'send',active:false},'finn',5*hour);
   add('announcements','nieuws',{title:T.annTitle,body:T.annBody,pinned:true},'ida',28*min);
   add('tasks','taak',{title:T.task,assignee:'iedereen',due:date(1),note:T.taskNote});
   add('goals','doel',{title:T.goal,metric:'villages',target:25,deadline:date(5)});

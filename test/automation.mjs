@@ -72,16 +72,18 @@ await test('opruimen verwijdert afgelopen acties en oude chat, maar bewaart blij
     responses:{r:row({topic:'tasks',targetId:'eenmalig'}),s:row({topic:'tasks',targetId:'herhaal'})},
     messages:Object.fromEntries(Array.from({length:503},(_,i)=>['m'+i,row({channel:'alliantie',at:now-i*1000})])),
     announcements:{a:row({title:'Blijft',at:now-200*day})},
+    intel:{oud:row({seen:now-46*day}),vers:row({seen:now-10*day})},
+    supply:{stop:row({status:'gestopt',upd:now-15*day}),loopt:row({status:'actief',at:now-90*day})},supply_route:{r1:row({supplyId:'stop'}),r2:row({supplyId:'loopt'})},
     marks:{weg:{v:2,rev:3,del:true,gone:now-31*day},recent:{v:2,rev:15,del:true,gone:now-day}}
   }};
   assert.equal(housekeep(db,now),true);
   const gone=(c,id)=>db.docs[c][id]?.del===true;
-  for (const [c,id] of [['defense','oud'],['defense_resp','h1'],['ops','op'],['ops_part','g'],['resreq','klaar'],['respledge','p'],['tasks','eenmalig'],['responses','r'],['messages','m500'],['messages','m502']]) assert.ok(gone(c,id),c+'/'+id);
-  for (const [c,id] of [['defense','nieuw'],['defense_resp','h2'],['ops','later'],['resreq','open'],['tasks','herhaal'],['responses','s'],['messages','m499'],['announcements','a']]) assert.ok(!gone(c,id),c+'/'+id);
+  for (const [c,id] of [['defense','oud'],['defense_resp','h1'],['ops','op'],['ops_part','g'],['resreq','klaar'],['respledge','p'],['tasks','eenmalig'],['responses','r'],['messages','m500'],['messages','m502'],['intel','oud'],['supply','stop'],['supply_route','r1']]) assert.ok(gone(c,id),c+'/'+id);
+  for (const [c,id] of [['defense','nieuw'],['defense_resp','h2'],['ops','later'],['resreq','open'],['tasks','herhaal'],['responses','s'],['messages','m499'],['announcements','a'],['intel','vers'],['supply','loopt'],['supply_route','r2']]) assert.ok(!gone(c,id),c+'/'+id);
   assert.equal(db.docs.marks.weg,undefined);
   assert.ok(db.docs.marks.recent.del);
   assert.equal(db.purged,3);
-  assert.match(db.activity[0].label,/^11 afgelopen onderdelen$/);
+  assert.match(db.activity[0].label,/^14 afgelopen onderdelen$/);
   assert.equal(housekeep(db,now+60000),false);
   const me={id:'lea',name:'Lea',role:'leider',approved:true};
   assert.equal(syncState(db,me,new URLSearchParams({since:'2',scope:'lea.true.leider'})).reset,true);

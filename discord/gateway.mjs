@@ -2,6 +2,7 @@
 // en kanalen. Berichten, aanwezigheid en de ledenlijst worden niet gelezen.
 import { command } from './commands.mjs';
 import { message,signature } from './cards.mjs';
+import { say,botLang } from './text.mjs';
 
 export const snowflake=id=>typeof id==='string' && /^[1-9]\d{15,19}$/.test(id);
 export function reason(e) {
@@ -72,7 +73,7 @@ export async function connect({token,guildId,onStatus,onInteraction,createClient
       const data=i.options?.data?.[0];
       const focused=data?.options?.find(o=>o.focused);
       const event={
-        id:i.id,guildId:i.guildId,userId:i.user.id,name:i.user.username,roles:i.member?.roles?.cache?[...i.member.roles.cache.keys()]:i.member?.roles || [],
+        id:i.id,guildId:i.guildId,userId:i.user.id,name:i.user.username,locale:i.locale,roles:i.member?.roles?.cache?[...i.member.roles.cache.keys()]:i.member?.roles || [],
         cmd:data?.name,key:i.customId,args:Object.fromEntries((data?.options || []).map(o=>[o.name,o.value])),
         autocomplete:autocomplete?{field:focused?.name,input:focused?.value}:null
       };
@@ -81,7 +82,8 @@ export async function connect({token,guildId,onStatus,onInteraction,createClient
       // Gebruik het API-formaat ook voor de knoppen in privé-antwoorden.
       await bot.rest.patch(Routes.webhookMessage(i.applicationId,i.token,'@original'),{auth:false,body:result});
     } catch {
-      const fallback=message('Alliantie HQ','Controleer de actuele status in het dashboard voordat je de actie opnieuw uitvoert.');
+      const lang=botLang(i.locale) || 'nl';
+      const fallback=message(say(lang,'hq'),say(lang,'retryCheck'));
       if (autocomplete) await i.respond([]).catch(()=>{});
       else if (i.deferred) await i.editReply({embeds:fallback.embeds}).catch(()=>{});
     }

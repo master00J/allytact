@@ -1,5 +1,17 @@
-import { TOPICS, commandList, topicLabel } from './discord-options.js';
-import { t } from './i18n.js';
+import { TOPICS, commandList, topicLabel, slash } from './discord-options.js';
+import { t, getLang, LANGS, serverText } from './i18n.js';
+
+// Commando zoals het lid het in Discord ziet, in de taal van het dashboard.
+const code=sub=>'<code>'+slash(getLang(),sub)+'</code>';
+// Statusmeldingen komen van de server in het Nederlands.
+async function localize(s) {
+  if (!s) return s;
+  const out={...s};
+  for (const k of ['detail','error']) if (out[k]) out[k]=await serverText(out[k]);
+  if (out.self?.warning) out.self={...out.self,warning:await serverText(out.self.warning)};
+  if (out.links) out.links=await Promise.all(out.links.map(async l=>l.warning?{...l,warning:await serverText(l.warning)}:l));
+  return out;
+}
 
 export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,when,render,openForm,fld,opt,toast,button,head,section}) {
   let state,owner,loading,error,last=0;
@@ -15,11 +27,11 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       <li><b>${t('dc.botH')}</b><p>${t('dc.botP',{portal:link('https://discord.com/developers/applications','Discord Developer Portal')})}</p></li>
       <li><b>${t('dc.connectH')}</b><p>${t('dc.connectP')}</p></li>
       <li><b>${t('dc.channelsH')}</b><p>${t('dc.channelsP')}</p></li>
-      <li><b>${t('dc.linkH')}</b><p>${t('dc.linkP')}</p></li>
+      <li><b>${t('dc.linkH')}</b><p>${t('dc.linkP',{cmd:code('koppel')})}</p></li>
     </ol>
     <p class="note small">${t('dc.keepLocal')}</p></div>`;
   const commands=()=>`<div class="panel">${section(t('dc.cmds'),`<span class="tag dim">${commandList().length}</span>`)}
-    <p class="muted small">${t('dc.cmdsP')}</p>
+    <p class="muted small">${t('dc.cmdsP',{cmd:code()})}</p>
     <div class="dc-cmds">${commandList().map(([k,d])=>`<div><code>${esc(k)}</code><span>${esc(d)}</span></div>`).join('')}</div></div>`;
   function account() {
     const l=state.self;
@@ -28,7 +40,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
         <p class="muted small">${t('dc.dmHint',{n:Number(state.minutes)})}</p>
         ${l.warning?`<p class="note">${esc(l.warning)}</p>`:''}
         ${button('dc-dm',l.dm?t('dc.dmOffBtn'):t('dc.dmOnBtn'),'small')}`:
-        `<p>${t('dc.connectCmd')}</p>
+        `<p>${t('dc.connectCmd',{cmd:code('koppel')})}</p>
         ${state.online?button('dc-code',t('dc.makeCode'),'primary small',S.me):`<p class="muted small">${t('dc.waitLeader')}</p>`}`}</div>`;
   }
   function routes() {
@@ -60,7 +72,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     const url=s.appId && s.guildId?'https://discord.com/oauth2/authorize?'+new URLSearchParams({client_id:s.appId,guild_id:s.guildId,disable_guild_select:'true',scope:'bot applications.commands',permissions:'19456'}):'';
     const title=s.demo?t('dc.demoH'):s.offline?t('dc.offlineH'):s.online?s.guildName || t('dc.connected'):s.state==='uitnodigen'?t('dc.inviteH'):s.state==='verbinden'?t('dc.connecting'):s.state==='fout'?t('dc.checkConn'):s.guildId?t('dc.pausedH'):t('dc.connectAlly');
     const desc=s.demo?t('dc.demoP'):s.offline?t('dc.offlineP'):s.online?
-      t('dc.onlineP',{name:s.botName || t('dc.defaultBot')}):s.detail || t('dc.leaderManages');
+      t('dc.onlineP',{name:s.botName || t('dc.defaultBot'),cmd:slash(getLang(),'help')}):s.detail || t('dc.leaderManages');
     return `<div class="dc-banner"><span class="dc-icon">${icon('discord')}</span><div><h2>${esc(title)}</h2><p>${esc(desc)}</p></div>
       ${leader() && !s.offline?`<div class="row">
         ${s.state==='uitnodigen' && url?link(url,t('action.inviteBot')):''}
@@ -83,7 +95,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     const s=state;
     if (!s) return `<p class="note">${esc(error || t('dc.load'))}</p>`;
     return `${banner()}
-      ${s.online && s.chat?`<p class="note small">${t('dc.chatNote',{cmd:'<code>/alliantie overleg</code>'})}</p>`:''}
+      ${s.online && s.chat?`<p class="note small">${t('dc.chatNote',{cmd:code('overleg')})}</p>`:''}
       ${s.unsent?`<div class="panel first-steps"><div><b>${t('dc.waitingN',{n:s.unsent})}</b><p class="small">${esc(s.error)}</p></div>${button('dc-retry',t('action.retry'),'small')}</div>`:''}
       <div class="grid2 dc-stack">
         <div class="stack-sm">${s.online && leader()?requests()+routes():leader()?guide():account()}${leader() && s.online?profiles():''}${controls()}</div>
@@ -95,7 +107,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     const key=self(),token=S.token,attempt={};
     loading=attempt;
     try {
-      const current=await api('/api/discord');
+      const current=await localize(await api('/api/discord'));
       if (self()!==key || token!==S.token || loading!==attempt) return;
       const diff=JSON.stringify(current)!==JSON.stringify(state);
       state=current;owner=key;error='';
@@ -117,7 +129,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
   A['dc-refresh']=()=>refresh(true);
   async function act(action,params={},note='') {
     const key=self();
-    const current=await post({action,...params});
+    const current=await localize(await post({action,...params}));
     if (key===self() && page()) {loading=null;last=Date.now();state=current;render();if(note) toast(note);if (action==='connect' && !state.online) setTimeout(()=>refresh(true),400);}
   }
   A['dc-retry']=()=>act('retry',{},t('toast.retryQueued')).catch(e=>toast(e.message,'err'));
@@ -129,7 +141,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       (s.tokenEnv?`<p>${t('dc.tokenEnvP')}</p>`:
         fld('dc-token',t('dc.tokenField'),`<input id="dc-token" name="token" autocomplete="off" type="password" maxlength="250" ${s.hasToken?`placeholder="${esc(t('dc.tokenPh'))}"`:'required'}>`,
           t('dc.tokenHint')))+
-      `<p class="note small">${t('dc.connectNote',{cmd:'<code>/alliantie</code>',extra:s.guildId?t('dc.resumeNotif'):t('dc.noChannelYet')})}</p>`,
+      `<p class="note small">${t('dc.connectNote',{cmd:code(),extra:s.guildId?t('dc.resumeNotif'):t('dc.noChannelYet')})}</p>`,
       async onSubmit(fd) {
         try {await act('connect',{guildId:fd.guildId,token:fd.token || ''});}
         finally {const token=$('#dc-token');if(token) token.value='';}
@@ -145,7 +157,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     const key=self();
     const pin=await post({action:'code',memberId});
     if (key!==self()) return;
-    openForm({title:t('dc.codeTitle',{name:mname(memberId)}),submit:t('action.copyCode'),body:`<p>${t('dc.codeP',{n:pin.minutes,cmd:'<code>/alliantie koppel</code>'})}</p>
+    openForm({title:t('dc.codeTitle',{name:mname(memberId)}),submit:t('action.copyCode'),body:`<p>${t('dc.codeP',{n:pin.minutes,cmd:code('koppel')})}</p>
       <input id="dc-code" readonly value="${esc(pin.code)}" aria-label="${esc(t('dc.codeAria'))}">`,
       async onSubmit() {
         $('#dc-code').select();
@@ -180,6 +192,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     const s=state,items=channelOptions(),roles=s.roles;
     openForm({title:t('action.routesTitle'),body:`<p class="note small">${t('dc.routesP')}</p>
       ${!items.length?`<p class="err">${t('dc.noWritable')}</p>`:''}
+      ${select('lang',t('dc.botLang'),Object.entries(LANGS),s.lang || getLang(),'',t('dc.botLangHint'))}
       ${select('role',t('dc.whoCmds'),roles.map(r=>[r.id,r.name]),s.roleId,t('dc.allLinked'),t('dc.whoHint'))}
       <div class="fgrid">${Object.keys(TOPICS).map(k=>{const [label,desc]=topicLabel(k);return select('to-'+k,label,items,s.channelsByTopic[k],t('dc.off'),desc);}).join('')}</div>
       ${select('ping',t('dc.pingRole'),roles.filter(r=>r.mentionable).map(r=>[r.id,r.name]),s.pingRole,t('dc.nobody'),t('dc.pingHint'))}
@@ -188,7 +201,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       <label class="check"><input type="checkbox" name="reminders" ${s.reminders?'checked':''}>${t('dc.channelRemind')}</label>
       <label class="check"><input type="checkbox" name="allowRequests" ${s.allowRequests?'checked':''}>${t('dc.allowName')}</label>
       <p class="muted small">${t('dc.allowP')}</p>
-      <label class="check"><input type="checkbox" name="chat" ${s.chat?'checked':''}>${t('dc.chatOpt',{cmd:'<code>/alliantie overleg</code>'})}</label>
+      <label class="check"><input type="checkbox" name="chat" ${s.chat?'checked':''}>${t('dc.chatOpt',{cmd:code('overleg')})}</label>
       <p class="muted small">${t('dc.chatHint')}</p>
       <div id="dc-public" hidden><label class="check note"><input type="checkbox" name="publicOK">${t('dc.publicOK')}</label></div>`,
       onInput(fd) {
@@ -196,7 +209,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
         $('#dc-public').hidden=!warning;
         $('#dc-public input').required=warning;
       },
-      onSubmit:fd=>act('routes',{roleId:fd.role,pingRole:fd.ping,digest:fd.digest,minutes:Number(fd.minutes),reminders:!!fd.reminders,chat:!!fd.chat,allowRequests:!!fd.allowRequests,publicOK:!!fd.publicOK,
+      onSubmit:fd=>act('routes',{lang:fd.lang,roleId:fd.role,pingRole:fd.ping,digest:fd.digest,minutes:Number(fd.minutes),reminders:!!fd.reminders,chat:!!fd.chat,allowRequests:!!fd.allowRequests,publicOK:!!fd.publicOK,
         channelsByTopic:Object.fromEntries(Object.keys(TOPICS).map(k=>[k,fd['to-'+k]]))},t('toast.channelsSaved'))});
   };
   A['dc-test']=()=>openForm({title:t('action.testSend'),submit:t('action.sendTest'),

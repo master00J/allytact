@@ -7,8 +7,10 @@ export const shareable=(topic,d)=>!!d && topic!=='report' && Object.hasOwn(TOPIC
 
 // Herbereken de gewenste berichten uit de lokale staat. Een kaart krijgt een
 // vaste sleutel en wordt bij gewijzigde aantallen op Discord bijgewerkt.
-export function* deliveries(v,c) {
+export function* deliveries(base,c) {
   const {routes={},receipts={},links={}}=c;
+  // Kanalen in de taal van de alliantie, privéberichten in de Discord-taal van het lid.
+  const v=base.as(c.lang || base.lang);
   const now=v.now;
   const before=Number(c.minutes || 10)*60000;
   const soon=t=>t>now && t<=now+before;
@@ -48,23 +50,24 @@ export function* deliveries(v,c) {
       const time=topic==='events'?d.start:topic==='defense'?d.arrival:topic==='ops'?d.landing:topic==='polls'||topic==='resreq'?d.deadline:0;
       const alarm='remind:'+key+':'+time;
       if (soon(time) && created+60000<now && !receipts[alarm] && shared) {
-        yield sendOnce(alarm,{channel},message('Herinnering · '+payload.embeds[0].title,stamp(time)),time+86400000);
+        yield sendOnce(alarm,{channel},message(v.L('remind',{title:payload.embeds[0].title}),stamp(time)),time+86400000);
       }
     }
   }
   for (const [uid,link] of Object.entries(links)) {
     if (!link.dm || !v.get('members',link.memberId)?.approved) continue;
     const dest={uid,memberId:link.memberId},base='dm:'+uid+':';
+    const me=v.as(link.lang || v.lang),L=me.L;
     for (const t of v.tasks(link.memberId)) {
       const key=base+'task:'+t.id+':'+(t.round || 1);
       const created=t.upd || t.at;
       if (t.assignee===link.memberId && created>=link.dm && created>now-86400000 && !receipts[key]) {
-        yield sendOnce(key,dest,v.card('tasks',t,true),now+2*86400000);
+        yield sendOnce(key,dest,me.card('tasks',t,true),now+2*86400000);
       }
     }
-    for (const p of v.departures(link.memberId)) {
+    for (const p of me.departures(link.memberId)) {
       const key=base+p.key+':'+p.id+':'+p.time;
-      if (soon(p.time) && !receipts[key]) yield sendOnce(key,dest,message('Je vertrektijd nadert',p.title+'\n'+stamp(p.time)+'\nControleer de planning en verstuur zelf in Travian.',gameButton(p.link)),p.time+86400000);
+      if (soon(p.time) && !receipts[key]) yield sendOnce(key,dest,message(L('depSoon'),p.title+'\n'+stamp(p.time)+'\n'+L('checkSend'),gameButton(p.link,me.lang)),p.time+86400000);
     }
     for (const p of v.list('respledge').filter(p=>!p.received)) {
       const r=v.get('resreq',p.reqId),sender=p.memberId || p.by;
@@ -72,12 +75,12 @@ export function* deliveries(v,c) {
       const trip=shipment(r,p,v.get('members',sender)?.tribe,v.s.worldSpeed);
       const time=p.sent?trip?.eta:sender===link.memberId && trip?.latest;
       const key=base+'trade:'+p.id+':'+time;
-      if (time && soon(time) && !receipts[key]) yield sendOnce(key,dest,message(p.sent?'Grondstoffen verwacht':'Verstuur je handelaren',v.name(sender)+' → '+v.name(r.memberId || r.by)+' · '+stamp(time)),time+86400000);
+      if (time && soon(time) && !receipts[key]) yield sendOnce(key,dest,message(L(p.sent?'resExpected':'sendMerchants'),me.name(sender)+' → '+me.name(r.memberId || r.by)+' · '+stamp(time)),time+86400000);
     }
     for (const e of v.open('events')) {
       const key=base+'event:'+e.id+':'+e.start;
       if (soon(e.start) && !receipts[key] && v.list('responses').some(r=>r.by===link.memberId && r.topic==='events' && r.targetId===e.id && r.round===(e.round || 1) && r.choice==='yes')) {
-        yield sendOnce(key,dest,message('Straks · '+clean(e.title),stamp(e.start)),e.start+86400000);
+        yield sendOnce(key,dest,message(L('soonEvent',{title:clean(e.title)}),stamp(e.start)),e.start+86400000);
       }
     }
   }

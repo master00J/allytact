@@ -1,5 +1,6 @@
 import * as C from './calc.js';
-import { ROLES, LEADS, allowed, editable } from './policy.js';
+import { ROLES, LEADS, ROUTE_EVERY, allowed, editable } from './policy.js';
+import { parseReport } from './reports.js';
 import { installTeam } from './team.js';
 import { unitArt } from './unit-art.js';
 import { findTargets, TARGET_KINDS } from './insights.js';
@@ -97,15 +98,26 @@ function game(type,x,y) {
 }
 // Opent de verzamelplaats van de speler zelf, met vertrekdorp, doel, soort beweging en de
 // vastgelegde troepen ingevuld. Versturen gebeurt in het spel, door de speler.
+// Spelnummer van het vertrekdorp (newdid), alleen als het dorp volgens de kaart van dit lid is.
+function ownDid(memberId, x, y) {
+  const m = doc('members', memberId);
+  const own = x != null && S.idx?.byXY.get(x + '|' + y);
+  return own && m?.uid && Number(own.uid) === Number(m.uid) ? Number(own.vid) : 0;
+}
 function sendBtn(p, x, y, move) {
-  const m = doc('members', p.memberId || p.by);
-  const own = S.idx?.byXY.get(p.fx + '|' + p.fy);
-  const did = own && m?.uid && Number(own.uid) === Number(m.uid) ? Number(own.vid) : 0;
+  const did = ownDid(p.memberId || p.by, p.fx, p.fy);
   const units = C.plannedUnits(p);
   const url = C.sendLink(S.gameHost, { x, y, move, units: units || [], hero: p.hero, did });
   if (!url) return '';
   const hint = t(units ? 'game.sendExact' : 'game.sendPlain', { from: p.fromName || xy(p.fx, p.fy) });
   return `<a class="btn small primary game-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(hint)}" aria-label="${esc(t('game.openSend') + ' · ' + hint)}">${t('game.openSend')} ↗</a> `;
+}
+// Marktplaats met het doel ingevuld en het eigen vertrekdorp gekozen. Versturen doet de speler zelf.
+function marketBtn(p, x, y) {
+  const url = C.marketLink(S.gameHost, { x, y, did: ownDid(p.memberId || p.by, p.fx, p.fy) });
+  if (!url) return '';
+  const hint = t('game.marketFrom', { from: p.fromName || (p.fx != null ? xy(p.fx, p.fy) : t('common.activeVillage')) });
+  return `<a class="btn small primary game-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(hint)}">${t('game.market')} ↗</a> `;
 }
 const unitFields = (counts, hero) => ({ ...Object.fromEntries(counts.map((n, i) => ['u' + (i + 1), n]).filter(([, n]) => n > 0)), ...(hero ? { hero: 1 } : {}) });
 const initials = n => String(n || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -525,6 +537,7 @@ V.aanvallen = () => {
     <p>${t('op.lead')}</p></div>
     <div class="stack-sm">${open.length ? open.map(opHTML).join('') : `<div class="empty"><b>${t('op.emptyH')}</b>${canCreate('ops') ? t('op.emptyLead') : t('op.emptyWait')}</div>`}</div>
     ${past.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('op.past', { n: past.length })}</summary><div class="stack-sm" style="margin-top:12px">${past.map(opHTML).join('')}</div></details>` : ''}
+    <div class="panel intel" style="margin-top:22px">${intelHTML()}</div>
     <div class="panel targets" style="margin-top:22px">${targetsHTML()}</div>
   </div></section>`;
 };
@@ -546,9 +559,113 @@ function targetsHTML() {
     <td><a href="#kaart" data-act="goto" data-x="${v.x}" data-y="${v.y}">${esc(v.name)}</a> <span class="muted">${xy(v.x, v.y)}</span><br><span class="muted small">${esc(v.player)}${v.tag ? ' · ' + esc(v.tag) : ''} · ${esc(tribeLabel(v.tid))}</span></td>
     <td class="r num">${N(v.pop)}</td>
     <td class="r num">${km(d)}<br><span class="muted small">${esc(t('tgt.from', { village: home.name || xy(home.x, home.y), owner: home.owner }))}</span></td>
-    <td>${activityTag(g)}</td>
+    <td>${activityTag(g)}${intelTag(v.x, v.y)}</td>
     <td class="r">${game('tile', v.x, v.y)}${canCreate('ops') ? ` <button class="btn small" type="button" data-act="op-new" data-x="${v.x}" data-y="${v.y}">${t('tgt.op')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     ${total > rows.length ? `<p class="muted small">${t('tgt.more', { n: rows.length, total: N(total) })}</p>` : ''}`;
+}
+
+// ---------- inlichtingen ----------
+// Wat rapporten over dorpen buiten de alliantie lieten zien. Het nieuwste rapport per dorp telt.
+const INTEL_KINDS = ['scout', 'battle', 'manual'];
+function latestIntel(x, y) {
+  let best = null;
+  for (const i of list('intel')) if (i.x === x && i.y === y && i.side !== 'army' && (!best || i.seen > best.seen)) best = i;
+  return best;
+}
+const intelTribe = i => Number(i.tribe) || S.idx?.byXY.get(i.x + '|' + i.y)?.tid || 0;
+function intelSummary(i) {
+  const tribe = intelTribe(i), parts = [];
+  if (i.u1 != null) parts.push(C.TRIBES[tribe]?.units ? C.describeTroops(tribe, C.troopUnits(i), i.hero) : C.troopUnits(i).join(' / '));
+  else if (i.kind !== 'manual') parts.push(t('intel.unknownUnits'));
+  if (i.extra) parts.push(t('intel.extraN', { n: N(i.extra) }));
+  if (i.wall != null) parts.push(t('intel.wallN', { n: i.wall }));
+  return parts.join(' · ');
+}
+function intelTag(x, y) {
+  const i = latestIntel(x, y);
+  return i ? `<br><span class="tag dim" title="${esc(intelSummary(i))}">${esc(t('intel.tag', { when: when(i.seen) }))}</span>` : '';
+}
+function intelHTML() {
+  const rows = list('intel').sort((a, b) => b.seen - a.seen);
+  const head = `<div class="section-title"><h3>${t('intel.title')}</h3>${canCreate('intel') ? `<div class="row"><button class="btn small primary" type="button" data-act="intel-paste">${icon('plus')}${t('intel.paste')}</button><button class="btn small" type="button" data-act="intel-new">${t('intel.manual')}</button></div>` : ''}</div><p class="muted small">${t('intel.lead')}</p>`;
+  if (!rows.length) return head + `<p class="muted">${t('intel.empty')}</p>`;
+  const shown = rows.slice(0, 15);
+  return head + `<div class="tbl"><table class="stack"><thead><tr><th>${t('map.village')}</th><th>${t('intel.kind')}</th><th>${t('intel.seenShort')}</th><th>${t('intel.what')}</th><th></th></tr></thead><tbody>${shown.map(intelRow).join('')}</tbody></table></div>${rows.length > shown.length ? `<p class="muted small">${t('intel.more', { n: shown.length, total: rows.length })}</p>` : ''}`;
+}
+function intelRow(i) {
+  const v = S.idx?.byXY.get(i.x + '|' + i.y), tribe = intelTribe(i);
+  const combat = i.u1 != null && C.TRIBES[tribe]?.units ? C.describeCombat(C.troopCombat(tribe, C.troopUnits(i)), { short: true }) : '';
+  const res = RES().filter(([k]) => i[k] != null).map(([k, l]) => l + ' ' + N(i[k])).join(' · ');
+  return `<tr><td><a href="#kaart" data-act="goto" data-x="${i.x}" data-y="${i.y}">${esc(v?.name || i.vName || t('common.village'))}</a> <span class="muted">${xy(i.x, i.y)}</span><br><span class="muted small">${esc(v?.player || i.player || '')}${tribe ? ' · ' + esc(tribeLabel(tribe)) : ''}</span></td>
+    <td><span class="tag ${i.side === 'army' ? 'alarm' : 'dim'}">${t('intel.side.' + i.side)}</span><br><span class="muted small">${t('intel.kind.' + i.kind)} · ${esc(mname(i.by))}</span></td>
+    <td class="num">${esc(when(i.seen))}</td>
+    <td class="small">${esc(intelSummary(i))}${combat ? `<br><span class="muted">${esc(combat)}</span>` : ''}${res ? `<br><span class="muted">${esc(res)}</span>` : ''}${i.note ? `<br><span class="muted">${esc(i.note)}</span>` : ''}</td>
+    <td class="r">${game('tile', i.x, i.y)}${i.side === 'home' && canCreate('ops') ? ` <button class="btn small" type="button" data-act="op-new" data-x="${i.x}" data-y="${i.y}">${t('tgt.op')}</button>` : ''}${canEdit('intel', i) ? ` <button class="btn small quiet" type="button" data-act="intel-del" data-id="${i.id}">${t('action.remove')}</button>` : ''}</td></tr>`;
+}
+function intelPaste() {
+  openForm({
+    title: t('intel.pasteTitle'), submit: t('intel.read'),
+    body: `<p class="muted small">${t('intel.pasteHint')}</p><textarea id="f-report" name="text" rows="10" required aria-label="${esc(t('intel.pasteTitle'))}"></textarea>`,
+    onSubmit(fd) {
+      const rel = relations();
+      const r = parseReport(fd.text, { villages: S.idx ? S.idx.byXY.values() : [], ours: v => ['me', 'ours', 'ally'].includes(rel(v)), tz: tz() });
+      const msg = [r.rows ? t('intel.found', { n: r.rows }) : t('intel.notFound'), r.target ? '' : t('intel.noTarget')].filter(Boolean).join(' ');
+      intelForm({ x: r.target?.x, y: r.target?.y, tribe: r.target?.tid, side: r.side, kind: r.kind, seen: r.seen, units: r.units, hero: r.hero, unknown: !r.units, extra: r.extra, res: r.res, wall: r.wall, msg });
+      return false;
+    }
+  });
+}
+function intelForm(pre = {}) {
+  const fromMap = pre.x != null ? S.idx?.byXY.get(pre.x + '|' + pre.y) : null;
+  let tribe = Number(pre.tribe) || fromMap?.tid || 0;
+  if (!C.PLAYABLE.includes(tribe)) tribe = Number(meInfo().tribe) || 1;
+  const values = pre.units || [];
+  const unitBox = (tr, vals) => C.units(tr).slice(0, 10).map((_, i) => helpUnitField(tr, i, vals[i])).join('');
+  const num = (name, label, value, max = 1000000000) => fld('f-' + name, label, `<input id="f-${name}" name="${name}" type="number" min="0" max="${max}" step="1" inputmode="numeric" value="${value ?? ''}">`);
+  openForm({
+    title: t('intel.formTitle'),
+    body: `${pre.msg ? `<p class="note small">${esc(pre.msg)}</p>` : ''}
+      <div class="fgrid">${fld('f-txy', t('intel.village'), `<input id="f-txy" name="txy" required placeholder="x|y" value="${pre.x != null ? pre.x + '|' + pre.y : ''}">`, '<span id="f-tname"></span>')}
+      ${fld('f-seen', t('intel.seen'), `<input id="f-seen" name="seen" type="datetime-local" step="1" required value="${C.toLocalInput(pre.seen || Date.now(), tz())}">`)}</div>
+      <div class="fgrid">${fld('f-side', t('intel.side'), `<select id="f-side" name="side">${['home', 'army'].map(k => opt(k, t('intel.side.' + k), pre.side || 'home')).join('')}</select>`)}
+      ${fld('f-kind', t('intel.kind'), `<select id="f-kind" name="kind">${INTEL_KINDS.map(k => opt(k, t('intel.kind.' + k), pre.kind || 'manual')).join('')}</select>`)}
+      ${fld('f-tribe', t('intel.tribe'), `<select id="f-tribe" name="tribe">${C.PLAYABLE.map(tr => opt(tr, tribeLabel(tr), tribe)).join('')}</select>`)}</div>
+      <label class="check"><input type="checkbox" name="unknown" ${pre.unknown ?? !pre.units ? 'checked' : ''}>${t('intel.unknown')}</label>
+      <div id="f-units"><div class="fgrid unit-fields">${unitBox(tribe, values)}</div>
+      <label class="check"><input type="checkbox" name="hero" ${pre.hero ? 'checked' : ''}>${t('unit.hero')}</label></div>
+      <div class="fgrid">${num('extra', t('intel.extra'), pre.extra || '')}${num('wall', t('intel.wall'), pre.wall, 20)}</div>
+      <p class="small"><b>${t('intel.res')}</b></p>
+      <div class="fgrid">${RES().map(([k, l]) => num(k, l, pre.res?.[k])).join('')}</div>
+      ${fld('f-note', t('form.note'), '<textarea id="f-note" name="note" rows="2" maxlength="300"></textarea>')}`,
+    onInput(fd, f) {
+      const p = C.parseXY(fd.txy), v = p && S.idx?.byXY.get(p.x + '|' + p.y);
+      $('#f-tname', f).textContent = v ? v.name + ' · ' + v.player + (v.tag ? ' · ' + v.tag : '') : '';
+      const tr = Number(fd.tribe);
+      if (tr && tr !== tribe) {
+        const vals = Array.from({ length: 10 }, (_, i) => fd['h' + i]);
+        tribe = tr;
+        $('#f-units .unit-fields', f).innerHTML = unitBox(tr, vals);
+      }
+      $('#f-units', f).hidden = !!fd.unknown;
+    },
+    async onSubmit(fd) {
+      const p = C.parseXY(fd.txy);
+      if (!p) throw new Error(t('intel.needXY'));
+      const v = S.idx?.byXY.get(p.x + '|' + p.y);
+      const seen = C.fromLocalInput(fd.seen.length === 16 ? fd.seen + ':00' : fd.seen, tz());
+      if (!Number.isFinite(seen)) throw new Error(t('intel.needTime'));
+      const data = { x: p.x, y: p.y, vName: v?.name || '', player: v?.player || '', tribe: Number(fd.tribe) || null, kind: fd.kind, side: fd.side, seen, note: fd.note?.trim() || '' };
+      if (v?.uid) data.uid = Number(v.uid);
+      if (!fd.unknown) {
+        for (let i = 0; i < 10; i++) data['u' + (i + 1)] = Math.max(0, Math.round(Number(fd['h' + i]) || 0));
+        data.hero = fd.hero ? 1 : 0;
+      }
+      for (const k of ['extra', 'wall', ...RES_KEYS]) if (String(fd[k] ?? '').trim() !== '') data[k] = Math.max(0, Math.round(Number(fd[k]) || 0));
+      if (data.side === 'army') delete data.extra;
+      await add('intel', data, null, true);
+      toast(t('intel.saved'));
+    }
+  });
 }
 
 // Klein portret naast een opgeslagen eenheidsnaam, zoals bij golven en hulp.
@@ -589,6 +706,7 @@ function opHTML(o) {
     <div class="big">${done ? t('common.finished') : cd(o.landing, t('common.landed'))}<small>${t('op.landing', { when: esc(when(o.landing)) })}</small></div></div>
     <div class="call-body">
       ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
+      ${(() => { const i = latestIntel(o.tx, o.ty); return i ? `<p class="muted small">${t('intel.opLine', { when: esc(when(i.seen)), what: esc(intelSummary(i) || t('intel.kind.' + i.kind)) })}</p>` : ''; })()}
       ${mine && !done ? `<div class="calc ${mine.send < Date.now() && !mine.sent ? 'late' : ''}">${t('op.yourDepart', { when: `<b>${esc(when(mine.send))}</b>`, status: mine.sent ? t('common.sent') : t('op.overCd', { cd: cd(mine.send, t('common.late')) }), unit: esc(unitName(mine.unit, mine.memberId)), place: esc(mine.fromName || xy(mine.fx, mine.fy)) })}</div>` : ''}
       ${parts.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th>${t('common.from')}</th><th>${t('def.slowest')}</th><th>${t('form.wave')}</th><th class="r">${t('common.travel')}</th><th class="r">${t('common.depart')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="muted">${t('op.noParts')}</p>`}
       <div class="row" style="margin-top:12px">${!done ? `<button class="btn primary" type="button" data-act="op-join" data-id="${o.id}">${parts.some(p => p.memberId===S.me) ? t('action.extraWave') : t('action.iJoin')}</button>` : ''}
@@ -903,6 +1021,7 @@ V.grondstoffen = () => {
     <p>${t('res.lead')}</p></div>
     <div class="grid2">${open.length ? open.map(reqHTML).join('') : `<div class="empty"><b>${t('res.emptyH')}</b>${t('res.emptyP')}</div>`}</div>
     ${done.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('res.done', { n: done.length })}</summary><div class="grid2" style="margin-top:12px">${done.map(reqHTML).join('')}</div></details>` : ''}
+    ${suppliesHTML()}
   </div></section>`;
 };
 
@@ -933,12 +1052,115 @@ function reqHTML(r) {
     <div class="call-body"><div class="bars">${bars}</div><p class="muted small" style="margin:8px 0 12px">${t('res.legend')}</p>
     ${pl.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('form.from')}</th><th>${t('form.sends')}</th><th>${t('form.stand')}</th><th></th></tr></thead><tbody>${pl.map(p => `<tr class="${p.by === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(p.memberId || p.by))}${esc(mname(p.memberId || p.by))}</div></td><td class="small">${RES().filter(([k]) => Number(p[k]) > 0).map(([k, l]) => `${l} ${N(p[k])}`).join(' · ')}</td>
       <td>${shipmentStatus(r,p)}</td>
-      <td class="r">${canEdit('respledge',p) && !p.sent && !p.received ? `<button class="btn small" type="button" data-act="pl-sent" data-id="${p.id}">${t('action.sent')}</button>` : ''}${(mineReq || role()==='leider') && !p.received ? ` <button class="btn small" type="button" data-act="pl-recv" data-id="${p.id}">${t('common.inside')}</button>` : ''}${canEdit('respledge', p) && (!p.received || role()==='leider') ? ` <button class="btn small quiet" type="button" data-act="pl-del" data-id="${p.id}">${t('action.remove')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <td class="r">${(p.memberId || p.by) === S.me && !p.sent && !p.received && r.x != null && r.status !== 'klaar' ? marketBtn(p, r.x, r.y) : ''}${canEdit('respledge',p) && !p.sent && !p.received ? `<button class="btn small" type="button" data-act="pl-sent" data-id="${p.id}">${t('action.sent')}</button>` : ''}${(mineReq || role()==='leider') && !p.received ? ` <button class="btn small" type="button" data-act="pl-recv" data-id="${p.id}">${t('common.inside')}</button>` : ''}${canEdit('respledge', p) && (!p.received || role()==='leider') ? ` <button class="btn small quiet" type="button" data-act="pl-del" data-id="${p.id}">${t('action.remove')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
     <div class="row" style="margin-top:12px">${r.status !== 'klaar' && !mineReq ? `<button class="btn primary" type="button" data-act="req-give" data-id="${r.id}">${t('action.iSend')}</button>` : ''}
     ${canEdit('resreq',r) && r.status !== 'klaar' ? `<button class="btn" type="button" data-act="req-edit" data-id="${r.id}">${t('action.edit')}</button>` : ''}
     ${r.status==='klaar' ? '' : game('market',r.x,r.y)}
     ${r.status!=='klaar' && role()==='leider' ? delegateButton('resreq',r.id,t('action.notePledge')) : ''}
     ${canEdit('resreq', r) ? `${r.status !== 'klaar' ? `<button class="btn" type="button" data-act="req-done" data-id="${r.id}">${t('action.finish')}</button>` : ''}<button class="btn quiet" type="button" data-act="req-del" data-id="${r.id}">${t('action.delete')}</button>` : ''}</div></div></article>`;
+}
+
+// ---------- vaste bevoorrading ----------
+// Handelsroutes (Gold Club) naar een wereldwonder- of artefactdorp. De tool plant en telt;
+// de route maakt de speler zelf aan in de marktplaats, via de officiële link.
+const pad2 = n => String(n).padStart(2, '0');
+const routeWhen = r => t('sup.schedule', { times: r.times, every: r.every, mode: t('sup.mode.' + r.mode), time: pad2(r.hour) + ':' + pad2(r.minute) });
+function suppliesHTML() {
+  const rows = list('supply').sort((a, b) => (a.status === 'gestopt') - (b.status === 'gestopt') || a.at - b.at);
+  if (!rows.length && !canCreate('supply')) return '';
+  return `<div class="section-title" style="margin-top:34px"><h2>${t('sup.title')}</h2>${canCreate('supply') ? `<button class="btn" type="button" data-act="sup-new">${icon('plus')}${t('sup.new')}</button>` : ''}</div>
+    <p class="muted">${t('sup.lead')}</p>
+    ${rows.length ? `<div class="grid2" style="margin-top:12px">${rows.map(supplyHTML).join('')}</div>` : `<div class="empty" style="margin-top:12px"><b>${t('sup.emptyH')}</b>${t('sup.empty')}</div>`}`;
+}
+function routeBtn(s, r) {
+  const target = S.idx?.byXY.get(s.x + '|' + s.y);
+  if (!S.gameHost) return '';
+  if (!target) return `<span class="muted small">${t('sup.noMap')}</span> `;
+  const url = C.tradeRouteLink(S.gameHost, { dest: Number(target.vid), res: RES_KEYS.map(k => r[k]), hour: r.hour, minute: r.minute, times: r.times, every: r.every, mode: r.mode, did: ownDid(r.memberId, r.fx, r.fy) });
+  return url ? `<a class="btn small primary game-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(t('sup.createHint'))}">${t('sup.create')} ↗</a> ` : '';
+}
+function supplyHTML(s) {
+  const v = S.idx?.byXY.get(s.x + '|' + s.y), stopped = s.status === 'gestopt';
+  const routes = list('supply_route').filter(r => r.supplyId === s.id).sort((a, b) => a.at - b.at);
+  const day = (k, only) => routes.filter(r => !only || r.active).reduce((n, r) => n + C.routePerDay(r)[k], 0);
+  const bars = RES().filter(([k]) => Number(s[k]) > 0 || day(k) > 0).map(([k, l]) => {
+    const goal = Number(s[k]) || 0, plan = day(k), set = day(k, true);
+    const pc = n => goal ? Math.min(100, n / goal * 100) : plan ? n / plan * 100 : 0;
+    return `<div class="bar"><span>${l}</span><span class="tr"><i class="p" style="width:${pc(plan)}%"></i><i class="s" style="width:${pc(set)}%"></i></span><span class="num">${N(plan)}${goal ? ' / ' + N(goal) : ''}</span></div>`;
+  }).join('');
+  const body = routes.map(r => `<tr class="${r.memberId === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(r.memberId))}${esc(mname(r.memberId))}</div><span class="muted small">${esc(r.fromName || '')} ${xy(r.fx, r.fy)}</span></td>
+    <td class="small">${RES().filter(([k]) => Number(r[k]) > 0).map(([k, l]) => l + ' ' + N(r[k])).join(' · ')}<br><span class="muted">${esc(routeWhen(r))}</span></td>
+    <td>${r.active ? `<span class="tag grow">${t('sup.active')}</span>` : `<span class="tag dim">${t('sup.todo')}</span>`}</td>
+    <td class="r">${r.memberId === S.me && !stopped ? routeBtn(s, r) : ''}${canEdit('supply_route', r) && !stopped ? `<button class="btn small" type="button" data-act="route-active" data-id="${r.id}">${r.active ? t('sup.markOff') : t('sup.markActive')}</button> <button class="btn small quiet" type="button" data-act="route-edit" data-id="${r.id}">${t('action.edit')}</button> ` : ''}${canEdit('supply_route', r) ? `<button class="btn small quiet" type="button" data-act="route-del" data-id="${r.id}">${t('action.remove')}</button>` : ''}</td></tr>`).join('');
+  return `<article class="call"><div class="call-head ${stopped ? 'calm' : 'op'}"><div><h3>${esc(s.name)}</h3><p>${t('sup.kind.' + s.kind)} · ${esc(v?.name || s.vName || '')} ${xy(s.x, s.y)}${v?.player ? ' · ' + esc(v.player) : ''}</p></div>
+    <div class="big">${stopped ? t('sup.stopped') : N(RES_KEYS.reduce((n, k) => n + day(k), 0))}<small>${stopped ? '' : t('sup.perDay')}</small></div></div>
+    <div class="call-body">${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
+    ${bars ? `<div class="bars">${bars}</div><p class="muted small" style="margin:8px 0 12px">${t('sup.legend')}</p>` : ''}
+    ${routes.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th>${t('sup.perTrip')}</th><th>${t('form.stand')}</th><th></th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="muted">${t('sup.noRoutes')}</p>`}
+    <div class="row" style="margin-top:12px">${stopped ? '' : `<button class="btn primary" type="button" data-act="route-new" data-id="${s.id}">${t('sup.join')}</button>`}${game('tile', s.x, s.y)}
+    ${canEdit('supply', s) ? `<button class="btn" type="button" data-act="sup-edit" data-id="${s.id}">${t('action.edit')}</button><button class="btn quiet" type="button" data-act="sup-stop" data-id="${s.id}">${stopped ? t('sup.resume') : t('sup.stop')}</button><button class="btn quiet" type="button" data-act="sup-del" data-id="${s.id}">${t('action.delete')}</button>` : ''}</div></div></article>`;
+}
+function supplyForm(s) {
+  openForm({
+    title: s ? t('sup.editTitle') : t('sup.new'),
+    body: `<p class="note small">${t('sup.rule')}</p>
+      ${fld('f-name', t('sup.name'), `<input id="f-name" name="name" maxlength="60" required value="${esc(s?.name || '')}">`)}
+      <div class="fgrid">${fld('f-txy', t('intel.village'), `<input id="f-txy" name="txy" required placeholder="x|y" value="${s ? s.x + '|' + s.y : ''}">`, '<span id="f-tname"></span>')}
+      ${fld('f-kind', t('sup.kind'), `<select id="f-kind" name="kind">${['ww', 'artifact'].map(k => opt(k, t('sup.kind.' + k), s?.kind || 'ww')).join('')}</select>`)}</div>
+      <p class="small"><b>${t('sup.goal')}</b></p>
+      <div class="fgrid">${RES().map(([k, l]) => fld('f-' + k, l, `<input id="f-${k}" name="${k}" type="number" min="0" step="1" inputmode="numeric" value="${Number(s?.[k]) || ''}">`)).join('')}</div>
+      ${fld('f-note', t('form.note'), `<textarea id="f-note" name="note" rows="2" maxlength="300">${esc(s?.note || '')}</textarea>`)}`,
+    onInput(fd, f) {
+      const p = C.parseXY(fd.txy), v = p && S.idx?.byXY.get(p.x + '|' + p.y);
+      $('#f-tname', f).textContent = v ? v.name + ' · ' + v.player + (v.tag ? ' · ' + v.tag : '') : '';
+    },
+    async onSubmit(fd) {
+      const p = C.parseXY(fd.txy);
+      if (!p) throw new Error(t('intel.needXY'));
+      const v = S.idx?.byXY.get(p.x + '|' + p.y);
+      const data = { name: fd.name.trim(), x: p.x, y: p.y, vName: v?.name || '', kind: fd.kind, note: fd.note?.trim() || '' };
+      for (const k of RES_KEYS) data[k] = Math.max(0, Math.round(Number(fd[k]) || 0));
+      if (s) await patch('supply', s, data, true); else await add('supply', { ...data, status: 'actief' }, null, true);
+      toast(t('sup.savedTarget'));
+    }
+  });
+}
+function routeForm(s, r) {
+  if (!s) return;
+  const memberId = r?.memberId || S.me, mi = minfo(doc('members', memberId));
+  const vills = [...mi.vills].sort((a, b) => C.dist(a, s) - C.dist(b, s));
+  const sel = r ? r.fx + '|' + r.fy + '|' + (r.fromName || '') : vills[0] ? vills[0].x + '|' + vills[0].y + '|' + (vills[0].name || '') : '';
+  const at = r ? pad2(r.hour) + ':' + pad2(r.minute) : C.toLocalInput(Date.now() + 3600000, tz()).slice(11, 13) + ':00';
+  openForm({
+    title: t('sup.routeTitle', { name: s.name }),
+    body: `<p class="note small">${t('sup.formHint')}</p>
+      ${vills.length ? fld('f-from', t('op.from'), villageSelect('from', vills, sel)) : ''}
+      ${fld('f-fromXY', t('res.otherFrom'), '<input id="f-fromXY" name="fromXY" placeholder="x|y">')}
+      <p class="small"><b>${t('sup.perTrip')}</b></p>
+      <div class="fgrid">${RES().map(([k, l]) => fld('f-' + k, l, `<input id="f-${k}" name="${k}" type="number" min="0" max="10000000" step="1" inputmode="numeric" value="${Number(r?.[k]) || ''}">`)).join('')}</div>
+      <div class="fgrid">${fld('f-times', t('sup.times'), `<select id="f-times" name="times">${[1, 2, 3].map(n => opt(n, n + '×', r?.times || 1)).join('')}</select>`)}
+      ${fld('f-every', t('sup.every'), `<select id="f-every" name="every">${ROUTE_EVERY.map(n => opt(n, t('sup.everyN', { n }), r?.every || 24)).join('')}</select>`)}
+      ${fld('f-at', t('sup.at'), `<input id="f-at" name="at" type="time" required value="${at}">`)}
+      ${fld('f-mode', t('sup.mode'), `<select id="f-mode" name="mode">${['deliver', 'send'].map(k => opt(k, t('sup.mode.' + k), r?.mode || 'deliver')).join('')}</select>`)}</div>
+      <div class="calc" id="f-calc"></div>`,
+    onInput(fd, f) {
+      const day = C.routePerDay(fd), trips = Number(fd.times) * 24 / Number(fd.every);
+      const total = RES_KEYS.reduce((n, k) => n + (Math.max(0, Number(fd[k]) || 0)), 0), merch = C.merchants(mi.tribe, total);
+      const listText = RES().filter(([k]) => day[k] > 0).map(([k, l]) => l + ' ' + N(day[k])).join(' · ');
+      $('#f-calc', f).innerHTML = listText ? t('sup.calc', { list: esc(listText), n: N(trips) }) + (merch ? t('sup.merchants', { n: `<b>${N(merch.count)}</b>` }) : '') : '';
+    },
+    async onSubmit(fd) {
+      const from = pickVillage(fd, 'from');
+      if (!from) throw new Error(t('sup.errFrom'));
+      const m = /^(\d{1,2}):(\d{2})/.exec(fd.at || '');
+      if (!m) throw new Error(t('sup.errTime'));
+      const data = { supplyId: s.id, memberId, fromName: from.name || '', fx: from.x, fy: from.y, hour: Number(m[1]), minute: Number(m[2]), times: Number(fd.times), every: Number(fd.every), mode: fd.mode };
+      for (const k of RES_KEYS) data[k] = Math.max(0, Math.round(Number(fd[k]) || 0));
+      if (!RES_KEYS.some(k => data[k] > 0)) throw new Error(t('err.sendRes'));
+      if (r) await patch('supply_route', r, data, true); else await add('supply_route', { ...data, active: false }, null, true);
+      toast(t('sup.saved'));
+    }
+  });
 }
 
 // ---------- diplomatie ----------
@@ -1741,6 +1963,17 @@ const A = {
   'part-del': el => remove('ops_part', doc('ops_part', el.dataset.id), t('del.part')),
   'req-new': () => reqForm(null),
   'req-edit': el => reqForm(doc('resreq',el.dataset.id)),
+  'intel-paste': () => intelPaste(),
+  'intel-new': () => intelForm({ unknown: true }),
+  'intel-del': el => remove('intel', doc('intel', el.dataset.id), t('del.intel')),
+  'sup-new': () => supplyForm(null),
+  'sup-edit': el => supplyForm(doc('supply', el.dataset.id)),
+  'sup-stop': el => { const s = doc('supply', el.dataset.id); if (s) patch('supply', s, { status: s.status === 'gestopt' ? 'actief' : 'gestopt' }).catch(() => { }); },
+  'sup-del': el => remove('supply', doc('supply', el.dataset.id), t('del.supply')),
+  'route-new': el => routeForm(doc('supply', el.dataset.id)),
+  'route-edit': el => { const r = doc('supply_route', el.dataset.id); if (r) routeForm(doc('supply', r.supplyId), r); },
+  'route-active': el => { const r = doc('supply_route', el.dataset.id); if (r) patch('supply_route', r, { active: !r.active }).catch(() => { }); },
+  'route-del': el => remove('supply_route', doc('supply_route', el.dataset.id), t('del.route')),
   'req-give': el => giveForm(doc('resreq', el.dataset.id)),
   'req-done': el => patch('resreq', doc('resreq', el.dataset.id), { status: 'klaar' }).catch(() => { }),
   'req-del': el => remove('resreq',doc('resreq',el.dataset.id),t('del.req')),

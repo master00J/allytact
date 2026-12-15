@@ -286,6 +286,69 @@ await t('spellink naar de verzamelplaats met exacte troepen, volgens de officië
   assert.equal(C.plannedUnits({ units: 5 }), null);
 });
 
+await t('handelsroute en marktplaats volgens de officiële Gold Club-link', () => {
+  const host = 'ts1.x1.europe.travian.com';
+  // Het voorbeeld uit support.travian.com (artikel 157), met het vertrekdorp erbij.
+  assert.equal(C.tradeRouteLink(host, { dest: 30958, res: [11, 22, 33, 44], hour: 10, minute: 16, times: 1, every: 1, did: 777 }),
+    'https://ts1.x1.europe.travian.com/build.php?newdid=777&gid=17&t=3&did_dest=30958&r1=11&r2=22&r3=33&r4=44&trade_route_mode=deliver&hour=10&minute=16&repeat=1&every=1&action=traderoute');
+  assert.match(C.tradeRouteLink(host, { dest: 5, res: [0, 0, 0, 900], mode: 'send', times: 3, every: 8 }), /^https:\/\/ts1\.x1\.europe\.travian\.com\/build\.php\?gid=17&t=3&did_dest=5&r1=0&r2=0&r3=0&r4=900&trade_route_mode=send&hour=0&minute=0&repeat=3&every=8&action=traderoute$/);
+  for (const bad of [{ every: 5 }, { times: 4 }, { hour: 24 }, { minute: 60 }, { res: [0, 0, 0, 0] }, { dest: 0 }, { mode: 'steal' }, { res: [-1, 5, 0, 0] }])
+    assert.equal(C.tradeRouteLink(host, { dest: 5, res: [1, 0, 0, 0], ...bad }), '', JSON.stringify(bad));
+  assert.equal(C.tradeRouteLink('evil.example.com', { dest: 5, res: [1, 0, 0, 0] }), '');
+  assert.deepEqual(C.routePerDay({ crop: 1000, wood: 10, times: 2, every: 4 }), { wood: 120, clay: 0, iron: 0, crop: 12000 });
+  assert.deepEqual(C.routePerDay({ crop: 1000, times: 2, every: 5 }), { wood: 0, clay: 0, iron: 0, crop: 0 });
+  assert.equal(C.marketLink(host, { x: 1, y: -2, did: 5 }), 'https://ts1.x1.europe.travian.com/build.php?newdid=5&gid=17&t=5&x=1&y=-2');
+  assert.equal(C.marketLink(host, { x: 1, y: -2 }), 'https://ts1.x1.europe.travian.com/build.php?gid=17&t=5&x=1&y=-2');
+});
+
+await t('rapporten lezen: dorpen uit de kaart, kant, troepen, versterking, grondstoffen en tijd', async () => {
+  const { parseReport, troopRow } = await import('../public/reports.js');
+  const villages = [
+    { x: 10, y: -5, name: 'Wolfsburcht', player: 'Ada', uid: 1, tid: 1, aid: 7 },
+    { x: 30, y: 12, name: 'Zwarte Toren', player: 'Raven', uid: 2, tid: 2, aid: 9 },
+    { x: 31, y: 12, name: 'Raven 02', player: 'Raven', uid: 2, tid: 2, aid: 9 },
+    { x: 50, y: 50, name: 'Elders', player: 'Ad', uid: 3, tid: 3, aid: 0 }
+  ];
+  const ours = v => v.aid === 7;
+  // Verkenning met tabs, Nederlandse spelversie, versterking en informatieregel.
+  const scout = ['Ada verkent Zwarte Toren', '15.12.26 14:02:09', 'Aanvaller\tAda uit dorp Wolfsburcht', '\t\t\t\t\t\t\t\t\t\t',
+    'Troepen\t0\t0\t0\t25\t0\t0\t0\t0\t0\t0', 'Verliezen\t0\t0\t0\t1\t0\t0\t0\t0\t0\t0', 'Informatie\t1.200\t3.400\t560\t7.800', 'Muur niveau 12',
+    'Verdediger\tRaven uit dorp \u202dZwarte Toren\u202c', 'Troepen\t120\t0\t35\t0\t0\t8\t0\t0\t0\t0\t1', 'Verliezen\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0',
+    'Versterking', 'Troepen\t50\t20\t0\t0\t0\t0\t0\t0\t0\t0', 'Verliezen\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0'].join('\n');
+  const a = parseReport(scout, { villages, ours, tz: 60 });
+  assert.equal(a.target.name, 'Zwarte Toren');
+  assert.equal(a.side, 'home');
+  assert.deepEqual(a.units, [120, 0, 35, 0, 0, 8, 0, 0, 0, 0]);
+  assert.equal(a.hero, 1);
+  assert.equal(a.extra, 70);
+  assert.deepEqual(a.res, { wood: 1200, clay: 3400, iron: 560, crop: 7800 });
+  assert.equal(a.wall, 12);
+  assert.equal(a.kind, 'scout');
+  assert.equal(a.seen, Date.UTC(2026, 11, 15, 13, 2, 9));
+  // Een vijand valt ons aan: het leger van de aanvaller is de inlichting, buit telt niet als voorraad.
+  const hit = ['Raven attacks Wolfsburcht', '2026-12-14 03:15:00', 'Attacker Raven from the village Raven 02 (31|12)', 'Troops 0 0 300 0 0 40 10 0 0 0 1',
+    'Casualties 0 0 12 0 0 1 0 0 0 0 0', 'Defender Ada from the village Wolfsburcht', 'Troops 5 0 0 0 0 0 0 0 0 0 0', 'Casualties 5 0 0 0 0 0 0 0 0 0 0', 'Bounty 100 100 100 100 400/2000'].join('\n');
+  const b = parseReport(hit, { villages, ours });
+  assert.equal(b.target.name, 'Raven 02');
+  assert.equal(b.side, 'army');
+  assert.deepEqual(b.units, [0, 0, 300, 0, 0, 40, 10, 0, 0, 0]);
+  assert.equal(b.res, null);
+  assert.equal(b.kind, 'battle');
+  assert.equal(b.seen, Date.UTC(2026, 11, 14, 3, 15));
+  // Mislukte verkenning: troepen onbekend.
+  const failed = ['Ada from the village Wolfsburcht', 'Troops 0 0 0 3 0 0 0 0 0 0', 'Casualties 0 0 0 3 0 0 0 0 0 0', 'Raven from the village Zwarte Toren', 'Troops ? ? ? ? ? ? ? ? ? ?'].join('\n');
+  const c = parseReport(failed, { villages, ours });
+  assert.equal(c.units, null);
+  assert.equal(c.unknown, true);
+  assert.equal(c.kind, 'scout');
+  // Zonder herkende dorpen blijft het doel leeg; ons eigen dorp wordt nooit het doel.
+  assert.equal(parseReport('Troops 1 2 3 4 5 6 7 8 9 10', { villages, ours }).target, null);
+  assert.equal(parseReport('Ada from the village Wolfsburcht\nTroops 1 0 0 0 0 0 0 0 0 0', { villages, ours }).target, null);
+  assert.equal(troopRow('Troops 1 2 3'), null);
+  assert.deepEqual(troopRow('Troepen\t1.200\t0\t0\t0\t0\t0\t0\t0\t0\t0').units[0], 1200);
+  assert.equal(troopRow('(12|34) 1 2 3 4 5 6 7 8 9 10 11 12'), null);
+});
+
 await t('doelwitten uit de dagkaart: nooit eigen, bondgenoot of NAP, afstand over de kaartrand', async () => {
   const { findTargets } = await import('../public/insights.js');
   const V = (x, y, uid, aid, pop) => ({ x, y, uid, aid, pop, player: 'p' + uid, name: 'v' + uid });
@@ -323,7 +386,7 @@ await t('elke servermelding heeft een vertaling', async () => {
   const { SERVER_TEXT, translateServer } = await import('../public/server-text.js');
   const known = SERVER_TEXT.map(r => r[0]);
   for (const row of SERVER_TEXT) assert.equal(row.length, 5, row[0]);
-  const files = ['domain.mjs', 'server.mjs', 'cloud/teams.mjs', 'cloud/workspace.mjs', 'cloud/billing.mjs', 'cloud/db.mjs', 'cloud/maps.mjs', 'api/[action].js', 'discord/service.mjs'];
+  const files = ['domain.mjs', 'server.mjs', 'cloud/teams.mjs', 'cloud/workspace.mjs', 'cloud/billing.mjs', 'cloud/db.mjs', 'cloud/maps.mjs', 'api/[action].js', 'discord/service.mjs', 'discord/commands.mjs', 'discord/gateway.mjs'];
   const missing = [];
   for (const file of files) {
     for (const line of (await fs.readFile(new URL('../' + file, import.meta.url), 'utf8')).split(/\r?\n/)) {
@@ -339,6 +402,26 @@ await t('elke servermelding heeft een vertaling', async () => {
   assert.equal(translateServer('Vul een geldige tekst in (maximaal 80 tekens).', 'es'), 'Escribe un texto válido (máximo 80 caracteres).');
   assert.equal(translateServer('Iets onbekends.', 'en'), 'Iets onbekends.');
   assert.equal(translateServer('Deze lijst is vol.', 'nl'), 'Deze lijst is vol.');
+});
+await t('de Discord-bot heeft elke zin in elke taal, met dezelfde invulvelden', async () => {
+  const { BOT_TEXT, say } = await import('../discord/text.mjs');
+  const vars = s => (String(s).match(/\{\w+\}/g) || []).sort().join();
+  for (const [key, row] of Object.entries(BOT_TEXT)) {
+    assert.equal(row.length, 5, key);
+    for (const text of row) {
+      assert.ok(typeof text === 'string' && text !== '', key);
+      assert.equal(vars(text), vars(row[0]), key);
+    }
+  }
+  assert.equal(say('de', 'res.crop'), 'Getreide');
+  assert.equal(say('fr', 'hq'), 'Alliantie HQ');
+  const { DISCORD_NAMES, slash } = await import('../public/discord-options.js');
+  for (const [key, row] of Object.entries(DISCORD_NAMES)) {
+    assert.equal(row.length, 4, key);
+    for (const name of row) assert.match(name, /^[-_\p{Ll}\p{N}]{1,32}$/u, key);
+  }
+  assert.equal(slash('en', 'hulp'), '/alliance reinforce');
+  assert.equal(slash('nl', 'hulp'), '/alliantie hulp');
 });
 await t('demo in de taal van de bezoeker, Nederlands ongewijzigd', async () => {
   const { seedDemo } = await import('../demo.mjs');
@@ -452,6 +535,31 @@ await t('rechten per rol', async () => {
   assert.equal((await w(lid, [{ op: 'set', col: 'ops_part', id: 'p2', data: { opId: 'op1', memberId: lidId, fx: 14, fy: 9, speed: 3, u7: 5, u8: 40, hero: 1 } }])).status, 200);
   assert.equal((await w(lid, [{ op: 'set', col: 'ops_part', id: 'p3', data: { opId: 'op1', memberId: lidId, fx: 14, fy: 9, speed: 3, u8: 2.5 } }])).status, 400);
   assert.equal((await w(lid, [{ op: 'set', col: 'ops_part', id: 'p3', data: { opId: 'op1', memberId: lidId, fx: 14, fy: 9, speed: 3, hero: 2 } }])).status, 400);
+});
+await t('inlichtingen en vaste bevoorrading volgen de rechten', async () => {
+  const intel = { x: 30, y: 12, kind: 'scout', side: 'home', seen: Date.now() - 60000, u1: 120, u3: 35, hero: 1, extra: 70, wood: 1200, wall: 12 };
+  assert.equal((await w(lid, [{ op: 'set', col: 'intel', id: 'in1', data: intel }])).status, 200);
+  assert.equal((await w(lid, [{ op: 'set', col: 'intel', id: 'in2', data: { ...intel, wall: 21 } }])).status, 400);
+  assert.equal((await w(lid, [{ op: 'set', col: 'intel', id: 'in2', data: { ...intel, side: 'elders' } }])).status, 400);
+  assert.equal((await w(lid, [{ op: 'set', col: 'intel', id: 'in2', data: { x: 1, y: 1, kind: 'manual', side: 'home', seen: Date.now() } }])).status, 400);
+  assert.equal((await w(lid, [{ op: 'set', col: 'intel', id: 'in2', data: { ...intel, seen: Date.now() + 3 * 86400000 } }])).status, 400);
+  assert.equal((await w(lid, [{ op: 'set', col: 'supply', id: 'ww1', data: { name: 'WW', x: 0, y: 0, kind: 'ww' } }])).status, 403);
+  assert.equal((await w(lead, [{ op: 'set', col: 'supply', id: 'ww1', data: { name: 'WW', x: 0, y: 0, kind: 'eigen' } }])).status, 400);
+  assert.equal((await w(lead, [{ op: 'set', col: 'supply', id: 'ww1', data: { name: 'WW', x: 0, y: 0, kind: 'ww', crop: 500000 } }])).status, 200);
+  const route = { supplyId: 'ww1', memberId: lidId, fx: 14, fy: 9, crop: 3000, hour: 4, minute: 0, times: 2, every: 4, mode: 'deliver', active: false };
+  assert.equal((await w(lid, [{ op: 'set', col: 'supply_route', id: 'rt1', data: route }])).status, 200);
+  assert.equal((await w(lid, [{ op: 'set', col: 'supply_route', id: 'rt2', data: { ...route, every: 5 } }])).status, 400);
+  assert.equal((await w(lid, [{ op: 'set', col: 'supply_route', id: 'rt2', data: { ...route, times: 4 } }])).status, 400);
+  assert.equal((await w(lid, [{ op: 'set', col: 'supply_route', id: 'rt2', data: { ...route, crop: 0 } }])).status, 400);
+  assert.equal((await w(lid, [{ op: 'set', col: 'supply_route', id: 'rt2', data: { ...route, memberId: leadId } }])).status, 403);
+  assert.equal((await w(lid, [{ op: 'merge', col: 'supply_route', id: 'rt1', data: { active: true } }])).status, 200);
+  assert.equal((await w(lid, [{ op: 'merge', col: 'supply', id: 'ww1', data: { name: 'gekaapt' } }])).status, 403);
+  assert.equal((await w(lead, [{ op: 'merge', col: 'supply', id: 'ww1', data: { status: 'gestopt' } }])).status, 200);
+  assert.equal((await w(lid, [{ op: 'set', col: 'supply_route', id: 'rt2', data: route }])).status, 409);
+  assert.equal((await w(lead, [{ op: 'delete', col: 'supply', id: 'ww1' }])).status, 200);
+  const s = await call('/api/sync?since=0', null, lid);
+  assert.ok(s.body.changes.some(c => c.col === 'intel' && c.id === 'in1' && c.data.extra === 70));
+  assert.ok(!s.body.changes.some(c => c.col === 'supply_route' && c.id === 'rt1' && c.data), 'routes verdwijnen met de bevoorrading');
 });
 await t('maker en tijd kunnen niet vervalst worden', async () => {
   await w(lid, [{ op: 'set', col: 'resreq', id: 'rq1', data: { wood: 500, by: leadId, at: 1 } }]);

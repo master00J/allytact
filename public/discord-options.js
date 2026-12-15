@@ -1,6 +1,6 @@
 // Iedereen in het gekozen kanaal kan deze informatie lezen. Alleen leden
 // die hun profiel hebben gekoppeld, kunnen reageren.
-import { t } from './i18n.js';
+import { t, getLang } from './i18n.js';
 
 export const TOPICS = {
   announcements: ['Prikbord','Titel en tekst van nieuwe aankondigingen'],
@@ -41,10 +41,79 @@ export const COMMANDS = [
   ['help', 'Toon de commando’s en de manier van koppelen.']
 ];
 
+// Discord toont commando's en opties in de taal van de gebruiker. De Nederlandse naam blijft de
+// sleutel die de bot ontvangt. Volgorde: en, de, it, es. Namen zijn kleine letters zonder spaties.
+export const DISCORD_NAMES = {
+  alliantie: ['alliance', 'allianz', 'alleanza', 'alianza'],
+  koppel: ['link', 'koppeln', 'collega', 'vincular'],
+  overzicht: ['overview', 'übersicht', 'panoramica', 'resumen'],
+  taken: ['tasks', 'aufgaben', 'compiti', 'tareas'],
+  prikbord: ['noticeboard', 'pinnwand', 'bacheca', 'tablón'],
+  agenda: ['agenda', 'termine', 'agenda', 'agenda'],
+  overleg: ['chat', 'chat', 'chat', 'chat'],
+  stemmen: ['polls', 'umfragen', 'sondaggi', 'encuestas'],
+  verdediging: ['defense', 'verteidigung', 'difesa', 'defensa'],
+  oproep: ['alert', 'alarm', 'allarme', 'alerta'],
+  hulp: ['reinforce', 'unterstützen', 'rinforzo', 'refuerzo'],
+  operaties: ['operations', 'operationen', 'operazioni', 'operaciones'],
+  grondstoffen: ['resources', 'rohstoffe', 'risorse', 'recursos'],
+  toezeggen: ['pledge', 'zusagen', 'promettere', 'prometer'],
+  bonussen: ['bonuses', 'boni', 'bonus', 'bonos'],
+  bijdrage: ['contribute', 'beitrag', 'contributo', 'aporte'],
+  opgave: ['troops', 'truppen', 'truppe', 'tropas'],
+  verzoek: ['request', 'anfrage', 'richiesta', 'solicitud'],
+  status: ['status', 'status', 'stato', 'estado'],
+  meldingen: ['notifications', 'benachrichtigungen', 'notifiche', 'avisos'],
+  bericht: ['announce', 'ankündigen', 'annuncio', 'anuncio'],
+  taak: ['task', 'aufgabe', 'compito', 'tarea'],
+  afspraak: ['event', 'termin', 'evento', 'evento'],
+  stemming: ['poll', 'umfrage', 'sondaggio', 'encuesta'],
+  ontkoppel: ['unlink', 'entkoppeln', 'scollega', 'desvincular'],
+  help: ['help', 'hilfe', 'aiuto', 'ayuda'],
+  code: ['code', 'code', 'codice', 'código'],
+  spelernaam: ['playername', 'spielername', 'giocatore', 'jugador'],
+  dorp: ['village', 'dorf', 'villaggio', 'aldea'],
+  looptijd: ['duration', 'laufzeit', 'durata', 'duración'],
+  reistijd: ['duration', 'laufzeit', 'durata', 'duración'],
+  vertraging: ['delay', 'verzögerung', 'ritardo', 'retraso'],
+  golf: ['wave', 'welle', 'ondata', 'oleada'],
+  aankomst: ['arrival', 'ankunft', 'arrivo', 'llegada'],
+  verdedigers: ['defenders', 'verteidiger', 'difensori', 'defensores'],
+  vertrek: ['departure', 'abmarsch', 'partenza', 'salida'],
+  hout: ['wood', 'holz', 'legno', 'madera'],
+  klei: ['clay', 'lehm', 'argilla', 'barro'],
+  ijzer: ['iron', 'eisen', 'ferro', 'hierro'],
+  graan: ['crop', 'getreide', 'grano', 'cereal'],
+  reden: ['reason', 'grund', 'motivo', 'motivo'],
+  aantal: ['amount', 'betrag', 'importo', 'cantidad'],
+  voet: ['infantry', 'infanterie', 'fanteria', 'infantería'],
+  paard: ['cavalry', 'kavallerie', 'cavalleria', 'caballería'],
+  aanval: ['attack', 'angriff', 'attacco', 'ataque'],
+  verkenners: ['scouts', 'späher', 'esploratori', 'exploradores'],
+  keuze: ['choice', 'auswahl', 'scelta', 'opción'],
+  tekst: ['text', 'text', 'testo', 'texto'],
+  titel: ['title', 'titel', 'titolo', 'título'],
+  lid: ['member', 'mitglied', 'membro', 'miembro'],
+  deadline: ['deadline', 'frist', 'scadenza', 'plazo'],
+  start: ['start', 'beginn', 'inizio', 'inicio'],
+  locatie: ['location', 'ort', 'luogo', 'lugar'],
+  opties: ['options', 'optionen', 'opzioni', 'opciones'],
+  uren: ['hours', 'stunden', 'ore', 'horas']
+};
+const NAME_ORDER = ['en', 'de', 'it', 'es'];
+export function discordName(lang, key) {
+  const i = NAME_ORDER.indexOf(lang);
+  return i < 0 ? key : DISCORD_NAMES[key]?.[i] || key;
+}
+// Zoals een lid het commando in Discord ziet, bijvoorbeeld /alliance tasks.
+export function slash(lang, sub) {
+  return '/' + discordName(lang, 'alliantie') + (sub ? ' ' + discordName(lang, sub) : '');
+}
+
 export function topicLabel(k) {
   return [t('dc.topic.' + k), t('dc.topic.' + k + '.p')];
 }
 
 export function commandList() {
-  return COMMANDS.map(([k]) => [k, t('dc.cmd.' + k)]);
+  return COMMANDS.map(([k]) => [discordName(getLang(), k), t('dc.cmd.' + k)]);
 }

@@ -4,7 +4,8 @@ import { installAutomation } from './automation.js';
 import { BALLOT, COMMAND, LABELS, ROLES, TROOPS } from './policy.js';
 import { csv, calendar, download } from './export.js';
 import { unitArt, ROLE_COLORS } from './unit-art.js';
-import { t, tn, unitLabel, tribeLabel, roleLabel } from './i18n.js';
+import { t, tn, unitLabel, tribeLabel, roleLabel, getLang } from './i18n.js';
+import { slash } from './discord-options.js';
 
 export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,unitName:storedUnit,troopText,
   add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm}) {
@@ -332,7 +333,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
   const pollsHTML = () => list('polls').sort(recent).map(poll).join('') || empty(t('chat.noPolls'));
   V.overleg = () => `<section class="band"><div class="wrap">${head(t('chat.title'),t('chat.lead'))}
     <div class="grid2"><div class="panel">${section(t('chat.chat'),isLead()?optionBar('channel',{alliantie:t('chat.ally'),leiding:t('chat.leaders')},channel()):'')}
-      ${channel()==='leiding'?`<p class="note small">${t('chat.leadOnly')}</p>`:S.discordChat?`<p class="note small">${t('chat.discordNote',{cmd:'/alliantie overleg'})}</p>`:''}
+      ${channel()==='leiding'?`<p class="note small">${t('chat.leadOnly')}</p>`:S.discordChat?`<p class="note small">${t('chat.discordNote',{cmd:slash(getLang(),'overleg')})}</p>`:''}
       ${messages().length > (S.chatCount || 60) ? button('chat-more',t('chat.earlier'),'small quiet') : ''}
       <div class="chat-log" id="chat-log" role="log">${chatBody()}</div>
       <form class="chat-send" id="chat-form"><textarea rows="2" maxlength="1600" id="chat-text" aria-label="${t('chat.newMsg')}" placeholder="${t('chat.placeholder',{channel:channel()==='leiding'?t('chat.leaders'):t('chat.ally')})}" required>${esc(S.drafts?.[channel()])}</textarea>

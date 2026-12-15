@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
-import { dist, estimateTrip, fmtXY, fmtNum, toLocalInput, defenseValue, helpPoints, VS, sendLink, plannedUnits } from '../public/calc.js';
-import { TOPICS } from '../public/discord-options.js';
+import { dist, estimateTrip, fmtXY, toLocalInput, defenseValue, helpPoints, sendLink, plannedUnits } from '../public/calc.js';
+import { say, sayNum, resWord, cmd, botLang } from './text.mjs';
 
 export const stamp = ms => '<t:'+Math.floor(ms/1000)+':f> · <t:'+Math.floor(ms/1000)+':R>';
 export const clean = (v,limit=250) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ')
   .replace(/@/g,'＠').replace(/https?:\/\//gi,'https∶//').replace(/[<>\x60*_~|\\[\]]/g,'').slice(0,limit).trim();
 export const signature = v => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0,24);
 export const noPing = {parse:[],replied_user:false};
+// Namen van de slash-opties; de vertaling staat in discord-options.js.
 export const resourceNames = { wood:'hout', clay:'klei', iron:'ijzer', crop:'graan' };
 const button = (label,id,style=2) => ({type:2,style,label:label.slice(0,80),custom_id:id});
 const rows = buttons => [buttons.slice(0,5),buttons.slice(5,10)].filter(r=>r.length).map(components=>({type:1,components}));
@@ -16,13 +17,17 @@ export const message = (title,description,buttons=[],color=0x4863bd) => ({
   content:'', allowed_mentions:noPing, embeds:[{title:title.slice(0,245),description:description.slice(0,3900) || '–',color}], components:rows(buttons)
 });
 // Linkknop naar de verzamelplaats in Travian. Discord wil een nette URL, dus de haken worden gecodeerd.
-export const gameButton = url => url ? [{type:2,style:5,label:'Openen in Travian',url:url.replace(/\[/g,'%5B').replace(/\]/g,'%5D')}] : [];
-export const viewOf = (db,world,now=Date.now(),host='') => {
+export const gameButton = (url,lang='nl') => url ? [{type:2,style:5,label:say(lang,'openGame'),url:url.replace(/\[/g,'%5B').replace(/\]/g,'%5D')}] : [];
+// Eén weergave per taal. as(taal) geeft dezelfde gegevens in een andere taal.
+export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()) => {
+  lang=botLang(lang) || 'nl';
+  if (views.has(lang)) return views.get(lang);
+  const L=(k,vars)=>say(lang,k,vars), N=n=>sayNum(lang,n);
   const cache={};
   const get=(col,id)=>db.docs[col]?.[id]?.data;
   const list=col=>cache[col] ||= Object.entries(db.docs[col] || {}).flatMap(([id,r])=>r.data?[{...r.data,id}]:[]);
   const people=list('members').filter(m=>m.approved);
-  const name=id=>clean(get('members',id)?.name || 'Oud lid',40);
+  const name=id=>clean(get('members',id)?.name || L('oldMember'),40);
   const s=get('settings','alliance') || {};
   const villages=m=>{
     const mine=(m.uid && world?.villages || []).filter(v=>v[5]===m.uid).map(v=>({x:v[0],y:v[1],name:v[4],pop:v[9]}));
@@ -54,55 +59,56 @@ export const viewOf = (db,world,now=Date.now(),host='') => {
     const all=people.flatMap(villages);
     const growth=people.map(m=>world?.growth?.[m.uid]?.d1).filter(Number.isFinite);
     const lines=[
-      people.length+' leden · '+all.length+' dorpen · '+fmtNum(sum(all,'pop'))+' inwoners',
-      world?.day?'Dagkaart '+world.day+(growth.length?' · groei '+fmtNum(growth.reduce((a,b)=>a+b,0)):''):'Geen dagkaart beschikbaar',
-      '', '**Vandaag en daarna**',
-      open('defense').length+' verdedigingsoproepen · '+open('ops').length+' operaties',
-      open('resreq').length+' verzoeken om grondstoffen · '+open('polls').length+' stemmingen',
-      open('events').filter(e=>e.start<now+86400000).length+' afspraken binnen 24 uur',
-      open('tasks').filter(t=>t.assignee==='iedereen' && responses('tasks',t).length<people.length).length+' openstaande groepstaken',
-      '', 'Gebruik **/alliantie taken** of **/alliantie agenda** voor je persoonlijke planning.'
+      L('rep.totals',{members:N(people.length),villages:N(all.length),pop:N(sum(all,'pop'))}),
+      world?.day?L('rep.map',{day:world.day})+(growth.length?L('rep.growth',{n:N(growth.reduce((a,b)=>a+b,0))}):''):L('rep.noMap'),
+      '', '**'+L('rep.ahead')+'**',
+      L('rep.fight',{d:open('defense').length,o:open('ops').length}),
+      L('rep.res',{r:open('resreq').length,p:open('polls').length}),
+      ...(list('supply').some(x=>x.status!=='gestopt')?[L('rep.supply',{n:list('supply').filter(x=>x.status!=='gestopt').length})]:[]),
+      L('rep.events',{n:open('events').filter(e=>e.start<now+86400000).length}),
+      L('rep.tasks',{n:open('tasks').filter(t=>t.assignee==='iedereen' && responses('tasks',t).length<people.length).length}),
+      '', L('rep.use',{tasks:cmd(lang,'taken'),agenda:cmd(lang,'agenda')})
     ];
-    return message(clean(s.name || 'Alliantie',50)+' · '+day,lines.join('\n'));
+    return message(clean(s.name || L('alliance'),50)+' · '+day,lines.join('\n'));
   };
   function card(col,d,personal=false) {
-    if (!d || d.removed) return message('Ingetrokken','Dit onderdeel is verwijderd uit het dashboard.',[],0x747b83);
+    if (!d || d.removed) return message(L('gone'),L('goneP'),[],0x747b83);
     const live=current(col,d), votes=responses(col,d);
-    let title=clean(d.title || TOPICS[col]?.[0]), text=[], buttons=[];
+    let title=clean(d.title || L('dc.topic.'+col)), text=[], buttons=[];
     const key='ah:'+col+':'+d.id+':'+(d.round || 1)+':';
     if (col==='announcements') {
-      text=[clean(d.body,2800),name(d.by)+' · '+votes.length+' gelezen'];
-      buttons=[button('Gelezen',key+'read',3)];
+      text=[clean(d.body,2800),L('readN',{name:name(d.by),n:votes.length})];
+      buttons=[button(L('read'),key+'read',3)];
     } else if (col==='events') {
-      text=[stamp(d.start),clean(d.location),...['yes','maybe','no'].map((v,i)=>['Aanwezig','Misschien','Afwezig'][i]+' · '+votes.filter(r=>r.choice===v).length)];
-      buttons=['yes','maybe','no'].map((v,i)=>button(['Aanwezig','Misschien','Afwezig'][i],key+v,[3,2,4][i]));
+      text=[stamp(d.start),clean(d.location),...['yes','maybe','no'].map(v=>L('ballot.'+v)+' · '+votes.filter(r=>r.choice===v).length)];
+      buttons=['yes','maybe','no'].map((v,i)=>button(L('ballot.'+v),key+v,[3,2,4][i]));
     } else if (col==='polls') {
-      text=[d.deadline?'Sluit '+stamp(d.deadline):'',...d.options.map((o,i)=>(i+1)+'. '+clean(o,100)+' · '+votes.filter(r=>r.choice===o).length)];
-      buttons=d.options.map((o,i)=>button((i+1)+'. '+(clean(o,68)||'Optie'),key+i,1));
+      text=[d.deadline?L('closes',{when:stamp(d.deadline)}):'',...d.options.map((o,i)=>(i+1)+'. '+clean(o,100)+' · '+votes.filter(r=>r.choice===o).length)];
+      buttons=d.options.map((o,i)=>button((i+1)+'. '+(clean(o,68)||L('option')),key+i,1));
     } else if (col==='tasks') {
-      text=[d.due?'Uiterlijk '+d.due:'Geen deadline',d.assignee==='iedereen'?votes.length+' / '+people.length+' klaar':'Taak voor jou',personal?clean(d.note):''];
-      buttons=[button('Afgewerkt',key+'done',3)];
+      text=[d.due?L('due',{date:d.due}):L('noDue'),d.assignee==='iedereen'?L('doneOf',{n:votes.length,m:people.length}):L('forYou'),personal?clean(d.note):''];
+      buttons=[button(L('done'),key+'done',3)];
     } else if (col==='defense') {
       const promises=list('defense_resp').filter(r=>r.callId===d.id && r.eta<=d.arrival && (r.sent || r.sendAt>=now));
-      title='Verdediging · '+name(d.memberId);
-      text=[clean(d.vName)+' '+fmtXY(d),'Aankomst '+stamp(d.arrival),
-        d.needDef?'Nog '+fmtNum(Math.max(0,d.needDef-promises.reduce((n,r)=>n+defenseValue(helpPoints(r,0),d.vs || 'mix'),0)))+' verdediging'+(d.vs && d.vs!=='mix'?' '+VS[d.vs]:'')
-          :d.needUnits?'Nog '+fmtNum(Math.max(0,d.needUnits-sum(promises,'units')))+' verdedigers':fmtNum(sum(promises,'units'))+' toegezegde verdedigers',
-        d.needCrop?'Nog '+fmtNum(Math.max(0,d.needCrop-sum(promises,'crop')))+' graan':'',live?'**/alliantie hulp** · code '+d.id:''];
+      title=L('defTitle',{name:name(d.memberId)});
+      text=[clean(d.vName)+' '+fmtXY(d),L('arrival',{when:stamp(d.arrival)}),
+        d.needDef?L('needDef.'+(['inf','cav'].includes(d.vs)?d.vs:'mix'),{n:N(Math.max(0,d.needDef-promises.reduce((n,r)=>n+defenseValue(helpPoints(r,0),d.vs || 'mix'),0)))})
+          :d.needUnits?L('needUnits',{n:N(Math.max(0,d.needUnits-sum(promises,'units')))}):L('promised',{n:N(sum(promises,'units'))}),
+        d.needCrop?L('needCrop',{n:N(Math.max(0,d.needCrop-sum(promises,'crop')))}):'',live?L('useCode',{cmd:cmd(lang,'hulp'),id:d.id}):''];
     } else if (col==='ops') {
-      title='Operatie · '+clean(d.name);
+      title=L('opTitle',{name:clean(d.name)});
       const parts=list('ops_part').filter(r=>r.opId===d.id);
-      text=[clean(d.target)+' '+fmtXY({x:d.tx,y:d.ty}),'Landing '+stamp(d.landing),parts.filter(p=>p.sent).length+' / '+parts.length+' golven gemarkeerd als verstuurd','**/alliantie operaties** · code '+d.id];
+      text=[clean(d.target)+' '+fmtXY({x:d.tx,y:d.ty}),L('landing',{when:stamp(d.landing)}),L('waves',{a:parts.filter(p=>p.sent).length,b:parts.length}),L('useCode',{cmd:cmd(lang,'operaties'),id:d.id})];
     } else if (col==='resreq') {
-      title='Grondstoffen voor '+name(d.memberId || d.by);
+      title=L('resTitle',{name:name(d.memberId || d.by)});
       const gifts=list('respledge').filter(r=>r.reqId===d.id);
-      text=[d.x!=null?clean(d.vName)+' '+fmtXY(d):'',d.deadline?'Voor '+stamp(d.deadline):'',
-        ...Object.entries(resourceNames).filter(([k])=>d[k]).map(([k,label])=>'Nog '+fmtNum(Math.max(0,d[k]-sum(gifts,k)))+' '+label),
-        live?'**/alliantie toezeggen** · code '+d.id:''];
+      text=[d.x!=null?clean(d.vName)+' '+fmtXY(d):'',d.deadline?L('before',{when:stamp(d.deadline)}):'',
+        ...Object.keys(resourceNames).filter(k=>d[k]).map(k=>L('needRes',{n:N(Math.max(0,d[k]-sum(gifts,k))),res:resWord(lang,k)})),
+        live?L('useCode',{cmd:cmd(lang,'toezeggen'),id:d.id}):''];
     } else if (col==='goals') {
-      text=[fmtNum(donated(d))+' / '+fmtNum(d.target)+' grondstoffen','Nog '+fmtNum(Math.max(0,d.target-donated(d))),live?'**/alliantie bijdrage** · code '+d.id:'Doel bereikt'];
+      text=[L('goalProgress',{a:N(donated(d)),b:N(d.target)}),L('goalLeft',{n:N(Math.max(0,d.target-donated(d)))}),live?L('useCode',{cmd:cmd(lang,'bijdrage'),id:d.id}):L('goalDone')];
     }
-    return message((live?'':'Afgesloten · ')+title,text.filter(Boolean).join('\n'),live?buttons:[],live?colors[col]:0x747b83);
+    return message((live?'':L('closed'))+title,text.filter(Boolean).join('\n'),live?buttons:[],live?colors[col]:0x747b83);
   }
   // Vertrekdorp in het spel (newdid), alleen als het dorp volgens de kaart van dit lid is.
   const did=(id,p)=>{
@@ -122,9 +128,12 @@ export const viewOf = (db,world,now=Date.now(),host='') => {
     }
     for (const p of list('defense_resp').filter(p=>p.memberId===id && !p.sent)) {
       const call=get('defense',p.callId);
-      if (current('defense',call)) items.push({key:'defense_resp',id:p.id,time:p.sendAt,title:'Verdediging '+fmtXY(call)+' vanuit '+fmtXY({x:p.fx,y:p.fy}),rev:db.docs.defense_resp[p.id].v,link:link(id,p,call.x,call.y,'reinforce')});
+      if (current('defense',call)) items.push({key:'defense_resp',id:p.id,time:p.sendAt,title:L('depDef',{to:fmtXY(call),from:fmtXY({x:p.fx,y:p.fy})}),rev:db.docs.defense_resp[p.id].v,link:link(id,p,call.x,call.y,'reinforce')});
     }
     return items.sort((a,b)=>a.time-b.time);
   };
-  return {list,get,people,name,s,villages,tasks,current,open,card,report,has,departures,day,time,now};
+  const view={lang,L,N,list,get,people,name,s,villages,tasks,current,open,card,report,has,departures,day,time,now,
+    as:l=>viewOf(db,world,now,host,l,views)};
+  views.set(lang,view);
+  return view;
 };
