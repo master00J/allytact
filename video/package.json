@@ -1,0 +1,20 @@
+{
+  "name": "allytact-video",
+  "private": true,
+  "type": "module",
+  "description": "Promovideo van Allytact, gemaakt met Remotion.",
+  "scripts": {
+    "capture": "cd .. && npm run build && node video/scripts/capture.mjs",
+    "music": "node scripts/music.mjs",
+    "studio": "remotion studio src/index.jsx",
+    "render:en": "remotion render src/index.jsx Allytact-en out/allytact-en.mp4",
+    "render:nl": "remotion render src/index.jsx Allytact-nl out/allytact-nl.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/fonts": "4.0.550",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550"
+  }
+}

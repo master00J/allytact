@@ -1,0 +1,3 @@
+out/
+# Alles in public/ wordt gemaakt door npm run capture en npm run music.
+public/

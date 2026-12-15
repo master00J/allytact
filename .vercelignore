@@ -17,3 +17,4 @@ dist/
 supabase/
 node_modules/
 .git/
+video/

@@ -181,6 +181,20 @@ try {
   await page.locator('.topic-mock').scrollIntoViewIfNeeded();
   await page.waitForFunction(()=>document.querySelector('[data-reply]').classList.contains('on'),null,{timeout:8000});
   assert.match(await page.innerText('.crumbs'),/Bot de Discord para Travian/);
+  // Promovideo: Nederlands op de Nederlandse site, Engels elders met een melding, en vindbaar als video.
+  for(const [path,film,note] of [['/nl/','nl',false],['/','en',false],['/de/','en',true]]){
+    const html=await (await fetch(base+path)).text();
+    assert.ok(html.includes('<source src="/assets/video/allytact-'+film+'.mp4" type="video/mp4">'),'video '+path);
+    assert.equal(html.includes('class="film-note'),note,'melding '+path);
+    assert.match(html,/"@type":"VideoObject"[^}]*"duration":"PT1M18S"/,'VideoObject '+path);
+  }
+  for(const file of ['nl.mp4','en.mp4','nl.jpg','en.jpg']){
+    const res=await fetch(base+'/assets/video/allytact-'+file);
+    assert.equal(res.status,200,file);
+    assert.match(res.headers.get('content-type'),/^(video\/mp4|image\/jpeg)/,file);
+  }
+  await page.goto(base+'/nl/',{waitUntil:'networkidle'});
+  assert.equal(await page.evaluate(()=>document.querySelector('#video video').getAttribute('aria-label')),'Video: Allytact in 78 seconden');
   assert.deepEqual(errors,[]);
   console.log('Verkoopsite, mobiele navigatie, FAQ, prijs, registratie zonder configuratie en interactieve demo geslaagd.');
 } finally {

@@ -48,6 +48,12 @@ const esc = v => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').repl
 const homeOf = folder => '/' + folder;
 const topicHref = (id, lang) => homeOf(languagePages(LANGS).find(([l]) => l === lang)[1]) + TOPICS[id].slug[lang];
 const days = text => String(text).replaceAll('{days}', plan.trialDays);
+// Promovideo uit video/: Nederlands voor de Nederlandse site, Engels voor de andere talen.
+const filmLang = lang => lang === 'nl' ? 'nl' : 'en';
+const filmSrc = lang => '/assets/video/allytact-' + filmLang(lang) + '.mp4';
+const filmPoster = lang => '/assets/video/allytact-' + filmLang(lang) + '.jpg';
+const filmLd = lang => ({ '@type': 'VideoObject', '@id': ORIGIN + filmSrc(lang) + '#video', name: catalogs[lang]['land.film.title'], description: catalogs[lang]['land.film.lead'],
+  thumbnailUrl: ORIGIN + filmPoster(lang), contentUrl: ORIGIN + filmSrc(lang), uploadDate: '2026-12-15', duration: 'PT1M18S', inLanguage: filmLang(lang) });
 // Kaarten naar de onderwerppagina's: op de hoofdpagina (gidsen) en onderaan elke onderwerppagina.
 const topicCards = (lang, skip) => TOPIC_ORDER.filter(id => id !== skip).map(id =>
   '<a href="' + topicHref(id, lang) + '" class="reveal">{{' + TOPICS[id].icon + '}}<h3><span>' + esc(TOPICS[id].short[lang]) + '</span> {{ArrowUpRight}}</h3><p>' + esc(days(TOPIC_TEXT[id][lang].description)) + '</p></a>').join('');
@@ -61,6 +67,9 @@ function template(html, lang='nl', ctx={}) {
     if (key === 'home') return '';
     if (key === 'guides') return template(guides(lang), lang, ctx);
     if (key === 'topicLinks') return topicLinks(lang);
+    if (key === 'filmSrc') return filmSrc(lang);
+    if (key === 'filmPoster') return filmPoster(lang);
+    if (key === 'filmNote') return filmLang(lang) === lang ? '' : '<p class="film-note center">' + esc(catalogs[lang]['land.film.note']) + '</p>';
     if (key === 'price') return price;
     if (key === 'days') return plan.trialDays;
     if (key === 'cents') return plan.cents;
@@ -87,7 +96,7 @@ const home = await read('web/index.html');
 const privacy = await read('web/privacy.html');
 for (const [lang, folder] of languagePages(LANGS)) {
   await mkdir(dest+folder,{recursive:true});
-  await writeFile(dest+folder+'index.html',translatePage(template(home,lang),lang,folder,catalogs,LANGS));
+  await writeFile(dest+folder+'index.html',translatePage(template(home,lang),lang,folder,catalogs,LANGS,'',{ ld: [filmLd(lang)] }));
   await mkdir(dest+folder+'privacy',{recursive:true});
   await writeFile(dest+folder+'privacy/index.html',translatePage(template(privacy,lang),lang,folder,catalogs,LANGS,'privacy/'));
 }
