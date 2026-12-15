@@ -28,6 +28,32 @@ try {
       assert.ok(await page.locator('details[open] p').isVisible());
     }
   }
+  // Landingspagina: rondleiding met tabs, kaartvoorbeeld, Discord, rekenhulp en prijs per lid.
+  await page.setViewportSize({width:1280,height:900});
+  await page.goto(base,{waitUntil:'networkidle'});
+  await page.click('#tab-map');
+  assert.ok(await page.isVisible('#pane-map') && await page.isHidden('#pane-def'));
+  await page.click('[data-mode="act"]');
+  assert.match(await page.innerText('[data-key]'),/Inactief/);
+  await page.focus('#tab-map');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.getAttribute('#tab-dc','aria-selected'),'true');
+  await page.waitForFunction(()=>document.querySelector('[data-reply]').classList.contains('on'),null,{timeout:8000});
+  assert.equal(await page.innerText('[data-type]'),'/alliantie hulp code:d1 dorp:12|4');
+  // Toetatis donder (snelheid 19), 38 velden, toernooiveld 10: (20 + 18/3) / 19 uur = 1:22:06.
+  await page.selectOption('#calc [name=tribe]','3');
+  await page.selectOption('#calc [name=unit]','3');
+  await page.fill('#calc [name=from]','0|0');
+  await page.fill('#calc [name=to]','38|0');
+  await page.fill('#calc [name=ts]','10');
+  await page.fill('#calc [name=landing]','01:00:00');
+  assert.equal(await page.innerText('[data-out=travel]'),'1:22:06');
+  assert.equal(await page.innerText('[data-out=depart]'),'23:37:54');
+  assert.match(await page.innerText('[data-out=day]'),/dag ervoor/);
+  await page.fill('#calc [name=to]','201|0');
+  assert.ok(await page.isVisible('[data-out=bad]'));
+  await page.fill('#per-members','10');
+  assert.match(await page.innerText('[data-per-cost]'),/0,50/);
   await page.click('.actions .gold');
   await page.waitForSelector('.box .info');
   assert.match(await page.innerText('.box'),/4,99 per maand excl\. btw/);

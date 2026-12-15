@@ -21,7 +21,8 @@
       <a class="brand" href="/" data-i18n-attr="aria-label:nav.home"><img width="40" height="45" src="/assets/crest.svg" alt="">Allytact</a>
       <nav id="nav" data-i18n-attr="aria-label:nav.main">
         <a href="#functies" data-i18n="nav.features">Functies</a>
-        <a href="#werkwijze" data-i18n="nav.how">Hoe het werkt</a>
+        <a href="#rekenhulp" data-i18n="land.nav.calc">Rekenhulp</a>
+        <a href="#waarom" data-i18n="land.nav.why">Waarom Allytact</a>
         <a href="#prijzen" data-i18n="nav.pricing">Prijzen</a>
         <a href="#faq" data-i18n="nav.faq">FAQ</a>
       </nav>
@@ -44,10 +45,15 @@
             <a class="btn gold" href="/account/?start"><span data-i18n="home.ctaStart">Start gratis</span> {{ArrowRight}}</a>
             <a class="btn glass" href="/demo/">{{CirclePlay}} <span data-i18n="home.ctaDemo">Bekijk demo</span></a>
           </div>
-          <div class="assurance">{{Check}} <span data-i18n="home.trial" data-i18n-days="{{days}}">{{days}} dagen gratis</span> <span></span>{{Check}} <span data-i18n="home.noCard">Geen creditcard nodig</span></div>
+          <div class="assurance">{{Check}} <span data-i18n="home.trial" data-i18n-days="{{days}}">{{days}} dagen gratis</span><i></i>{{Check}} <span data-i18n="home.noCard">Geen creditcard nodig</span></div>
+          <ul class="trust">
+            <li>{{ShieldCheck}} <span data-i18n="land.trust1">Geen bot: jij verstuurt alles zelf</span></li>
+            <li>{{MessageCircle}} <span data-i18n="land.trust2">Discord-bot inbegrepen</span></li>
+            <li>{{Languages}} <span data-i18n="land.trust3">In vijf talen</span></li>
+          </ul>
         </section>
 
-        <section class="preview" data-i18n-attr="aria-label:preview.aria">
+        <section class="preview reveal" data-i18n-attr="aria-label:preview.aria">
           <aside>
             <a class="guild" href="/demo/"><img src="/assets/legio.svg" width="37" height="42" alt="">
               <div><b>Legio Aurea</b><small>TS8 International</small></div>{{ChevronsUpDown}}
@@ -94,20 +100,174 @@
         </section>
       </div>
     </div>
-    <section class="wrap block" id="functies">
-      <div class="eyebrow"><i></i> <span data-i18n="feat.kicker">Functies</span> <i></i></div>
-      <h2 data-i18n="feat.title">Van de eerste nederzetting tot het wereldwonder.</h2>
+
+    <section class="wrap block tour" id="functies">
+      <div class="eyebrow center"><i></i> <span data-i18n="feat.kicker">Functies</span> <i></i></div>
+      <h2 class="center" data-i18n="land.tour.title">Zie wat je alliantie ermee doet.</h2>
+      <p class="sub center" data-i18n="land.tour.lead">Klik door de belangrijkste onderdelen. Alles wat je hier ziet, kun je in de demo zelf proberen.</p>
+      <div class="tabs" role="tablist" data-i18n-attr="aria-label:land.tour.aria">
+        <button type="button" role="tab" id="tab-def" aria-controls="pane-def" aria-selected="true">{{ShieldCheck}} <span data-i18n="land.tour.def">Verdediging</span></button>
+        <button type="button" role="tab" id="tab-atk" aria-controls="pane-atk" aria-selected="false" tabindex="-1">{{Swords}} <span data-i18n="land.tour.atk">Aanvallen</span></button>
+        <button type="button" role="tab" id="tab-map" aria-controls="pane-map" aria-selected="false" tabindex="-1">{{Map}} <span data-i18n="land.tour.map">Kaart</span></button>
+        <button type="button" role="tab" id="tab-dc" aria-controls="pane-dc" aria-selected="false" tabindex="-1">{{MessageCircle}} <span data-i18n="land.tour.dc">Discord</span></button>
+      </div>
+
+      <div class="pane" role="tabpanel" id="pane-def" aria-labelledby="tab-def" tabindex="0">
+        <div class="pane-copy">
+          <h3 data-i18n="land.def.h">Elke aanval op tijd verdedigd.</h3>
+          <p data-i18n="land.def.p">Een lid meldt de aanval of plakt de inkomende bewegingen. Allytact rekent uit hoeveel verdediging nog nodig is en welke dorpen op tijd kunnen helpen.</p>
+          <ul class="ticks">
+            <li>{{Check}}<span data-i18n="land.def.li1">Hulp per eenheid, opgeteld in punten tegen infanterie of cavalerie</span></li>
+            <li>{{Check}}<span data-i18n="land.def.li2">Vertrektijd per helper, met een veilige marge</span></li>
+            <li>{{Check}}<span data-i18n="land.def.li3">Een melding in Discord die je verdedigers vermeldt</span></li>
+          </ul>
+          <a class="more-link" href="/demo/#verdediging"><span data-i18n="land.tour.try">Probeer het in de demo</span> {{ArrowRight}}</a>
+        </div>
+        <div class="mock mock-def" aria-hidden="true">
+          <div class="mock-head"><i>{{Shield}}</i><b data-i18n="land.def.mockTitle">Inkomende aanval · Veldzicht</b><time data-count="4380">01:13:00</time></div>
+          <div class="need"><span data-i18n="land.def.mockNeed">Verdediging tegen cavalerie</span><b><span data-fill-num>0</span> / <span data-num="120000">120.000</span></b></div>
+          <div class="meter"><i data-fill></i></div>
+          <ul class="helpers">
+            <li data-help="40000"><span class="av">MA</span><span class="who"><b>Maximus</b><small>{{u_3_0}} × 800</small></span><time>00:41:12</time><em data-i18n="land.def.ontime">op tijd</em></li>
+            <li data-help="36000"><span class="av">ID</span><span class="who"><b>Iduna</b><small>{{u_2_1}} × 600</small></span><time>00:52:40</time><em data-i18n="land.def.ontime">op tijd</em></li>
+            <li data-help="23000"><span class="av">LU</span><span class="who"><b>Luna</b><small>{{u_3_4}} × 200</small></span><time>01:02:05</time><em data-i18n="land.def.ontime">op tijd</em></li>
+            <li data-help="22500"><span class="av">CO</span><span class="who"><b>Corvus</b><small>{{u_3_0}} × 450</small></span><time>01:09:31</time><em data-i18n="land.def.ontime">op tijd</em></li>
+          </ul>
+          <p class="covered" data-covered>{{CircleCheck}} <span data-i18n="land.def.covered">Gedekt</span></p>
+        </div>
+      </div>
+
+      <div class="pane" role="tabpanel" id="pane-atk" aria-labelledby="tab-atk" tabindex="0" hidden>
+        <div class="pane-copy">
+          <h3 data-i18n="land.atk.h">Golven die op dezelfde seconde landen.</h3>
+          <p data-i18n="land.atk.p">Kies een doel en een landingstijd. Elke speler voegt zijn golf toe met de looptijd uit het spel en ziet precies wanneer hij moet vertrekken.</p>
+          <ul class="ticks">
+            <li>{{Check}}<span data-i18n="land.atk.li1">Opruimers, katapulten en veroveraars in de juiste volgorde</span></li>
+            <li>{{Check}}<span data-i18n="land.atk.li2">Een herinnering vlak voor je vertrektijd, ook via Discord</span></li>
+            <li>{{Check}}<span data-i18n="land.atk.li3">Eén klik opent de verzamelplaats met doel en troepen ingevuld</span></li>
+          </ul>
+          <a class="more-link" href="/demo/#aanvallen"><span data-i18n="land.tour.try">Probeer het in de demo</span> {{ArrowRight}}</a>
+        </div>
+        <div class="mock mock-atk" aria-hidden="true">
+          <div class="mock-head"><i>{{Swords}}</i><b data-i18n="preview.opDawn">Operatie Dageraad</b><small data-i18n="preview.blackTower">Zwarte Toren · (18 | −6)</small></div>
+          <p class="lands"><span data-i18n="land.atk.lands">Alle golven landen om</span> <time data-land>21:00:00</time></p>
+          <ol class="waves">
+            <li data-travel="3850"><span class="av">AU</span><span class="who"><b>Aurelia</b><small data-i18n="wave.opruimen">Opruimen</small></span><span class="go"><small data-i18n="land.atk.leaves">vertrek over</small><time>–</time></span></li>
+            <li data-travel="3090"><span class="av">MA</span><span class="who"><b>Maximus</b><small data-i18n="wave.opruimen">Opruimen</small></span><span class="go"><small data-i18n="land.atk.leaves">vertrek over</small><time>–</time></span></li>
+            <li data-travel="2285"><span class="av">ID</span><span class="who"><b>Iduna</b><small data-i18n="wave.kata">Katapulten</small></span><span class="go"><small data-i18n="land.atk.leaves">vertrek over</small><time>–</time></span></li>
+            <li data-travel="1304"><span class="av">FE</span><span class="who"><b>Fenna</b><small data-i18n="wave.verovering">Verovering</small></span><span class="go"><small data-i18n="land.atk.leaves">vertrek over</small><time>–</time></span></li>
+          </ol>
+          <div class="track"><i></i><i></i><i></i><i></i><b>{{Crosshair}}</b></div>
+          <span hidden data-t="sent" data-i18n="land.atk.sent">verstuurd</span>
+        </div>
+      </div>
+
+      <div class="pane" role="tabpanel" id="pane-map" aria-labelledby="tab-map" tabindex="0" hidden>
+        <div class="pane-copy">
+          <h3 data-i18n="land.map.h">De hele wereld, in één oogopslag.</h3>
+          <p data-i18n="land.map.p">De openbare dagkaart met je leden, bondgenoten en vijanden. Kleur op alliantie of activiteit, zie wat er gisteren veranderde en meet hoe ver je troepen komen.</p>
+          <ul class="ticks">
+            <li>{{Check}}<span data-i18n="land.map.li1">Inactieve spelers en veroveringen van de dag</span></li>
+            <li>{{Check}}<span data-i18n="land.map.li2">Bereik per eenheid en afstand tussen twee velden</span></li>
+            <li>{{Check}}<span data-i18n="land.map.li3">Plekken reserveren voor nieuwe dorpen</span></li>
+          </ul>
+          <a class="more-link" href="/demo/#kaart"><span data-i18n="land.tour.try">Probeer het in de demo</span> {{ArrowRight}}</a>
+        </div>
+        <div class="mock mock-map">
+          <div class="modes" role="group" data-i18n-attr="aria-label:map.mode">
+            <button type="button" data-mode="rel" aria-pressed="true" data-i18n="map.mode.rel">Relatie</button>
+            <button type="button" data-mode="ally" aria-pressed="false" data-i18n="map.mode.ally">Alliantie</button>
+            <button type="button" data-mode="act" aria-pressed="false" data-i18n="map.mode.act">Activiteit</button>
+            <button type="button" data-reach aria-pressed="false" data-i18n="map.reach">Bereik</button>
+          </div>
+          <svg class="minimap" viewBox="-32 -21 64 42" role="img" data-i18n-attr="aria-label:land.map.aria"></svg>
+          <div class="mapkey" data-key></div>
+          <div hidden>
+            <span data-l="ours" data-i18n="map.ours">Onze leden</span><span data-l="ally" data-i18n="map.allies">Bondgenoten</span><span data-l="enemy" data-i18n="map.enemies">Vijanden</span><span data-l="other" data-i18n="map.others">Overige spelers</span>
+            <span data-l="grow" data-i18n="map.act.grow">Groeit</span><span data-l="flat" data-i18n="map.act.flat">Gelijk</span><span data-l="idle" data-i18n="map.act.idle">Inactief (3+ dagen)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pane" role="tabpanel" id="pane-dc" aria-labelledby="tab-dc" tabindex="0" hidden>
+        <div class="pane-copy">
+          <h3 data-i18n="land.dc.h">Je alliantie leeft in Discord. Allytact ook.</h3>
+          <p data-i18n="land.dc.p">Eén bot voor je server: oproepen, operaties en het dagbericht verschijnen in de juiste kanalen. Leden reageren met knoppen en commando’s, zonder het dashboard te openen.</p>
+          <ul class="ticks">
+            <li>{{Check}}<span data-i18n="land.dc.li1">Koppelen met een servercode, zonder tokens</span></li>
+            <li>{{Check}}<span data-i18n="land.dc.li2">Privéherinneringen voor je eigen vertrektijden</span></li>
+            <li>{{Check}}<span data-i18n="land.dc.li3">Spreekt de taal van elk lid, in vijf talen</span></li>
+          </ul>
+          <a class="more-link" href="/demo/#discord"><span data-i18n="land.tour.try">Probeer het in de demo</span> {{ArrowRight}}</a>
+        </div>
+        <div class="mock mock-dc" aria-hidden="true">
+          <div class="dc-chan"># <span data-i18n="land.dc.channel">verdediging</span></div>
+          <div class="dc-msg">
+            <img src="/assets/crest.svg" width="36" height="40" alt="">
+            <div class="dc-body">
+              <p class="dc-name"><b>Allytact</b> <span class="dc-tag" data-i18n="land.dc.bot">BOT</span> <time>20:14</time></p>
+              <div class="embed">
+                <b data-i18n="land.dc.embedTitle">Verdediging · Fenna</b>
+                <p>Veldzicht (8|−2) · <span data-count="4380">01:13:00</span></p>
+                <p data-i18n="land.dc.embedText">Nog 4.800 verdediging tegen cavalerie nodig</p>
+                <span class="dc-btn" data-i18n="land.dc.btn">Openen in Travian</span>
+              </div>
+            </div>
+          </div>
+          <div class="dc-input"><span data-type="{{cmdHulp}}"></span><i class="caret"></i></div>
+          <div class="dc-msg dc-reply" data-reply>
+            <img src="/assets/crest.svg" width="36" height="40" alt="">
+            <div class="dc-body">
+              <p class="dc-name"><b>Allytact</b> <span class="dc-tag" data-i18n="land.dc.bot">BOT</span> <small data-i18n="land.dc.only">Alleen jij kunt dit zien</small></p>
+              <div class="embed ok"><p data-i18n="land.dc.reply">Hulp ingepland: vertrek om 20:47:13, aankomst om 21:58:40.</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="more-title" data-i18n="land.more.title">En alles wat een alliantie verder nodig heeft.</h3>
       <div class="features">
-        <a href="/demo/#aanvallen">{{Swords}}<h3><span data-i18n="feat.attack.h">Aanvallen plannen</span> {{ArrowUpRight}}</h3><p data-i18n="feat.attack.p">Stem golven af op één aankomsttijd. Iedere speler ziet wanneer zijn troepen moeten vertrekken.</p></a>
-        <a href="/demo/#verdediging">{{ShieldCheck}}<h3><span data-i18n="feat.def.h">Verdediging regelen</span> {{ArrowUpRight}}</h3><p data-i18n="feat.def.p">Meld een aanval en zie direct hoeveel versterking en graan nog nodig zijn.</p></a>
-        <a href="/demo/#leden">{{Users}}<h3><span data-i18n="feat.members.h">Leden beheren</span> {{ArrowUpRight}}</h3><p data-i18n="feat.members.p">Verdeel rollen en houd bij wie afwezig is en wie als sitter kan invallen.</p></a>
-        <a href="/demo/#kaart">{{Map}}<h3><span data-i18n="feat.map.h">Wereldkaart</span> {{ArrowUpRight}}</h3><p data-i18n="feat.map.p">Bekijk de openbare dagkaart, markeer doelen en reserveer plekken voor nieuwe dorpen.</p></a>
-        <a href="/demo/#troepen">{{Castle}}<h3><span data-i18n="feat.troops.h">Troepen bijhouden</span> {{ArrowUpRight}}</h3><p data-i18n="feat.troops.p">Plak de verzamelplaats en zie per dorp elke eenheid met haar punten. Alleen de speler en de militaire leiding zien de aantallen.</p></a>
-        <a href="/demo/#overleg">{{MessagesSquare}}<h3><span data-i18n="feat.chat.h">Overleg en stemmingen</span> {{ArrowUpRight}}</h3><p data-i18n="feat.chat.p">Bespreek plannen met je leden, houd een stemming of overleg apart met de leiding.</p></a>
+        <a href="/demo/#leden" class="reveal">{{Users}}<h3><span data-i18n="feat.members.h">Leden beheren</span> {{ArrowUpRight}}</h3><p data-i18n="feat.members.p">Verdeel rollen en houd bij wie afwezig is en wie als sitter kan invallen.</p></a>
+        <a href="/demo/#troepen" class="reveal">{{Castle}}<h3><span data-i18n="feat.troops.h">Troepen bijhouden</span> {{ArrowUpRight}}</h3><p data-i18n="feat.troops.p">Plak de verzamelplaats en zie per dorp elke eenheid met haar punten. Alleen de speler en de militaire leiding zien de aantallen.</p></a>
+        <a href="/demo/#grondstoffen" class="reveal">{{Wheat}}<h3><span data-i18n="land.more.res.h">Grondstoffen en handelsroutes</span> {{ArrowUpRight}}</h3><p data-i18n="land.more.res.p">Vraag grondstoffen aan, zeg leveringen toe en plan vaste routes naar een wereldwonder.</p></a>
+        <a href="/demo/#aanvallen" class="reveal">{{ScrollText}}<h3><span data-i18n="land.more.intel.h">Inlichtingen uit rapporten</span> {{ArrowUpRight}}</h3><p data-i18n="land.more.intel.p">Plak een verkennings- of gevechtsrapport. Troepen, muur en grondstoffen komen bij het doelwit te staan.</p></a>
+        <a href="/demo/#dagrapport" class="reveal">{{TrendingUp}}<h3><span data-i18n="land.more.report.h">Dagrapport en groei</span> {{ArrowUpRight}}</h3><p data-i18n="land.more.report.p">Zie elke dag wie groeit, wie stilvalt en hoe de alliantie ervoor staat.</p></a>
+        <a href="/demo/#overleg" class="reveal">{{MessagesSquare}}<h3><span data-i18n="feat.chat.h">Overleg en stemmingen</span> {{ArrowUpRight}}</h3><p data-i18n="feat.chat.p">Bespreek plannen met je leden, houd een stemming of overleg apart met de leiding.</p></a>
       </div>
     </section>
+
+    <section class="calc-band" id="rekenhulp">
+      <div class="wrap calc">
+        <div class="calc-copy reveal">
+          <div class="eyebrow">{{Timer}} <span data-i18n="land.calc.kicker">Gratis rekenhulp</span> <i></i></div>
+          <h2 data-i18n="land.calc.title">Wanneer moet je vertrekken?</h2>
+          <p data-i18n="land.calc.lead">Kies je eenheid, je dorp en het doel. De looptijd en de vertrektijd volgen meteen, met toernooiveld en wereldsnelheid.</p>
+          <p class="hint" data-i18n="land.calc.more">In Allytact gebeurt dit voor elke speler in een operatie tegelijk, en krijgt iedereen een herinnering.</p>
+          <a class="btn gold" href="/account/?start"><span data-i18n="land.calc.cta">Plan dit met je alliantie</span> {{ArrowRight}}</a>
+        </div>
+        <form class="calc-box reveal" id="calc" data-i18n-attr="aria-label:land.calc.aria" novalidate>
+          <label><span data-i18n="land.calc.tribe">Volk</span><select name="tribe"></select></label>
+          <label><span data-i18n="land.calc.unit">Eenheid</span><select name="unit"></select></label>
+          <label><span data-i18n="land.calc.from">Van (x|y)</span><input name="from" value="0|0" autocomplete="off" spellcheck="false"></label>
+          <label><span data-i18n="land.calc.to">Naar (x|y)</span><input name="to" value="18|-6" autocomplete="off" spellcheck="false"></label>
+          <label><span data-i18n="land.calc.ts">Toernooiveld</span><input name="ts" type="number" min="0" max="20" step="1" value="0" inputmode="numeric"></label>
+          <label><span data-i18n="land.calc.speed">Wereldsnelheid</span><select name="ws"><option value="1">x1</option><option value="2">x2</option><option value="3">x3</option><option value="5">x5</option><option value="10">x10</option></select></label>
+          <label class="wide"><span data-i18n="land.calc.landing">Aankomst (servertijd)</span><input name="landing" type="time" step="1" value="21:00:00"></label>
+          <output class="calc-out" for="calc" aria-live="polite">
+            <span><small data-i18n="land.calc.dist">Afstand</small><b data-out="dist">–</b></span>
+            <span><small data-i18n="land.calc.travel">Looptijd</small><b data-out="travel">–</b></span>
+            <span class="big"><small data-i18n="land.calc.depart">Vertrek om</small><b data-out="depart">–</b><em data-out="day"></em></span>
+          </output>
+          <p class="calc-bad" data-out="bad" hidden data-i18n="land.calc.bad">Vul coördinaten in als x|y, tussen −200 en 200.</p>
+          <span hidden data-t="fields" data-i18n="land.calc.fields" data-i18n-n="{n}">{n} velden</span>
+          <span hidden data-t="prev" data-i18n="land.calc.prevDay">de dag ervoor</span>
+        </form>
+      </div>
+      <script type="application/json" id="units-data">{{units}}</script>
+    </section>
+
     <section class="wrap block army" id="troepen">
-      <div class="army-copy">
+      <div class="army-copy reveal">
         <div class="eyebrow">{{Castle}} <span data-i18n="army.kicker">Troepen</span> <i></i></div>
         <h2><span data-i18n="army.title1">Elk volk.</span><br><span data-i18n="army.title2">Elke eenheid.</span></h2>
         <p data-i18n="army.lead">Plak de verzamelplaats of het Plus-overzicht en zie per dorp precies wat er staat. Alle eenheden van de zeven volken hebben een eigen portret, met aanval, verdediging en reistijd.</p>
@@ -120,40 +280,94 @@
       </div>
       {{army}}
     </section>
+
+    <section class="wrap block compare" id="waarom">
+      <div class="eyebrow center"><i></i> <span data-i18n="land.cmp.kicker">Waarom Allytact</span> <i></i></div>
+      <h2 class="center" data-i18n="land.cmp.title">Minder rekenen. Meer winnen.</h2>
+      <p class="sub center" data-i18n="land.cmp.lead">De meeste allianties plannen met een spreadsheet en losse chatberichten. Dat werkt, tot het misgaat op het moment dat het telt.</p>
+      <div class="cmp reveal">
+        <table>
+          <thead><tr><th scope="col" data-i18n="land.cmp.need">Wat je nodig hebt</th><th scope="col" data-i18n="land.cmp.old">Spreadsheet en chat</th><th scope="col" class="us"><img src="/assets/crest.svg" width="18" height="21" alt=""> Allytact</th></tr></thead>
+          <tbody>
+            <tr><th scope="row" data-i18n="land.cmp.r1">Alle golven op dezelfde seconde</th><td class="part">{{Minus}} <span data-i18n="land.cmp.manual">met de hand</span></td><td class="us">{{Check}} <span class="vh" data-i18n="land.cmp.yes">Ja</span></td></tr>
+            <tr><th scope="row" data-i18n="land.cmp.r2">Vertrektijd per speler, met toernooiveld</th><td class="part">{{Minus}} <span data-i18n="land.cmp.manual">met de hand</span></td><td class="us">{{Check}} <span class="vh" data-i18n="land.cmp.yes">Ja</span></td></tr>
+            <tr><th scope="row" data-i18n="land.cmp.r3">Verdediging in punten tegen infanterie of cavalerie</th><td class="no">{{X}} <span class="vh" data-i18n="land.cmp.no">Nee</span></td><td class="us">{{Check}} <span class="vh" data-i18n="land.cmp.yes">Ja</span></td></tr>
+            <tr><th scope="row" data-i18n="land.cmp.r4">Dagkaart met inactieven en veroveringen</th><td class="no">{{X}} <span class="vh" data-i18n="land.cmp.no">Nee</span></td><td class="us">{{Check}} <span class="vh" data-i18n="land.cmp.yes">Ja</span></td></tr>
+            <tr><th scope="row" data-i18n="land.cmp.r5">Meldingen en reacties via Discord</th><td class="part">{{Minus}} <span data-i18n="land.cmp.manual">met de hand</span></td><td class="us">{{Check}} <span class="vh" data-i18n="land.cmp.yes">Ja</span></td></tr>
+            <tr><th scope="row" data-i18n="land.cmp.r6">Troepen alleen zichtbaar voor wie het mag zien</th><td class="no">{{X}} <span class="vh" data-i18n="land.cmp.no">Nee</span></td><td class="us">{{Check}} <span class="vh" data-i18n="land.cmp.yes">Ja</span></td></tr>
+            <tr><th scope="row" data-i18n="land.cmp.r7">Op je telefoon, in vijf talen</th><td class="no">{{X}} <span class="vh" data-i18n="land.cmp.no">Nee</span></td><td class="us">{{Check}} <span class="vh" data-i18n="land.cmp.yes">Ja</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="safe" id="veilig">
+      <div class="wrap">
+        <div class="eyebrow">{{ShieldCheck}} <span data-i18n="land.safe.kicker">Veilig en binnen de regels</span> <i></i></div>
+        <h2 data-i18n="land.safe.title">Jij speelt. Allytact plant.</h2>
+        <div class="safe-grid">
+          <article class="reveal">{{Hand}}<h3 data-i18n="land.safe.h1">Geen bot, geen spelsessie</h3><p data-i18n="land.safe.p1">Allytact logt nooit in op Travian en klikt of verstuurt niets. Knoppen openen het juiste scherm in het spel; jij drukt zelf op Versturen.</p></article>
+          <article class="reveal">{{Globe}}<h3 data-i18n="land.safe.h2">Alleen openbare gegevens</h3><p data-i18n="land.safe.p2">De dagkaart (map.sql) die Travian zelf publiceert, en wat jullie zelf invullen of plakken. Je Travian-wachtwoord heb je nooit nodig.</p></article>
+          <article class="reveal">{{Lock}}<h3 data-i18n="land.safe.h3">Jullie gegevens, in de EU</h3><p data-i18n="land.safe.p3">Opgeslagen in Frankfurt. Elke alliantie heeft een eigen omgeving, en rollen bepalen wie troepen en de leidingchat ziet.</p></article>
+        </div>
+      </div>
+    </section>
+
     <section id="werkwijze" class="steps">
       <div class="wrap">
         <div class="eyebrow">{{Flag}} <span data-i18n="how.kicker">Hoe het werkt</span> <i></i></div>
         <h2 data-i18n="how.title">Klaar in drie stappen.</h2>
         <ol>
-          <li><b data-i18n="how.s1.h">Maak je alliantie aan</b><p data-i18n="how.s1.p">Log in met je e-mailadres en kies je Travian-wereld.</p></li>
-          <li><b data-i18n="how.s2.h">Nodig je leden uit</b><p data-i18n="how.s2.p">Deel je toegangscode en keur aanmeldingen zelf goed.</p></li>
-          <li><b data-i18n="how.s3.h">Plan samen je eerste operatie</b><p data-i18n="how.s3.p">Kies een doel en een aankomsttijd. Laat je spelers hun golven toevoegen.</p></li>
+          <li class="reveal"><b data-i18n="how.s1.h">Maak je alliantie aan</b><p data-i18n="how.s1.p">Log in met je e-mailadres en kies je Travian-wereld.</p></li>
+          <li class="reveal"><b data-i18n="how.s2.h">Nodig je leden uit</b><p data-i18n="how.s2.p">Deel je toegangscode en keur aanmeldingen zelf goed.</p></li>
+          <li class="reveal"><b data-i18n="how.s3.h">Plan samen je eerste operatie</b><p data-i18n="how.s3.p">Kies een doel en een aankomsttijd. Laat je spelers hun golven toevoegen.</p></li>
         </ol>
         <a href="/demo/" class="btn glass">{{CirclePlay}} <span data-i18n="how.cta">Probeer de demo</span></a>
       </div>
     </section>
+
     <section class="wrap block price" id="prijzen">
       <div><div class="eyebrow">{{Crown}} <span data-i18n="price.kicker">Prijzen</span> <i></i></div>
         <h2 data-i18n="price.title">Eén abonnement voor je hele alliantie.</h2>
         <p data-i18n="price.lead" data-i18n-days="{{days}}">De eigenaar betaalt. Alle leden doen mee zonder extra kosten. Probeer alles {{days}} dagen gratis, zonder creditcard.</p>
+        <div class="per" data-cents="{{cents}}">
+          <label for="per-members"><span data-i18n="land.per.label">Leden in je alliantie</span> <b data-per-n>40</b></label>
+          <input type="range" id="per-members" min="5" max="120" step="1" value="40">
+          <p><strong data-per-cost>€ 0,12</strong> <span data-i18n="land.per.each">per lid per maand, excl. btw</span></p>
+        </div>
       </div>
-      <article>
+      <article class="reveal">
         <h3><img src="/assets/crest.svg" width="30" height="35" alt=""> Allytact</h3>
         <p><strong>{{price}}</strong> <span data-i18n="price.monthExcl">per maand</span> <span data-i18n="price.exclVat">excl. btw</span></p>
-        <ul><li>{{Check}} <span data-i18n="price.li1">Eén alliantie op één spelwereld</span></li><li>{{Check}} <span data-i18n="price.li2">Alle online functies inbegrepen</span></li><li>{{Check}} <span data-i18n="price.li3">Maandelijks opzegbaar via Stripe</span></li></ul>
+        <ul><li>{{Check}} <span data-i18n="price.li1">Eén alliantie op één spelwereld</span></li><li>{{Check}} <span data-i18n="price.li2">Alle online functies inbegrepen</span></li><li>{{Check}} <span data-i18n="land.trust2">Discord-bot inbegrepen</span></li><li>{{Check}} <span data-i18n="price.li3">Maandelijks opzegbaar via Stripe</span></li></ul>
         <a class="btn gold" href="/account/?start"><span data-i18n="price.cta" data-i18n-days="{{days}}">Start {{days}} dagen gratis</span> {{ArrowRight}}</a>
         <small data-i18n="price.after">Na de proefperiode beslis je zelf of je doorgaat.</small>
       </article>
     </section>
+
     <section class="wrap block faq" id="faq">
       <h2 data-i18n="faq.title">Veelgestelde vragen</h2>
       <details><summary><span data-i18n="faq.q1">Heb ik een Travian-wachtwoord nodig?</span> {{Plus}}</summary><p data-i18n="faq.a1">Nee. Je logt in met een code per e-mail. Allytact gebruikt alleen de openbare dagkaart van je spelwereld en wat jullie zelf invullen. Je voert alle spelacties zelf uit in Travian.</p></details>
-      <details><summary><span data-i18n="faq.q2">Hoe sluit ik aan bij mijn alliantie?</span> {{Plus}}</summary><p data-i18n="faq.a2">Vraag je leider om de toegangscode. Kies na het inloggen voor ‘Lid worden’ en vul de code en je spelernaam in. Je leider keurt je aanvraag goed. Een bestaand beheerprofiel koppel je met een persoonlijke code.</p></details>
-      <details><summary><span data-i18n="faq.q3">Wie kan onze gegevens zien?</span> {{Plus}}</summary><p data-i18n="faq.a3">Elke alliantie heeft een eigen omgeving. Je rol bepaalt wat je mag bekijken en wijzigen. Troepenopgaven zijn beperkt tot de speler, de leider, de aanvalsleider en de verdedigingsleider.</p></details>
-      <details><summary><span data-i18n="faq.q4" data-i18n-days="{{days}}">Wat gebeurt er na {{days}} dagen?</span> {{Plus}}</summary><p data-i18n="faq.a4">Je proefperiode stopt automatisch. Alleen als de eigenaar een betaald abonnement afsluit, blijft de werkruimte beschikbaar. Je kunt later via je account alsnog activeren.</p></details>
-      <details><summary><span data-i18n="faq.q5">Hoeveel betaal ik inclusief btw?</span> {{Plus}}</summary><p data-i18n="faq.a5" data-i18n-price="{{price}}">De basisprijs is {{price}} per maand. De belasting hangt af van je factuuradres. Bij 21% btw betaal je bijvoorbeeld € 6,04 per maand. Stripe toont het totaal voordat je het abonnement bevestigt.</p></details>
-      <details><summary><span data-i18n="faq.q6">Hoe werkt btw voor een bedrijf in de EU?</span> {{Plus}}</summary><p data-i18n="faq.a6">Checkout kan een btw-nummer vragen bij je factuuradres. Met een geldig EU-btw-nummer past Stripe de verleggingsregeling toe en reken je zelf btw af. Particulieren laten dit veld leeg. De uiteindelijke belasting hangt af van je adres en de registraties van Allytact in Stripe Tax.</p></details>
-      <details><summary><span data-i18n="faq.q7">Hoe kan ik opzeggen?</span> {{Plus}}</summary><p data-i18n="faq.a7">Als eigenaar open je in je account ‘Abonnement beheren’. In het Stripe-portaal kun je je betaalgegevens wijzigen of opzeggen tegen het einde van de betaalperiode.</p></details>
+      <details><summary><span data-i18n="faq.q8">Mag dit volgens de spelregels van Travian?</span> {{Plus}}</summary><p data-i18n="faq.a8">Allytact is een planningshulpmiddel, net als een spreadsheet.</p></details>
+      <details><summary><span data-i18n="faq.q2">Hoe sluit ik aan bij mijn alliantie?</span> {{Plus}}</summary><p data-i18n="faq.a2">Vraag je leider om de toegangscode.</p></details>
+      <details><summary><span data-i18n="faq.q9">Werkt Allytact met onze Discord-server?</span> {{Plus}}</summary><p data-i18n="faq.a9">Ja.</p></details>
+      <details><summary><span data-i18n="faq.q3">Wie kan onze gegevens zien?</span> {{Plus}}</summary><p data-i18n="faq.a3">Elke alliantie heeft een eigen omgeving.</p></details>
+      <details><summary><span data-i18n="faq.q4" data-i18n-days="{{days}}">Wat gebeurt er na {{days}} dagen?</span> {{Plus}}</summary><p data-i18n="faq.a4">Je proefperiode stopt automatisch.</p></details>
+      <details><summary><span data-i18n="faq.q5">Hoeveel betaal ik inclusief btw?</span> {{Plus}}</summary><p data-i18n="faq.a5" data-i18n-price="{{price}}">De basisprijs is {{price}} per maand.</p></details>
+      <details><summary><span data-i18n="faq.q6">Hoe werkt btw voor een bedrijf in de EU?</span> {{Plus}}</summary><p data-i18n="faq.a6">Checkout kan een btw-nummer vragen bij je factuuradres.</p></details>
+      <details><summary><span data-i18n="faq.q7">Hoe kan ik opzeggen?</span> {{Plus}}</summary><p data-i18n="faq.a7">Als eigenaar open je in je account ‘Abonnement beheren’.</p></details>
+    </section>
+
+    <section class="final">
+      <div class="wrap">
+        <img src="/assets/crest.svg" width="56" height="63" alt="">
+        <h2 data-i18n="land.cta.title">Klaar voor je volgende operatie?</h2>
+        <p data-i18n="land.cta.p" data-i18n-days="{{days}}">Begin vandaag. {{days}} dagen gratis, zonder creditcard. Al je leden doen gratis mee.</p>
+        <div class="actions">
+          <a class="btn gold" href="/account/?start"><span data-i18n="home.ctaStart">Start gratis</span> {{ArrowRight}}</a>
+          <a class="btn glass" href="/demo/">{{CirclePlay}} <span data-i18n="home.ctaDemo">Bekijk demo</span></a>
+        </div>
+      </div>
     </section>
   </main>
   <footer>

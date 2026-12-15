@@ -6,6 +6,8 @@ import { unitArtSVG, unitArtId, ART_TRIBES } from '../public/unit-art.js';
 import { catalogs } from '../public/locales.js';
 import { LANGS } from '../public/i18n.js';
 import { languagePages, translatePage, langPlugin } from './i18n-build.mjs';
+import { TRIBES, PLAYABLE } from '../public/calc.js';
+import { slash, discordName } from '../public/discord-options.js';
 
 const read = file => readFile(file, 'utf8');
 const dest = 'dist/';
@@ -30,11 +32,23 @@ for (const [family, file, name] of [
 }
 await copyFile('node_modules/lucide/LICENSE',dest+'assets/lucide-license.txt');
 
+// Rekenhulp op de website: volken en eenheden met hun snelheid, in de taal van de pagina.
+const unitsData = lang => JSON.stringify(Object.fromEntries(PLAYABLE.map(tribe => [tribe, {
+  name: catalogs[lang]['tribe.' + tribe],
+  units: TRIBES[tribe].units.map(([, speed], i) => [catalogs[lang]['unit.' + tribe + '.' + i], speed])
+}])));
+// Voorbeeld van een Discord-commando zoals een lid het in die taal ziet.
+const helpCommand = lang => slash(lang, 'hulp') + ' ' + discordName(lang, 'code') + ':d1 ' + discordName(lang, 'dorp') + ':12|4';
 function template(html, lang='nl') {
   return html.replace(/{{(\w+)}}/g, (_, key) => {
     if (key === 'price') return price;
     if (key === 'days') return plan.trialDays;
+    if (key === 'cents') return plan.cents;
     if (key === 'army') return army(lang);
+    if (key === 'units') return unitsData(lang);
+    if (key === 'cmdHulp') return helpCommand(lang);
+    const unit = /^u_(\d+)_(\d+)$/.exec(key);
+    if (unit) return catalogs[lang]['unit.' + unit[1] + '.' + unit[2]];
     const elements = icons[key].map(([tag, attrs]) => {
       const props = Object.entries(attrs).map(([k,v])=> k+'="'+v+'"').join(' ');
       return '<'+tag+' '+props+'/>';
