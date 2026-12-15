@@ -143,6 +143,14 @@ export function travelSec(d, speed, ts = 0, worldSpeed = 1, {boots=0, standard=0
   return Math.round((Math.min(d,20) + Math.max(0,d-20)/(1+0.2*ts+boots/100))/v*3600);
 }
 
+// Het omgekeerde van travelSec: hoeveel velden een eenheid haalt in sec seconden.
+export function reachFields(sec, speed, ts = 0, worldSpeed = 1) {
+  const v = speed * movementFactor(worldSpeed);
+  if (!(v > 0) || !(sec > 0) || ts < 0 || ts > 20) return 0;
+  const base = v * sec / 3600;
+  return base <= 20 ? base : 20 + (base - 20) * (1 + 0.2 * ts);
+}
+
 export function estimateTrip(d, plan, worldSpeed) {
   return plan.exact || travelSec(d, Number(plan.speed), Number(plan.ts)||0, worldSpeed, plan);
 }

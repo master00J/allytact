@@ -367,6 +367,54 @@ await t('doelwitten uit de dagkaart: nooit eigen, bondgenoot of NAP, afstand ove
 });
 
 console.log('Talen');
+await t('bereik is het omgekeerde van de looptijd, ook met toernooiveld', () => {
+  assert.equal(C.reachFields(2 * 3600, 6), 12);
+  for (const [sec, speed, ts] of [[3600, 19, 0], [4 * 3600, 6, 10], [8 * 3600, 3, 20], [600, 7, 5]]) {
+    const d = C.reachFields(sec, speed, ts);
+    assert.ok(Math.abs(C.travelSec(d, speed, ts) - sec) <= 1, sec + ' s, snelheid ' + speed + ', toernooiveld ' + ts);
+  }
+  assert.equal(C.reachFields(3600, 0), 0);
+  assert.equal(C.reachFields(-1, 6), 0);
+});
+await t('kaart: kleurmodi, filters, markering, overzicht en dagwijzigingen', async () => {
+  const MV = await import('../public/mapview.js');
+  const V = (x, y, uid, aid, pop, tid = 1, tag = '') => ({ x, y, uid, aid, pop, tid, tag });
+  const growth = { 1: { d1: 12, still: 0 }, 2: { d1: 0, still: 4 }, 3: { d1: -5, still: 0 }, 4: { d1: 0, still: 1 } };
+  assert.deepEqual([1, 2, 3, 4, 5].map(u => MV.activity(growth[u])), ['grow', 'idle', 'shrink', 'flat', 'unk']);
+  // De grootste allianties op inwoners krijgen een kleur; de eigen alliantie niet.
+  const colors = MV.allyColors([{ aid: 7, pop: 9e6 }, { aid: 11, pop: 500 }, { aid: 12, pop: 900 }, { aid: 13, pop: 100 }], 7, 2);
+  assert.deepEqual([...colors], [[12, 0], [11, 1]]);
+  const look = { mode: 'ally', colors, growth };
+  assert.equal(MV.villageClass(V(0, 0, 1, 12, 50), 'enemy', look), 'p0');
+  assert.equal(MV.villageClass(V(0, 0, 1, 13, 50), 'other', look), 'rest');
+  assert.equal(MV.villageClass(V(0, 0, 1, 0, 50), 'other', look), 'solo');
+  assert.equal(MV.villageClass(V(0, 0, 1, 7, 50), 'me', look), 'ours mine');
+  assert.equal(MV.villageClass(V(0, 0, 9, 0, 50, 5), 'natar', look), 'natar');
+  assert.equal(MV.villageClass(V(0, 0, 2, 0, 50), 'me', { mode: 'act', growth }), 'act-idle mine');
+  assert.equal(MV.villageClass(V(0, 0, 2, 0, 50, 7), 'other', { mode: 'tribe' }), 't7');
+  assert.equal(MV.villageClass(V(0, 0, 2, 0, 50, 4), 'other', { mode: 'tribe' }), 't0');
+  assert.equal(MV.villageClass(V(0, 0, 2, 0, 50), 'ally', {}), 'ally');
+  // Filters raken nooit de eigen dorpen; lagen wel.
+  const layers = { ours: 1, enemy: 1, other: 0 };
+  const opt = { layers, minPop: 100, idleOnly: true, growth };
+  assert.equal(MV.shown(V(0, 0, 1, 7, 10), 'ours', opt), true);
+  assert.equal(MV.shown(V(0, 0, 1, 7, 10), 'me', { ...opt, layers: { ours: 0 } }), false);
+  assert.equal(MV.shown(V(0, 0, 2, 11, 150), 'enemy', opt), true);
+  assert.equal(MV.shown(V(0, 0, 2, 11, 50), 'enemy', opt), false);
+  assert.equal(MV.shown(V(0, 0, 1, 11, 500), 'enemy', opt), false, 'groeit, dus niet inactief');
+  assert.equal(MV.shown(V(0, 0, 2, 0, 500), 'other', opt), false, 'laag uit');
+  assert.ok(MV.matches(V(0, 0, 1, 11, 1), { type: 'ally', aid: 11 }) && !MV.matches(V(0, 0, 1, 12, 1), { type: 'ally', aid: 11 }));
+  assert.ok(MV.matches(V(0, 0, 5, 0, 1), { type: 'player', uid: 5 }) && MV.matches(V(0, 0, 5, 0, 1), null));
+  // Overzicht van het kader, met dezelfde filters als de kaart.
+  const vills = [V(0, 0, 1, 7, 300), V(2, 2, 2, 11, 200, 1, 'RAV'), V(3, -1, 2, 11, 100, 1, 'RAV'), V(4, 4, 3, 12, 80, 2, 'SOL'), V(30, 30, 4, 11, 90, 1, 'RAV'), V(1, 1, 9, 0, 999, 5)];
+  const rel = v => v.aid === 7 ? 'ours' : v.tid === 5 ? 'natar' : v.aid === 11 ? 'enemy' : 'other';
+  const st = MV.viewStats(vills, { rel, box: { x0: -5, x1: 5, y0: -5, y1: 5 }, growth });
+  assert.deepEqual([st.villages, st.pop, st.idle], [5, 1679, 2]);
+  assert.deepEqual(st.byRel, { ours: 1, enemy: 2, other: 1, natar: 1 });
+  assert.deepEqual(st.allies.map(a => [a.aid, a.villages]), [[11, 2], [7, 1], [12, 1]], 'meeste dorpen eerst, daarna inwoners; Nataren tellen niet');
+  assert.equal(MV.viewStats(vills, { rel, box: { x0: -5, x1: 5, y0: -5, y1: 5 }, filter: (v, r) => r !== 'enemy' }).villages, 3);
+  assert.deepEqual(MV.placeChanges([{ type: 'new', x: 1, y: 2 }, { type: 'alliance', x: 3, y: 3 }, { type: 'gone', x: 4, y: 5 }, { type: 'owner' }]).map(c => c.type), ['new', 'gone']);
+});
 await t('elke taal heeft elke tekst, met dezelfde invulvelden', async () => {
   const { catalogs } = await import('../public/locales.js');
   const vars = s => (String(s).match(/\{\w+\}/g) || []).sort().join();

@@ -37,6 +37,29 @@ try {
     await page.selectOption('#demo-role',role);
     await page.waitForFunction(name=>document.getElementById('me-name').textContent===name,name);
   }
+  // Kaart: kleurmodus met legenda, alliantie markeren, bereik, meten, overzicht en afbeelding.
+  await page.evaluate(()=>{location.hash='kaart';});
+  await page.waitForSelector('#map-full .v');
+  await page.selectOption('[data-chg=map-mode]','ally');
+  assert.match(await page.innerText('.mapleg'),/\[RAV\]/);
+  await page.fill('#map-q','[RAV]');
+  await page.press('#map-q','Enter');
+  await page.waitForSelector('.mapfocus');
+  assert.ok(await page.locator('#map-full .v.fade').count()>0 && await page.locator('#map-full .v.hi').count()>0);
+  await page.fill('#map-q','18|-6');
+  await page.press('#map-q','Enter');
+  await page.selectOption('[data-chg=map-reach][data-k=unit]','0');
+  await page.waitForSelector('#map-full circle.reach');
+  await page.click('[data-act=map-anchor]');
+  await page.fill('#map-q','0|0');
+  await page.press('#map-q','Enter');
+  await page.waitForSelector('#map-full line.measure');
+  await page.waitForFunction(()=>/\d/.test(document.getElementById('mapstats')?.textContent || ''));
+  assert.ok(await page.locator('#map-full .chg').count()>0,'dagwijzigingen uit de demokaart');
+  const [png]=await Promise.all([page.waitForEvent('download'),page.click('[data-act=map-png]')]);
+  assert.match(png.suggestedFilename(),/^allytact-.*\.png$/);
+  await page.selectOption('[data-chg=map-mode]','rel');
+  await page.click('[data-act=map-unfocus]');
   await page.click('#tabs a[href="#leden"]');
   await page.click('[data-act=approve]');
   await page.waitForSelector('[data-act=approve]',{state:'detached'});

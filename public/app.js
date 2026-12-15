@@ -4,6 +4,7 @@ import { parseReport } from './reports.js';
 import { installTeam } from './team.js';
 import { unitArt } from './unit-art.js';
 import { findTargets, TARGET_KINDS } from './insights.js';
+import { MAP_MODES, ACTIVITY, MAP_TRIBES, allyColors, villageClass, shown as mapShown, matches, viewStats, placeChanges } from './mapview.js';
 import { t, tn, onLang, setLang, langPicker, labeled, tribeLabel, roleLabel, applyDom, serverText, numberLocale } from './i18n.js';
 const CLOUD = globalThis.allytact;
 const DEMO = /^\/demo(\/|$)/.test(location.pathname);
@@ -48,6 +49,7 @@ const IC = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   min: '<path d="M5 12h14"/>',
   mij: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+  download: '<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>',
   dicht: '<path d="M6 6l12 12M18 6L6 18"/>',
   kopie: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'
 };
@@ -71,12 +73,22 @@ const VS_CHOICE = { get mix() { return t('vs.mix'); }, get inf() { return t('vs.
 const S = {
   token: CLOUD ? (DEMO ? null : 'account') : store.get('token'), me: null, rev: 0, docs: {}, booted: false, online: true,
   world: null, idx: null, view: 'overzicht', dirty: false,
-  map: { cx: 0, cy: 0, span: 60, sel: null, centered: false, layers: { ours: 1, ally: 1, nap: 1, enemy: 1, other: 1, natar: 1, claims: 1, marks: 1 } },
+  map: { cx: 0, cy: 0, span: 60, sel: null, centered: false, mode: 'rel', minPop: 0, idleOnly: false, focus: null, anchor: null, reach: { unit: -1, hours: 2 },
+    layers: { ours: 1, ally: 1, nap: 1, enemy: 1, other: 1, natar: 1, claims: 1, marks: 1, changes: 1, intel: 1 } },
   mini: { cx: 0, cy: 0, span: 46 },
   radius: Number(store.get('radius')) || 25,
   targets: { kind: 'inactive', dist: 25, pop: 'any' }
 };
 try { Object.assign(S.map.layers, JSON.parse(store.get('layers') || '{}')); } catch { }
+// Kleurmodus, filters en bereik blijven per apparaat bewaard; markering en meting niet.
+try {
+  const m = JSON.parse(store.get('mapview') || '{}');
+  if (MAP_MODES.includes(m.mode)) S.map.mode = m.mode;
+  S.map.minPop = Math.max(0, Number(m.minPop) || 0);
+  S.map.idleOnly = !!m.idleOnly;
+  if (m.reach) S.map.reach = { unit: Number.isInteger(m.reach.unit) ? m.reach.unit : -1, hours: Number(m.reach.hours) || 2 };
+} catch { }
+const saveMapView = () => store.set('mapview', JSON.stringify({ mode: S.map.mode, minPop: S.map.minPop, idleOnly: S.map.idleOnly, reach: S.map.reach }));
 try { Object.assign(S.targets, JSON.parse(store.get('targets') || '{}')); } catch { }
 
 const list = c => Object.entries(S.docs[c] || {}).map(([id, d]) => ({ ...d.data, id, _v: d.v }));
@@ -274,6 +286,7 @@ function fillDatalists() {
   let dl = $('#dl-players');
   if (!dl) { dl = document.createElement('datalist'); dl.id = 'dl-players'; document.body.append(dl); }
   const names = S.idx ? [...S.idx.byUid.values()].filter(p => p.tid !== 5).map(p => p.player).sort((a, b) => a.localeCompare(b)) : [];
+  if (S.idx) names.push(...[...S.idx.byAid.values()].filter(a => a.tag).sort((a, b) => b.pop - a.pop).map(a => '[' + a.tag + ']'));
   dl.innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join('');
 }
 
@@ -721,12 +734,50 @@ function opHTML(o) {
 function mapBox(kind) {
   const full = kind === 'full';
   return `<div class="mapwrap"><svg class="map${full ? '' : ' static'}" id="map-${kind}" role="img" aria-label="${t('map.aria')}"></svg>
-    ${full ? `<div class="mapctl"><button type="button" data-act="zoom" data-d="-1" aria-label="${t('map.zoomIn')}">${icon('plus')}</button><button type="button" data-act="zoom" data-d="1" aria-label="${t('map.zoomOut')}">${icon('min')}</button><button type="button" data-act="map-me" aria-label="${t('map.toMine')}">${icon('mij')}</button></div>` : ''}
+    ${full ? `<div class="mapctl"><button type="button" data-act="zoom" data-d="-1" aria-label="${t('map.zoomIn')}">${icon('plus')}</button><button type="button" data-act="zoom" data-d="1" aria-label="${t('map.zoomOut')}">${icon('min')}</button><button type="button" data-act="map-me" aria-label="${t('map.toMine')}">${icon('mij')}</button><button type="button" data-act="map-png" aria-label="${t('map.png')}" title="${t('map.png')}">${icon('download')}</button></div>` : ''}
     <div class="mapinfo" id="mapinfo-${kind}">${S.world ? '' : S.worldError ? t('map.local') : t('common.loading')}</div></div>`;
 }
 
+// Kleuren per alliantie: één berekening per dagkaart en eigen alliantie.
+let colorCache;
+function mapColors() {
+  const own = Number(settings().aid) || 0;
+  if (!S.idx) return new Map();
+  if (colorCache?.idx !== S.idx || colorCache.own !== own) colorCache = { idx: S.idx, own, map: allyColors(S.idx.byAid.values(), own) };
+  return colorCache.map;
+}
+const mapGrowth = () => S.world?.growth || {};
+const mapFilter = () => ({ layers: S.map.layers, minPop: S.map.minPop, idleOnly: S.map.idleOnly, growth: mapGrowth() });
+function mapLegend() {
+  const mode = S.map.mode, f = S.map.focus;
+  const item = (cls, label, act = '') => act ? `<button type="button" class="leg${act.on ? ' on' : ''}" data-act="map-focus" data-aid="${act.aid}"><i class="sw ${cls}"></i>${label}</button>` : `<span class="leg"><i class="sw ${cls}"></i>${label}</span>`;
+  if (mode === 'ally' && S.idx) {
+    const own = Number(settings().aid) || 0;
+    const top = [...mapColors()].map(([aid, i]) => [S.idx.byAid.get(aid), i]).filter(([a]) => a);
+    return `<div class="mapleg">${item('ours', esc(settings().tag ? '[' + settings().tag + ']' : t('map.ours')), own && S.idx.byAid.get(own) ? { aid: own, on: f?.aid === own } : '')}${top.map(([a, i]) => item('p' + i, esc('[' + a.tag + ']'), { aid: a.aid, on: f?.aid === a.aid })).join('')}${item('rest', t('map.restAllies'))}${item('solo', t('map.noAlly'))}${item('natar', t('map.natars'))}</div>`;
+  }
+  if (mode === 'act') return `<div class="mapleg">${ACTIVITY.map(k => item('act-' + k, t('map.act.' + k))).join('')}</div>`;
+  if (mode === 'tribe') return `<div class="mapleg">${MAP_TRIBES.map(id => item('t' + id, esc(tribeLabel(id)))).join('')}</div>`;
+  return '';
+}
+function focusCount(f) {
+  if (!f || !S.idx) return 0;
+  return f.type === 'ally' ? S.idx.byAid.get(f.aid)?.villages.length || 0 : S.idx.byUid.get(f.uid)?.villages.length || 0;
+}
+// Wat er in het zichtbare deel van de kaart staat. Wordt na schuiven of zoomen bijgewerkt.
+function statsHTML(box) {
+  if (!S.idx) return `<h3>${t('map.inView')}</h3><p class="muted small">${t('common.loading')}</p>`;
+  const filter = mapFilter();
+  const st = viewStats(S.idx.byXY.values(), { rel: relations(), box, growth: filter.growth, filter: (v, r) => mapShown(v, r, filter) });
+  const rels = [['ours', 'var(--lapis)', 'map.ours'], ['ally', 'var(--ally)', 'map.allies'], ['nap', 'var(--nap)', 'map.nap'], ['enemy', 'var(--alarm)', 'map.enemies'], ['other', 'var(--other)', 'map.others'], ['natar', 'var(--natar)', 'map.natars']]
+    .filter(([k]) => st.byRel[k]);
+  return `<h3>${t('map.inView')}</h3><p class="small">${t('map.inViewLine', { n: N(st.villages), pop: N(st.pop), idle: N(st.idle) })}</p>
+    ${rels.length ? `<div class="mapleg small">${rels.map(([k, c, l]) => `<span class="leg"><i class="sw" style="background:${c}"></i>${t(l)} · ${N(st.byRel[k])}</span>`).join('')}</div>` : ''}
+    ${st.allies.length ? `<p class="muted small" style="margin-top:8px">${t('map.topAllies')}</p><div class="mapleg small">${st.allies.map(a => `<button type="button" class="leg${S.map.focus?.aid === a.aid ? ' on' : ''}" data-act="map-focus" data-aid="${a.aid}">${esc('[' + a.tag + ']')} · ${t('map.nVillages', { n: N(a.villages) })}</button>`).join('')}</div>` : ''}`;
+}
+
 V.kaart = () => {
-  const L = S.map.layers;
+  const L = S.map.layers, f = S.map.focus;
   const chip = (k, label, color) => `<label><input type="checkbox" data-chg="layer" data-k="${k}"${L[k] ? ' checked' : ''}><i style="background:${color}"></i>${label}</label>`;
   const claims = list('claims').sort((a, b) => b.at - a.at), marks = list('marks').sort((a, b) => b.at - a.at);
   return `<section class="band"><div class="wrap">
@@ -736,8 +787,15 @@ V.kaart = () => {
     ${S.gameHost ? `<details class="rules" data-key="map-rules"><summary>${t('map.syncQ')}</summary>
       <p>${t('map.syncA1', { map: `<a href="https://support.travian.com/en/articles/156-what-is-mapsql" target="_blank" rel="noopener noreferrer">${t('map.publicMap')}</a>` })}</p>
       <p>${t('map.syncA2', { btns: `<a href="https://support.travian.com/en/articles/157-in-game-links-you-can-use" target="_blank" rel="noopener noreferrer">${t('map.gameBtns')}</a>` })}</p></details>` : ''}
-    <div class="layers">${chip('ours', t('map.ours'), 'var(--lapis)')}${chip('ally', t('map.allies'), 'var(--ally)')}${chip('nap', t('map.nap'), 'var(--nap)')}${chip('enemy', t('map.enemies'), 'var(--alarm)')}${chip('other', t('map.others'), 'var(--other)')}${chip('natar', t('map.natars'), 'var(--natar)')}${chip('claims', t('map.spots'), 'var(--lapis)')}${chip('marks', t('map.marks'), 'var(--alarm)')}</div>
-    <div class="mapbox">${mapBox('full')}<aside class="panel tile" id="tile">${tileHTML()}</aside></div>
+    <div class="maptools">
+      <label class="mapopt">${t('map.mode')} <select data-chg="map-mode">${MAP_MODES.map(m => opt(m, t('map.mode.' + m), S.map.mode)).join('')}</select></label>
+      <label class="mapopt">${t('map.minPop')} <input type="number" min="0" step="50" inputmode="numeric" placeholder="0" value="${S.map.minPop || ''}" data-chg="map-pop"></label>
+      <label class="mapopt"><input type="checkbox" data-chg="map-idle"${S.map.idleOnly ? ' checked' : ''}>${t('map.idleOnly')}</label>
+    </div>
+    <div class="layers">${chip('ours', t('map.ours'), 'var(--lapis)')}${chip('ally', t('map.allies'), 'var(--ally)')}${chip('nap', t('map.nap'), 'var(--nap)')}${chip('enemy', t('map.enemies'), 'var(--alarm)')}${chip('other', t('map.others'), 'var(--other)')}${chip('natar', t('map.natars'), 'var(--natar)')}${chip('claims', t('map.spots'), 'var(--lapis)')}${chip('marks', t('map.marks'), 'var(--alarm)')}${chip('changes', t('map.changes'), 'var(--chg-new)')}${chip('intel', t('intel.title'), 'var(--intel)')}</div>
+    ${mapLegend()}
+    ${f ? `<div class="mapfocus"><span>${t('map.focus', { name: '<b>' + esc(f.label) + '</b>', n: N(focusCount(f)) })}</span><button class="btn small quiet" type="button" data-act="map-unfocus">${t('map.focusClear')}</button></div>` : ''}
+    <div class="mapbox">${mapBox('full')}<div class="mapside"><aside class="panel tile" id="tile">${tileHTML()}</aside><div class="panel" id="mapstats"></div></div></div>
   </div></section>
   <section class="band alt"><div class="wrap grid2">
     <div class="panel"><h3>${t('map.spots')}</h3>${claims.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('map.spot')}</th><th>${t('map.kind')}</th><th>${t('map.for')}</th><th></th></tr></thead><tbody>${claims.map(c => `<tr><td><a href="#kaart" data-act="goto" data-x="${c.x}" data-y="${c.y}">${xy(c.x, c.y)}</a>${c.note ? `<br><span class="muted small">${esc(c.note)}</span>` : ''}</td><td>${esc(CLAIMT[c.type] || '')}</td><td>${c.for ? esc(mname(c.for)) : `<span class="tag">${t('map.free')}</span>`}</td><td class="r">${!c.for ? `<button class="btn small" type="button" data-act="claim-take" data-id="${c.id}">${t('action.takeSpot')}</button>` : ''}${canEdit('claims', c) || c.for === S.me ? ` <button class="btn small quiet" type="button" data-act="claim-del" data-id="${c.id}">${t('action.release')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${t('map.noSpots')}</p>`}</div>
@@ -770,12 +828,29 @@ function tileHTML() {
   }
   if (claim) html += `<p style="margin-top:8px"><span class="tag">${esc(CLAIMT[claim.type] || t('map.spot'))}</span> ${claim.for ? t('map.reserved', { name: '<b>' + esc(mname(claim.for)) + '</b>' }) : t('map.tipFree')}</p>`;
   if (mark) html += `<p style="margin-top:8px"><span class="tag alarm">${esc(MARKT[mark.kind] || '')}</span> ${esc(mark.label || '')}</p>`;
-  if (near && near.d > 0) {
-    const tribeId = Number(me().tribe) || (meInfo().tribe) || 0;
-    const us = C.units(tribeId);
-    const pick = us.length ? [0, 5, 6, 7, 9].map(i => us[i] ? [i, us[i][1]] : null).filter(Boolean) : [];
-    html += `<p class="small muted" style="margin-top:8px">${t('map.fromMine', { name: esc(near.v.name || t('map.yourVillage')), xy: xy(near.v.x, near.v.y), dist: `<b class="num">${near.d.toFixed(1).replace('.', ',')}</b>` })}</p>`;
-    if (pick.length) html += `<dl class="kv small">${pick.map(([i, sp]) => `<dt>${esc(C.unitSpec(tribeId, i).name)}</dt><dd class="num">${C.fmtDuration(C.travelSec(near.d, sp, Number(me().ts) || 0, settings().worldSpeed || 1))}</dd>`).join('')}</dl>`;
+  for (const c of placeChanges(S.world?.changes).filter(c => c.x === sel.x && c.y === sel.y)) {
+    html += `<p style="margin-top:8px"><span class="tag ${c.type === 'gone' ? 'alarm' : c.type === 'owner' ? '' : 'grow'}">${t('map.changes')}</span> ${esc(t('map.chg.' + c.type, { name: c.type === 'owner' ? c.otherName || '' : c.name || '', village: c.village || '' }))}</p>`;
+  }
+  const intel = latestIntel(sel.x, sel.y);
+  if (intel) html += `<p class="small" style="margin-top:8px"><span class="tag dim">${t('intel.title')}</span> ${esc(t('map.intelLine', { when: when(intel.seen), what: intelSummary(intel) || t('intel.kind.' + intel.kind) }))}</p>`;
+  const tribeId = Number(me().tribe) || (meInfo().tribe) || 0;
+  const us = C.units(tribeId), ts = Number(me().ts) || 0, ws = settings().worldSpeed || 1;
+  const pick = us.length ? [0, 5, 6, 7, 9].map(i => us[i] ? [i, us[i][1]] : null).filter(Boolean) : [];
+  const trips = d => pick.length ? `<dl class="kv small">${pick.map(([i, sp]) => `<dt>${esc(C.unitSpec(tribeId, i).name)}</dt><dd class="num">${C.fmtDuration(C.travelSec(d, sp, ts, ws))}</dd>`).join('')}</dl>` : '';
+  const fields = d => `<b class="num">${d.toFixed(1).replace('.', ',')}</b>`;
+  const a = S.map.anchor, measuring = a && (a.x !== sel.x || a.y !== sel.y);
+  if (measuring) {
+    const d = C.dist(a, sel);
+    html += `<p class="small" style="margin-top:8px">${t('map.measureFrom', { xy: xy(a.x, a.y), dist: fields(d) })}</p>${trips(d)}`;
+  } else if (near && near.d > 0) {
+    html += `<p class="small muted" style="margin-top:8px">${t('map.fromMine', { name: esc(near.v.name || t('map.yourVillage')), xy: xy(near.v.x, near.v.y), dist: fields(near.d) })}</p>${trips(near.d)}`;
+  }
+  if (a && !measuring) html += `<p class="muted small" style="margin-top:8px">${t('map.measureHint')}</p>`;
+  // Bereik: hoe ver een eigen eenheid vanaf dit vak komt binnen de gekozen tijd.
+  if (us.length) {
+    const R = S.map.reach, unit = us[R.unit];
+    html += `<div class="reachbox"><label class="mapopt">${t('map.reach')} <select data-chg="map-reach" data-k="unit">${opt(-1, t('map.reachOff'), R.unit)}${us.map((u, i) => opt(i, C.unitSpec(tribeId, i).name, R.unit)).join('')}</select></label>
+      ${unit ? `<select data-chg="map-reach" data-k="hours" aria-label="${t('map.reach')}">${[1, 2, 3, 4, 6, 8, 12, 24].map(h => opt(h, t('map.hoursN', { n: h }), R.hours)).join('')}</select><p class="small" style="margin:6px 0 0">${t('map.reachLine', { h: t('map.hoursN', { n: R.hours }), n: fields(C.reachFields(R.hours * 3600, unit[1], ts, ws)) })}</p>` : ''}</div>`;
   }
   const acts = [];
   if (game('tile',sel.x,sel.y)) acts.push(game('tile',sel.x,sel.y),game('market',sel.x,sel.y),game('rally',sel.x,sel.y));
@@ -784,7 +859,9 @@ function tileHTML() {
   if (canCreate('marks') && !mark) acts.push(`<button class="btn" type="button" data-act="mark-new">${t('action.mark')}</button>`);
   if (canCreate('ops') && v && !m) acts.push(`<button class="btn" type="button" data-act="op-new" data-x="${sel.x}" data-y="${sel.y}">${t('action.opOnTarget')}</button>`);
   if (v && m && m.id === S.me) acts.push(`<button class="btn alarm" type="button" data-act="def-new" data-x="${sel.x}" data-y="${sel.y}">${t('action.reportHere')}</button>`);
-  return html + (acts.length ? `<div class="row" style="margin-top:12px">${acts.join('')}</div>` : '');
+  if (v && !m) acts.push(`<button class="btn" type="button" data-act="map-focus" ${v.aid ? `data-aid="${v.aid}">${esc(t('map.focusAlly', { tag: v.tag }))}` : `data-uid="${v.uid}">${t('map.focusPlayer')}`}</button>`);
+  acts.push(measuring || !a ? `<button class="btn quiet" type="button" data-act="map-anchor">${t('map.measure')}</button>` : '', a ? `<button class="btn quiet" type="button" data-act="map-unanchor">${t('map.measureClear')}</button>` : '');
+  return html + (acts.some(Boolean) ? `<div class="row" style="margin-top:12px">${acts.join('')}</div>` : '');
 }
 
 function growthDD(uid) {
@@ -802,6 +879,9 @@ function activityTag(g) {
 
 function mapContent(rel, kind) {
   const out = [], L = S.map.layers, full = kind === 'full';
+  // De volledige kaart volgt kleurmodus, filters en markering; de kleine kaart toont altijd relaties.
+  const look = full ? { mode: S.map.mode, colors: mapColors(), growth: mapGrowth() } : null;
+  const filter = full ? mapFilter() : null, focus = full ? S.map.focus : null;
   for (let i = -200; i <= 200; i += 10) {
     out.push(`<line class="${i === 0 ? 'gl0' : 'gl'}" x1="${i - 0.5}" y1="-200.5" x2="${i - 0.5}" y2="200.5"/><line class="${i === 0 ? 'gl0' : 'gl'}" x1="-200.5" y1="${-i + 0.5}" x2="200.5" y2="${-i + 0.5}"/>`);
   }
@@ -809,11 +889,13 @@ function mapContent(rel, kind) {
   if (S.idx) {
     for (const v of S.idx.byXY.values()) {
       const r = rel(v);
-      const layer = r === 'me' ? 'ours' : r;
-      if (!L[layer] && full) continue;
+      if (filter && !mapShown(v, r, filter)) continue;
       const s = v.pop < 60 ? 0.55 : v.pop < 200 ? 0.72 : 0.9;
-      out.push(`<rect class="v ${r}" x="${v.x - s / 2}" y="${-v.y - s / 2}" width="${s}" height="${s}"><title>${esc(v.player)} · ${esc(v.name)} ${xy(v.x,v.y)}</title></rect>`);
+      const hit = focus && matches(v, focus);
+      const cls = (look ? villageClass(v, r, look) : r) + (focus ? hit ? ' hi' : ' fade' : '');
+      out.push(`<rect class="v ${cls}" x="${v.x - s / 2}" y="${-v.y - s / 2}" width="${s}" height="${s}"><title>${esc(v.player)}${v.tag ? ' [' + esc(v.tag) + ']' : ''} · ${esc(v.name)} ${xy(v.x,v.y)} · ${N(v.pop)}</title></rect>`);
       if (r === 'me' || r === 'ours') labels.push(`<text class="lbl ours" data-owner="${esc(v.uid)}" data-order="${(r==='me'?0:3)+(v.cap?0:1)}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(v.player)}</text>`);
+      else if (hit) labels.push(`<text class="lbl" data-owner="${esc(v.uid)}" data-order="${v.cap ? 3 : 4}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(v.player)}</text>`);
     }
   }
   for (const m of list('members')) {
@@ -839,7 +921,34 @@ function mapContent(rel, kind) {
     if (d.ax !== '' && d.ax != null && d.ay !== '' && d.ay != null) out.push(`<line class="atk" x1="${d.ax}" y1="${-d.ay}" x2="${d.x}" y2="${-d.y}"/>`);
     out.push(`<circle class="ring" cx="${d.x}" cy="${-d.y}" r="1.2"/>`);
   }
-  if (full && S.map.sel) out.push(`<rect class="sel" x="${S.map.sel.x - 0.6}" y="${-S.map.sel.y - 0.6}" width="1.2" height="1.2" rx=".15"/>`);
+  if (full && L.changes) for (const c of placeChanges(S.world?.changes)) {
+    const tip = `<title>${esc(t('map.chg.' + c.type, { name: c.type === 'owner' ? c.otherName || '' : c.name || '', village: c.village || '' }))} ${xy(c.x, c.y)}</title>`;
+    if (c.type === 'new') out.push(`<circle class="chg new" cx="${c.x}" cy="${-c.y}" r=".75">${tip}</circle>`);
+    else if (c.type === 'owner') out.push(`<path class="chg owner" d="M${c.x} ${-c.y - 0.85}l.85 .85-.85 .85-.85-.85z">${tip}</path>`);
+    else out.push(`<path class="chg gone" d="M${c.x - 0.45} ${-c.y - 0.45}l.9 .9m0-.9-.9 .9">${tip}</path>`);
+  }
+  if (full && L.intel) {
+    const seen = new Set();
+    for (const i of list('intel')) {
+      const k = i.x + '|' + i.y;
+      if (i.side === 'army' || seen.has(k)) continue;
+      seen.add(k);
+      out.push(`<rect class="intel" x="${i.x - 0.8}" y="${-i.y - 0.8}" width="1.6" height="1.6" rx=".8"><title>${esc(t('intel.title'))} · ${xy(i.x, i.y)}</title></rect>`);
+    }
+  }
+  if (full && S.map.sel) {
+    const sel = S.map.sel, a = S.map.anchor, R = S.map.reach;
+    const tribeId = Number(me().tribe) || (meInfo().tribe) || 0, unit = C.units(tribeId)[R.unit];
+    if (unit) {
+      const r = C.reachFields(R.hours * 3600, unit[1], Number(me().ts) || 0, settings().worldSpeed || 1);
+      if (r > 0) out.push(`<circle class="reach" cx="${sel.x}" cy="${-sel.y}" r="${r}"/>`);
+    }
+    if (a) {
+      out.push(`<circle class="anchor" cx="${a.x}" cy="${-a.y}" r=".7"/>`);
+      if (a.x !== sel.x || a.y !== sel.y) out.push(`<line class="measure" x1="${a.x}" y1="${-a.y}" x2="${sel.x}" y2="${-sel.y}"/>`);
+    }
+    out.push(`<rect class="sel" x="${sel.x - 0.6}" y="${-sel.y - 0.6}" width="1.2" height="1.2" rx=".15"/>`);
+  }
   return out.join('') + labels.join('');
 }
 
@@ -881,6 +990,47 @@ function mapLabels(svg) {
   };
 }
 
+// Het zichtbare deel van de kaart als PNG, met de kleuren van het huidige thema. Alles blijft in de browser.
+async function exportMap() {
+  const svg = $('#map-full');
+  if (!svg) return;
+  const w = svg.clientWidth || 800, h = svg.clientHeight || 600;
+  const clone = svg.cloneNode(true), cache = new Map();
+  const from = [...svg.querySelectorAll('*')], to = [...clone.querySelectorAll('*')];
+  const props = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin', 'opacity', 'paint-order', 'font-size', 'font-weight', 'font-family', 'display'];
+  from.forEach((el, i) => {
+    if (el.tagName === 'title') return to[i].remove();
+    const key = el.tagName + '|' + el.getAttribute('class') + '|' + el.getAttribute('style');
+    let style = cache.get(key);
+    if (!style) {
+      const cs = getComputedStyle(el);
+      style = props.map(p => p + ':' + cs.getPropertyValue(p)).join(';');
+      cache.set(key, style);
+    }
+    to[i].setAttribute('style', style);
+    to[i].removeAttribute('class');
+  });
+  const [vx, vy, vw, vh] = svg.getAttribute('viewBox').split(' ').map(Number);
+  const back = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  Object.entries({ x: vx, y: vy, width: vw, height: vh, fill: getComputedStyle(svg.parentElement).backgroundColor }).forEach(([k, v]) => back.setAttribute(k, v));
+  clone.prepend(back);
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.setAttribute('width', w);
+  clone.setAttribute('height', h);
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+  await img.decode();
+  const canvas = document.createElement('canvas'), scale = Math.min(2, window.devicePixelRatio || 1) || 1;
+  canvas.width = w * scale; canvas.height = h * scale;
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `allytact-${(settings().tag || 'kaart').replace(/[^\w-]+/g, '')}-${Math.round(S.map.cx)}_${Math.round(S.map.cy)}.png`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
 const observers = [];
 function mountMaps() {
   while (observers.length) observers.pop().disconnect();
@@ -896,12 +1046,17 @@ function mountMaps() {
     svg.innerHTML = mapContent(relations(), kind);
     const layoutLabels=mapLabels(svg);
     const info = $('#mapinfo-' + kind);
+    let statsTimer;
     const setVB = () => {
       const w = svg.clientWidth || 600, h = svg.clientHeight || 400;
       const sx = st.span, sy = st.span * h / w;
       svg.setAttribute('viewBox', `${st.cx - sx / 2} ${-st.cy - sy / 2} ${sx} ${sy}`);
       svg.classList.toggle('far', st.span > 90);
       layoutLabels(st,w,h);
+      if (kind === 'full') {
+        clearTimeout(statsTimer);
+        statsTimer = setTimeout(() => { const el = $('#mapstats'); if (el) el.innerHTML = statsHTML({ x0: st.cx - sx / 2, x1: st.cx + sx / 2, y0: st.cy - sy / 2, y1: st.cy + sy / 2 }); }, 150);
+      }
       if (info) info.textContent = `${!S.world ? (S.worldError ? t('map.localDot') : t('map.loadDot')) : ''}${t('map.center', { xy: xy(Math.round(st.cx), Math.round(st.cy)) })}`;
     };
     setVB();
@@ -2007,6 +2162,17 @@ const A = {
   'rec-del': el => remove('recruits', doc('recruits', el.dataset.id)),
   zoom: el => { S.map.span = Math.min(401, Math.max(12, S.map.span * (Number(el.dataset.d) > 0 ? 1.4 : 1 / 1.4))); render(); },
   'map-me': () => { const c = meInfo().vills[0] || center(); S.map.cx = c.x; S.map.cy = c.y; S.map.span = 40; render(); },
+  'map-focus': el => {
+    const aid = Number(el.dataset.aid), uid = Number(el.dataset.uid);
+    const next = aid ? { type: 'ally', aid, label: '[' + (S.idx?.byAid.get(aid)?.tag || aid) + ']' } : uid ? { type: 'player', uid, label: S.idx?.byUid.get(uid)?.player || String(uid) } : null;
+    const same = next && S.map.focus && S.map.focus.type === next.type && (next.type === 'ally' ? S.map.focus.aid === aid : S.map.focus.uid === uid);
+    S.map.focus = same ? null : next;
+    render();
+  },
+  'map-unfocus': () => { S.map.focus = null; render(); },
+  'map-anchor': () => { if (S.map.sel) S.map.anchor = { ...S.map.sel }; render(); },
+  'map-unanchor': () => { S.map.anchor = null; render(); },
+  'map-png': () => exportMap().then(() => toast(t('map.pngDone'))).catch(() => toast(t('map.pngFail'), 'err')),
   goto: el => { dlg.open && dlg.close(); S.map.cx = Number(el.dataset.x); S.map.cy = Number(el.dataset.y); S.map.sel = { x: S.map.cx, y: S.map.cy }; S.map.span = Math.min(S.map.span, 40); if (location.hash !== '#kaart') location.hash = 'kaart'; else render(); },
   'claim-new': () => claimForm(S.map.sel),
   'claim-take': el => patch('claims', doc('claims', el.dataset.id), { for: S.me }).then(() => toast(t('toast.claimYours'))).catch(() => { }),
@@ -2019,6 +2185,10 @@ const A = {
 const CHG = {
   lang: el => { setLang(el.value); },
   layer: el => { S.map.layers[el.dataset.k] = el.checked ? 1 : 0; store.set('layers', JSON.stringify(S.map.layers)); el.blur(); render(); },
+  'map-mode': el => { S.map.mode = MAP_MODES.includes(el.value) ? el.value : 'rel'; saveMapView(); el.blur(); render(); },
+  'map-pop': el => { S.map.minPop = Math.max(0, Math.round(Number(el.value) || 0)); saveMapView(); render(); },
+  'map-idle': el => { S.map.idleOnly = el.checked; saveMapView(); el.blur(); render(); },
+  'map-reach': el => { S.map.reach[el.dataset.k] = Number(el.value); saveMapView(); el.blur(); render(); },
   radius: el => { S.radius = Number(el.value); store.set('radius', S.radius); el.blur(); render(); },
   targets: el => { S.targets[el.dataset.k] = el.value; store.set('targets', JSON.stringify(S.targets)); render(); },
   'rec-status': el => { const r = doc('recruits', el.dataset.id); el.blur(); patch('recruits', r, { status: el.value }).catch(() => { }); },
@@ -2056,12 +2226,25 @@ document.addEventListener('submit', e => {
   const k = f.dataset.form;
   if (k === 'setup' || k === 'join' || k === 'link') return gateSubmit(k, f);
   if (k === 'map-go') {
-    const q = $('#map-q').value;
-    const p = C.parseXY(q);
-    let loc = p;
-    if (!loc) { const pl = playerByName(q); const v = pl && (pl.cap || pl.villages[0]); if (v) loc = { x: v.x, y: v.y }; }
+    const q = $('#map-q').value.trim();
+    let loc = C.parseXY(q), span = Math.min(S.map.span, 40);
+    const tag = q.replace(/^\[|\]$/g, '').toLowerCase();
+    const pl = !loc && !/^\[.*\]$/.test(q) && playerByName(q);
+    const al = !loc && !pl && tag && S.idx && [...S.idx.byAid.values()].find(a => String(a.tag).toLowerCase() === tag);
+    if (pl) {
+      const v = pl.cap || pl.villages[0];
+      loc = { x: v.x, y: v.y };
+      S.map.focus = { type: 'player', uid: pl.uid, label: pl.player };
+    } else if (al) {
+      // Toon de hele alliantie: het midden en de breedte van haar dorpen.
+      const xs = al.villages.map(v => v.x), ys = al.villages.map(v => v.y);
+      loc = { x: Math.round((Math.min(...xs) + Math.max(...xs)) / 2), y: Math.round((Math.min(...ys) + Math.max(...ys)) / 2) };
+      span = Math.min(401, Math.max(40, (Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 8) * 1.15));
+      S.map.focus = { type: 'ally', aid: al.aid, label: '[' + al.tag + ']' };
+    }
     if (!loc) return toast(t('err.notFound'), 'err');
-    S.map.cx = loc.x; S.map.cy = loc.y; S.map.sel = loc; S.map.span = Math.min(S.map.span, 40);
+    S.map.cx = loc.x; S.map.cy = loc.y; S.map.span = span;
+    if (!al) S.map.sel = loc;
     render();
   }
 });

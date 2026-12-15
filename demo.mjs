@@ -128,5 +128,9 @@ export function seedDemo(put, lang = 'nl') {
   add('messages','vraag',{body:T.q,channel:'alliantie'},'finn',23*min);
   add('messages','antwoord',{body:T.a,channel:'alliantie'},'max',12*min);
   add('messages','leiding',{body:T.lead,channel:'leiding'},'ida',7*min);
-  return {fetchedAt:now,source:T.source,villages,growth,historyDays:4};
+  const at = id => villages.find(v => v[3] === id);
+  const change = (type,v,old) => ({type,x:v[0],y:v[1],village:v[4],uid:v[5],name:v[6],aid:v[7],tag:v[8],...(old?{otherUid:old[5],otherName:old[6],otherAid:old[7],otherTag:old[8]}:{})});
+  const changes = [change('new',at(305)),change('new',at(317)),change('owner',at(324),at(900)),change('alliance',at(330),at(331))];
+  for (let x=-30;x<=30;x++) if (!villages.some(v => v[0]===x && v[1]===-20)) { changes.push({type:'gone',x,y:-20,village:T.village+' 999',uid:1999,name:T.player+' 999',aid:0,tag:''}); break; }
+  return {fetchedAt:now,source:T.source,villages,growth,historyDays:4,changes};
 }
