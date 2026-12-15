@@ -17,4 +17,5 @@ dist/
 supabase/
 node_modules/
 .git/
-video/
+# Alleen de videomap in de hoofdmap, niet web/assets/video.
+/video/
