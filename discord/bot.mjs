@@ -8,7 +8,8 @@ import { TOPICS } from '../public/discord-options.js';
 import { translateServer } from '../public/server-text.js';
 import { viewOf,clean,message } from './cards.mjs';
 import { help } from './commands.mjs';
-import { deliveries } from './plan.mjs';
+import { deliveries,topicOf } from './plan.mjs';
+import { partnerCalls } from '../cloud/coalition.mjs';
 import { connectAll,reason,snowflake } from './gateway.mjs';
 import { fresh,replyLang,canUse,respond } from './respond.mjs';
 import { outgoing } from './settings.mjs';
@@ -24,7 +25,7 @@ const entry=(guildId,allianceId,row={})=>({guildId,allianceId,team:null,receipts
   lastSent:row.status?.lastSent || 0,problem:'',shown:'',unsaved:false});
 
 export function createBot({store,token,adapter=connectAll,now=Date.now,logger=console,every=5000}) {
-  const guilds=new Map(),interactions=new Map(),limited=new Map(),maps=new Map();
+  const guilds=new Map(),interactions=new Map(),limited=new Map(),maps=new Map(),coalitions=new Map();
   let api=null,timer=null,running=null,stopped=false,linksAt=0,beatAt=0;
 
   // De dagkaart uit de database; het dashboard haalt hem op bij Travian.
@@ -36,6 +37,21 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     try { world=await store.map(team.world,offset) || world; } catch {}
     maps.set(source,{world,at:now()});
     return world;
+  }
+  // Hulpvragen van coalitiepartners. Elke 20 seconden de revisies; de inhoud alleen na een wijziging.
+  // Bij een storing blijft de laatst bekende lijst staan.
+  async function partnersFor(team) {
+    if (!store.coalitionRevs) return [];
+    const hit=coalitions.get(team.id);
+    if (hit && now()-hit.at<20000) return hit.partners;
+    let partners=hit?.partners || [];
+    try {
+      const revs=await store.coalitionRevs(team.id);
+      const key=revs.map(r=>r.id+':'+r.revision).sort().join();
+      if (!hit || hit.key!==key) partners=revs.length?partnerCalls(team.id,await store.coalitions(team.id)):[];
+      coalitions.set(team.id,{at:now(),key,partners});
+    } catch { coalitions.set(team.id,{...hit,at:now(),partners}); }
+    return partners;
   }
   async function sync(force=false) {
     if (force || !linksAt || now()-linksAt>30000) {
@@ -206,20 +222,21 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     // Verlopen bewijzen en kaarten in een kanaal dat niet meer voor dit onderwerp gekozen is.
     let stale=false;
     for (const [k,r] of Object.entries(g.receipts)) {
-      const topic=k.split(':')[k.startsWith('remind:')?1:0];
+      const topic=k.startsWith('coal:')?'defense':k.split(':')[k.startsWith('remind:')?1:0];
       if (r.expires && r.expires<now() || Object.hasOwn(TOPICS,topic) && c.routes[topic]?.channel!==r.channel) { delete g.receipts[k];stale=true; }
     }
     if (stale) await persist(g);
     let count=0;
     const pending=new Set();
-    for (const job of deliveries(v,{...c,receipts:g.receipts})) {
+    const partners=await partnersFor(team);
+    for (const job of deliveries(v,{...c,receipts:g.receipts,partners})) {
       pending.add(job.key);
       if (g.failed.get(job.key)?.until>now()) continue;
       if (++count>12) break;
       if (job.id && g.receipts[job.key]?.missing) continue;
       if (job.channel) {
         const room=inv.channels.find(ch=>ch.id===job.channel);
-        const topic=job.key.startsWith('day:')?'report':job.key.split(':')[job.key.startsWith('remind:')?1:0];
+        const topic=topicOf(job.key);
         if (!room || room.public && !c.routes[topic]?.publicOK) {
           g.failed.set(job.key,{until:now()+120000,count:1,reason:'Een kanaal is onbereikbaar of openbaar geworden. Controleer en bewaar de kanaalkeuzes opnieuw.'});
           continue;

@@ -40,6 +40,10 @@ try {
   assert.equal(await page.getAttribute('#tab-dc','aria-selected'),'true');
   await page.waitForFunction(()=>document.querySelector('[data-reply]').classList.contains('on'),null,{timeout:8000});
   assert.equal(await page.innerText('[data-type]'),'/alliantie hulp code:d1 dorp:12|4');
+  await page.keyboard.press('ArrowRight');
+  assert.ok(await page.isVisible('#pane-coal') && await page.isHidden('#pane-dc'));
+  assert.match(await page.innerText('#pane-coal'),/Cassia \(NOVA\)/);
+  assert.equal(await page.getAttribute('#pane-coal .more-link','href'),'/demo/#coalitie');
   // Toetatis donder (snelheid 19), 38 velden, toernooiveld 10: (20 + 18/3) / 19 uur = 1:22:06.
   await page.selectOption('#calc [name=tribe]','3');
   await page.selectOption('#calc [name=unit]','3');
@@ -111,6 +115,9 @@ try {
   await page.waitForSelector('#dlg',{state:'hidden'});
   await page.waitForFunction(()=>/Aurelia/.test(document.querySelector('.coal-call').textContent));
   assert.match(await page.innerText('.coal-call .goal'),/10\.500 \/ 80\.000/,'300 Praetorians count 10,500 against cavalry');
+  await page.click('#tabs a[href="#kaart"]');
+  await page.waitForSelector('#map-full .coalmark');
+  assert.ok(await page.locator('#map-full .coalmark').count()>=3,'shared marks from the coalition');
   await page.selectOption('#demo-role','luna');
   await page.waitForFunction(()=>document.getElementById('me-name').textContent==='Luna');
   await page.click('#tabs a[href="#coalitie"]');
@@ -178,9 +185,9 @@ try {
   // Onderwerppagina's: elk adres uit de sitemap bestaat, met eigen canonieke link en geldige gestructureerde gegevens.
   const sitemap=await (await fetch(base+'/sitemap.xml')).text();
   const urls=[...sitemap.matchAll(/<loc>https:\/\/www\.allytact\.com(\/[^<]*)<\/loc>/g)].map(m=>m[1]);
-  assert.equal(urls.length,35);
+  assert.equal(urls.length,40);
   const topics=urls.filter(u=>/\/travian-/.test(u));
-  assert.equal(topics.length,25);
+  assert.equal(topics.length,30);
   for(const path of urls){
     const res=await fetch(base+path);
     assert.equal(res.status,200,path);
@@ -193,7 +200,7 @@ try {
     }
   }
   await page.goto(base+'/nl/',{waitUntil:'networkidle'});
-  assert.equal(await page.locator('#gidsen a').count(),5);
+  assert.equal(await page.locator('#gidsen a').count(),6);
   for(const width of [320,820,1440]){
     await page.setViewportSize({width,height:900});
     for(const path of topics){

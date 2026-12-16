@@ -628,3 +628,29 @@ test('Leaving hands the coalition to the oldest partner and an empty coalition d
   await call(B,'lead',{id,action:'leave'});
   assert.equal(db.tables.coalitions.length,0);
 });
+
+test('Shared map marks: leaders mark targets, anyone reserves a spot, one mark per tile', async()=>{
+  const { coalitionApi } = await import('../cloud/coalitions.mjs');
+  const db = memory();
+  const A = alliance('LEG'), B = alliance('NOVA');
+  const call = (side,who,body,params) => coalitionApi(db,side.team,side.users[who],body,params);
+  const {coalition:{id}} = await call(A,'lead',{action:'create',name:'Noordfront'});
+  const {code} = await call(A,'lead',{id,action:'invite'});
+  await call(B,'lead',{action:'join',code});
+  // Coalities van voor de markeringen hebben nog geen lijst.
+  delete db.tables.coalitions[0].state.docs.marks;
+  assert.deepEqual((await call(B,'lid')).coalitions[0].marks,[]);
+  await assert.rejects(call(B,'lid',{id,action:'mark',x:1,y:1,kind:'doel'}),{status:403});
+  const spot = await call(B,'lid',{id,action:'mark',x:1,y:1,kind:'plek',label:' Mijn derde dorp '});
+  await assert.rejects(call(A,'aanvalsleider',{id,action:'mark',x:1,y:1,kind:'doel'}),{status:409});
+  await assert.rejects(call(A,'aanvalsleider',{id,action:'mark',x:999,y:1,kind:'doel'}),{status:400});
+  await assert.rejects(call(A,'aanvalsleider',{id,action:'mark',x:2,y:2,kind:'oase'}),{status:400});
+  await call(A,'aanvalsleider',{id,action:'mark',x:5,y:5,kind:'doel',label:'Zwarte Toren'});
+  const view = (await call(A,'lid')).coalitions[0];
+  assert.deepEqual(view.marks.map(m=>[m.tag,m.kind,m.label]).sort(),[['LEG','doel','Zwarte Toren'],['NOVA','plek','Mijn derde dorp']]);
+  await assert.rejects(call(A,'lead',{id,action:'unmark',target:spot.id}),{status:403},'partners keep each other’s marks');
+  await assert.rejects(call(B,'aanvalsleider',{id,action:'mark',x:6,y:6,kind:'plek'}).then(r=>call(B,'lid',{id,action:'unmark',target:r.id})),{status:403},'a member removes only their own spot');
+  await call(B,'verdedigingsleider',{id,action:'unmark',target:spot.id});
+  await call(B,'diplomaat',{id,action:'leave'});
+  assert.deepEqual((await call(A,'lid')).coalitions[0].marks.map(m=>m.tag),['LEG'],'marks leave with their alliance');
+});

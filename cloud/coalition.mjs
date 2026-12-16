@@ -5,7 +5,7 @@
 import { requireThat, newId, validId } from '../domain.mjs';
 import { LEADS } from '../public/policy.js';
 
-export const LIMITS = { alliances: 8, perAlliance: 5, chat: 300, alerts: 60, pledges: 100, log: 60, inviteHours: 24, text: 1600 };
+export const LIMITS = { alliances: 8, perAlliance: 5, chat: 300, alerts: 60, pledges: 100, log: 60, inviteHours: 24, text: 1600, marks: 200 };
 // Wie de coalitie beheert, en wie een eigen oproep of operatie mag delen.
 export const MANAGE = ['leider', 'diplomaat'];
 export const SHARE = { defense: ['leider', 'verdedigingsleider'], op: ['leider', 'aanvalsleider'] };
@@ -20,6 +20,8 @@ const COLLECTION = { defense: 'defense', op: 'ops' };
 // Het soort aanval of operatie heet in de kopie 'type': 'kind' zegt of het een oproep of operatie is.
 const slot = k => k === 'kind' ? 'type' : k;
 const CLOSED = { defense: 'gesloten', op: 'afgerond' };
+// Gedeelde kaartmarkeringen. Doelen en gevaren zet de leiding, een plek voor een nieuw dorp iedereen.
+export const MARKS = ['doel', 'gevaar', 'plek'];
 
 const int = (v, min = 0, max = 1e9) => Number.isSafeInteger(v) && v >= min && v <= max;
 const coord = v => int(v, -200, 200);
@@ -123,7 +125,7 @@ export function refresh(c, team, v, now = Date.now()) {
 
 export function createCoalition(v, name, now = Date.now()) {
   permit(v.manage, 'Alleen de leider of diplomaat beheert coalities.');
-  const state = { name: cleanName(name), host: v.team, members: { [v.team]: info(v, now) }, docs: { messages: {}, alerts: {}, pledges: {} }, log: [] };
+  const state = { name: cleanName(name), host: v.team, members: { [v.team]: info(v, now) }, docs: { messages: {}, alerts: {}, pledges: {}, marks: {} }, log: [] };
   note(state, v, 'created', state.name, now);
   return { world: v.world, alliances: [v.team], state, refs: refsOf(state), invite_code: null, invite_until: null };
 }
@@ -147,6 +149,7 @@ function dropAlliance(c, id) {
   delete s.members[id];
   for (const [k, a] of Object.entries(s.docs.alerts)) if (a.from === id) dropAlert(s, k);
   for (const [k, p] of Object.entries(s.docs.pledges)) if (p.from === id) delete s.docs.pledges[k];
+  for (const [k, m] of Object.entries(s.docs.marks || {})) if (m.from === id) delete s.docs.marks[k];
   if (s.host === id) s.host = Object.entries(s.members).sort((a, b) => a[1].joined - b[1].joined)[0]?.[0] || null;
 }
 
@@ -189,6 +192,7 @@ function cleanPledge(kind, p) {
 export function act(c, v, body, now = Date.now()) {
   const s = c.state, mine = s.members[v.team];
   requireThat(mine, 'Geen toegang tot deze coalitie.', 403);
+  s.docs.marks ||= {};
   permit(v.approved, 'Wacht op de goedkeuring van de leider.');
   const sees = v.lead || mine.access !== 'leads';
   const host = v.manage && s.host === v.team;
@@ -246,6 +250,25 @@ export function act(c, v, body, now = Date.now()) {
     delete s.docs.messages[id];
     return {};
   }
+  if (action === 'mark') {
+    requireThat(coord(body.x) && coord(body.y), 'Vul geldige coördinaten in.');
+    requireThat(MARKS.includes(body.kind), 'Ongeldige invoer.');
+    permit(body.kind === 'plek' || v.lead, 'Alleen de leiding markeert doelen en gevaren voor de coalitie.');
+    const label = typeof body.label === 'string' ? body.label.trim() : '';
+    requireThat(label.length <= 80, 'Vul een geldige tekst in (maximaal ' + 80 + ' tekens).');
+    requireThat(!Object.values(s.docs.marks).some(m => m.x === body.x && m.y === body.y), 'Deze plek staat al op de kaart.', 409);
+    requireThat(Object.keys(s.docs.marks).length < LIMITS.marks, 'Deze lijst is vol.', 413);
+    const markId = newId();
+    s.docs.marks[markId] = { x: body.x, y: body.y, kind: body.kind, label, from: v.team, tag: v.tag, mid: v.mid, who: v.who, at: now };
+    return { id: markId };
+  }
+  if (action === 'unmark') {
+    const m = validId(id) && s.docs.marks[id];
+    requireThat(m, 'Dit onderdeel bestaat niet meer.', 409);
+    permit(m.from === v.team && (m.mid === v.mid || v.lead));
+    delete s.docs.marks[id];
+    return {};
+  }
   if (action === 'share') {
     const kind = body.kind;
     requireThat(Object.hasOwn(FIELDS, kind) && validId(body.ref), 'Ongeldige invoer.');
@@ -301,6 +324,23 @@ export function act(c, v, body, now = Date.now()) {
   requireThat(false, 'Onbekende actie.', 404);
 }
 
+// Hulpvragen van partners voor de Discord-bot van één alliantie. Een alliantie die de coalitie
+// alleen voor de leiding houdt, krijgt ze niet in haar kanalen.
+export function partnerCalls(teamId, rows) {
+  const seen = new Set(), out = [];
+  for (const c of rows) {
+    const s = c.state, mine = s?.members?.[teamId];
+    if (!mine || mine.access === 'leads') continue;
+    for (const [id, a] of Object.entries(s.docs?.alerts || {})) {
+      const key = a.from + '|' + a.ref;
+      if (a.kind !== 'defense' || a.from === teamId || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ id, alert: { ...a, id }, pledges: Object.values(s.docs.pledges || {}).filter(p => p.alertId === id), coalition: s.name });
+    }
+  }
+  return out;
+}
+
 // Wat één lid van de coalitie ziet. Zonder toegang alleen de namen van de partners.
 export function viewFor(c, v, now = Date.now()) {
   const s = c.state, mine = s.members[v.team];
@@ -311,12 +351,13 @@ export function viewFor(c, v, now = Date.now()) {
     .sort((a, b) => a.joined - b.joined);
   const base = { id: c.id, rev: c.revision, name: s.name, world: c.world, host: s.host, me: v.team, members, sees, isHost: host, canManage: v.manage };
   if (!sees) return base;
-  const rows = (col, keep = () => true) => Object.entries(s.docs[col]).filter(([, d]) => keep(d)).map(([id, d]) => ({ ...d, id }));
+  const rows = (col, keep = () => true) => Object.entries(s.docs[col] || {}).filter(([, d]) => keep(d)).map(([id, d]) => ({ ...d, id }));
   return {
     ...base,
     messages: rows('messages', m => m.channel === 'all' || v.lead).sort((a, b) => a.at - b.at),
     alerts: rows('alerts').map(a => { delete a.rv; return a; }),
     pledges: rows('pledges'),
+    marks: rows('marks'),
     log: v.lead ? s.log : [],
     invite: host && c.invite_code && Date.parse(c.invite_until) > now ? { code: c.invite_code, until: c.invite_until } : null
   };

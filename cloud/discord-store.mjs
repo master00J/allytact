@@ -26,6 +26,9 @@ export function discordStore(db) {
     receipts:(guildId,receipts)=>result(db.from('discord_guilds').update({receipts}).eq('guild_id',guildId)),
     status:(guildId,patch)=>result(db.from('discord_guilds').update(patch).eq('guild_id',guildId)),
     heartbeat:(ids,at)=>ids.length?result(db.from('discord_guilds').update({seen_at:at}).in('guild_id',ids)):null,
-    map:(host,offset)=>storedMap(db,host,offset)
+    map:(host,offset)=>storedMap(db,host,offset),
+    // Coalities van een alliantie: eerst alleen de revisies, de inhoud pas bij een wijziging.
+    coalitionRevs:id=>result(db.from('coalitions').select('id,revision').contains('alliances',[id])),
+    coalitions:id=>result(db.from('coalitions').select('id,revision,state').contains('alliances',[id]))
   };
 }

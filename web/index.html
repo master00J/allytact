@@ -103,6 +103,7 @@
         <button type="button" role="tab" id="tab-atk" aria-controls="pane-atk" aria-selected="false" tabindex="-1">{{Swords}} <span data-i18n="land.tour.atk">Aanvallen</span></button>
         <button type="button" role="tab" id="tab-map" aria-controls="pane-map" aria-selected="false" tabindex="-1">{{Map}} <span data-i18n="land.tour.map">Kaart</span></button>
         <button type="button" role="tab" id="tab-dc" aria-controls="pane-dc" aria-selected="false" tabindex="-1">{{MessageCircle}} <span data-i18n="land.tour.dc">Discord</span></button>
+        <button type="button" role="tab" id="tab-coal" aria-controls="pane-coal" aria-selected="false" tabindex="-1">{{Handshake}} <span data-i18n="land.tour.coal">Coalitie</span></button>
       </div>
 
       <div class="pane" role="tabpanel" id="pane-def" aria-labelledby="tab-def" tabindex="0">
@@ -159,6 +160,20 @@
           <a class="more-link" href="#faq"><span data-i18n="land.dc.try">Hoe je Discord koppelt</span> {{ArrowRight}}</a>
         </div>
         {{part_mock_dc}}
+      </div>
+
+      <div class="pane" role="tabpanel" id="pane-coal" aria-labelledby="tab-coal" tabindex="0" hidden>
+        <div class="pane-copy">
+          <h3 data-i18n="land.coal.h">Samen sterker met je bondgenoten.</h3>
+          <p data-i18n="land.coal.p">Koppel je hoofdkwartier aan dat van je confederatie, wing of NAP-partner. Jullie delen een chat, verdedigingsoproepen en operaties; elke alliantie houdt haar eigen gegevens.</p>
+          <ul class="ticks">
+            <li>{{Check}}<span data-i18n="land.coal.li1">Partners zeggen hulp toe op jullie oproep en die telt meteen mee</span></li>
+            <li>{{Check}}<span data-i18n="land.coal.li2">Golven van verschillende allianties op dezelfde landingstijd</span></li>
+            <li>{{Check}}<span data-i18n="land.coal.li3">Hulpvragen van partners ook in je eigen Discord</span></li>
+          </ul>
+          <a class="more-link" href="/demo/#coalitie"><span data-i18n="land.tour.try">Probeer het in de demo</span> {{ArrowRight}}</a>
+        </div>
+        {{part_mock_coal}}
       </div>
 
       <h3 class="more-title" data-i18n="land.more.title">En alles wat een alliantie verder nodig heeft.</h3>
@@ -265,6 +280,7 @@
       <details><summary><span data-i18n="faq.q8">Mag dit volgens de spelregels van Travian?</span> {{Plus}}</summary><p data-i18n="faq.a8">Allytact is een planningshulpmiddel, net als een spreadsheet. Het logt niet in op je account, leest geen spelsessie en voert geen acties uit. Knoppen openen alleen het juiste scherm in het spel; je verstuurt alles zelf. Lees bij twijfel de regels van je spelwereld.</p></details>
       <details><summary><span data-i18n="faq.q2">Hoe sluit ik aan bij mijn alliantie?</span> {{Plus}}</summary><p data-i18n="faq.a2">Vraag je leider om de toegangscode. Kies na het inloggen voor ‘Lid worden’ en vul de code en je spelernaam in. Je leider keurt je aanvraag goed. Een bestaand beheerprofiel koppel je met een persoonlijke code.</p></details>
       <details><summary><span data-i18n="faq.q9">Werkt Allytact met onze Discord-server?</span> {{Plus}}</summary><p data-i18n="faq.a9">Ja. De leider voegt de Allytact-bot toe en koppelt de server met een eenmalige servercode. Daarna kies je per onderwerp een kanaal. Leden koppelen hun profiel met een persoonlijke code en krijgen antwoorden in hun eigen Discord-taal.</p></details>
+      <details><summary><span data-i18n="faq.q10">Kunnen we samenwerken met een andere alliantie?</span> {{Plus}}</summary><p data-i18n="faq.a10">Ja. Onder Coalitie koppelt de leider of diplomaat jullie hoofdkwartier aan dat van een confederatie, wing of NAP-partner op dezelfde wereld, met een code die één keer werkt. Jullie delen dan een chat, verdedigingsoproepen en operaties. Elke alliantie betaalt en beheert haar eigen omgeving en bepaalt zelf wie de coalitie ziet.</p></details>
       <details><summary><span data-i18n="faq.q3">Wie kan onze gegevens zien?</span> {{Plus}}</summary><p data-i18n="faq.a3">Elke alliantie heeft een eigen omgeving. Je rol bepaalt wat je mag bekijken en wijzigen. Troepenopgaven zijn beperkt tot de speler, de leider, de aanvalsleider en de verdedigingsleider.</p></details>
       <details><summary><span data-i18n="faq.q4" data-i18n-days="{{days}}">Wat gebeurt er na {{days}} dagen?</span> {{Plus}}</summary><p data-i18n="faq.a4">Je proefperiode stopt automatisch. Alleen als de eigenaar een betaald abonnement afsluit, blijft de werkruimte beschikbaar. Je kunt later via je account alsnog activeren.</p></details>
       <details><summary><span data-i18n="faq.q5">Is btw inbegrepen?</span> {{Plus}}</summary><p data-i18n="faq.a5" data-i18n-price="{{price}}">Ja. {{price}} per maand is inclusief btw. Stripe toont het btw-bedrag voor jouw land voordat je bevestigt.</p></details>

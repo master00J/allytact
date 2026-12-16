@@ -279,6 +279,7 @@ export const SERVER_TEXT = [
   ['Je rol mag dit niet delen.', 'Your role cannot share this.', 'Deine Rolle darf das nicht teilen.', 'Il tuo ruolo non può condividerlo.', 'Tu rol no puede compartir esto.'],
   ['Deel alleen een oproep of operatie die nog loopt.', 'Only share a call or operation that is still running.', 'Teile nur einen Aufruf oder eine Operation, die noch läuft.', 'Condividi solo una chiamata o un’operazione ancora in corso.', 'Comparte solo un aviso u operación que siga en curso.'],
   ['Help je eigen alliantie via de gewone oproep.', 'Help your own alliance through the regular call.', 'Hilf deiner eigenen Allianz über den normalen Aufruf.', 'Aiuta la tua alleanza tramite la chiamata normale.', 'Ayuda a tu propia alianza con el aviso normal.'],
+  ['Alleen de leiding markeert doelen en gevaren voor de coalitie.', 'Only leaders mark targets and dangers for the coalition.', 'Nur die Führung markiert Ziele und Gefahren für die Koalition.', 'Solo i capi segnano obiettivi e pericoli per la coalizione.', 'Solo los líderes marcan objetivos y peligros para la coalición.'],
   ['Vul in wat je stuurt.', 'Enter what you are sending.', 'Gib an, was du schickst.', 'Indica cosa invii.', 'Indica lo que envías.'],
 ];
 

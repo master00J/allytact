@@ -3,7 +3,7 @@
 // landingspagina en beantwoordt drie vragen. Alles klopt met wat Allytact echt doet.
 // {days} wordt bij het bouwen vervangen door de proefperiode.
 
-export const TOPIC_ORDER = ['calc', 'attack', 'defense', 'discord', 'map'];
+export const TOPIC_ORDER = ['calc', 'attack', 'defense', 'discord', 'map', 'coalition'];
 
 export const TOPICS = {
   calc: {
@@ -30,6 +30,11 @@ export const TOPICS = {
     icon: 'Map', part: 'mock_map',
     slug: { nl: 'travian-kaart-inactieven/', en: 'travian-map-inactive-finder/', de: 'travian-karte-inaktive/', it: 'travian-mappa-inattivi/', es: 'travian-mapa-inactivos/' },
     short: { nl: 'Kaart en inactieven', en: 'Map and inactive finder', de: 'Karte und Inaktive', it: 'Mappa e inattivi', es: 'Mapa e inactivos' }
+  },
+  coalition: {
+    icon: 'Handshake', part: 'mock_coal',
+    slug: { nl: 'travian-confederatie-coalitie/', en: 'travian-confederacy-coalition/', de: 'travian-buendnis-koalition/', it: 'travian-confederazione-coalizione/', es: 'travian-confederacion-coalicion/' },
+    short: { nl: 'Samenwerken met je confederatie', en: 'Confederacy and coalition', de: 'Bündnis und Koalition', it: 'Confederazione e coalizione', es: 'Confederación y coalición' }
   }
 };
 
@@ -467,6 +472,93 @@ export const TOPIC_TEXT = {
         { q: '¿De dónde vienen los datos del mapa?', a: 'De map.sql, el mapa público diario que Travian publica para cada mundo. Allytact lo descarga y lo compara con el día anterior. No hace falta cuenta de juego.' },
         { q: '¿Cómo sabe Allytact quién está inactivo?', a: 'Comparando los habitantes de cada jugador de un día a otro. Quien no crece durante al menos tres días se considera inactivo. Tras los primeros mapas diarios es cada vez más fiable.' },
         { q: '¿Aparecen oasis y valles libres en el mapa?', a: 'No, no están en el mapa público. Los miembros pueden marcar sitios libres y reservarlos para nuevas aldeas.' }
+      ]
+    }
+  },
+  coalition: {
+    nl: {
+      title: 'Travian confederatie: samenwerken als coalitie | Allytact',
+      description: 'Werk samen met je confederatie, wing of NAP-partner in Travian Legends: één chat, gedeelde verdedigingsoproepen en gezamenlijke operaties tussen allianties.',
+      h1: 'Samenwerken met je confederatie in Travian',
+      lead: 'Een confederatie of wing is in Travian vaak net zo belangrijk als je eigen alliantie. Met een coalitie in Allytact plannen jullie samen: één chat, gedeelde hulpvragen en golven die tegelijk landen, terwijl elke alliantie haar eigen hoofdkwartier houdt.',
+      sections: [
+        { h: 'Eén ruimte voor meerdere allianties', p: 'De leider of diplomaat start een coalitie en nodigt een partner uit met een code die één keer werkt en 24 uur geldig is. Er passen tot acht allianties in een coalitie, allemaal op dezelfde spelwereld. Elke alliantie bepaalt zelf of al haar leden meedoen of alleen de leiding.' },
+        { h: 'Hulp over de grens van je alliantie', p: 'Deel een verdedigingsoproep met één klik. Partners zien het dorp, de aankomst en wat er nog nodig is, en zeggen hulp toe met hun eigen dorpen en troepen. Die hulp telt meteen mee in de dekking van jullie oproep, en de Discord-bot zet de hulpvraag ook in het verdedigingskanaal van de partners.' },
+        { h: 'Golven van verschillende allianties tegelijk', p: 'Deel een operatie en laat partners een golf toevoegen op jullie landingstijd. Iedereen ziet zijn eigen vertrektijd en opent de verzamelplaats met het doel ingevuld. Met gedeelde kaartmarkeringen wijzen jullie doelen en gevaren aan en reserveren leden plekken voor nieuwe dorpen.' }
+      ],
+      points: ['Chat voor iedereen en een kanaal voor de leiding', 'Gedeelde verdedigingsoproepen met hulp van partners', 'Gezamenlijke operaties met één landingstijd', 'Troepenopgaven blijven binnen de eigen alliantie'],
+      faq: [
+        { q: 'Moet elke alliantie Allytact hebben?', a: 'Ja. Elke alliantie in de coalitie heeft een eigen Allytact-omgeving met een eigen abonnement. Leden blijven gratis, en een coalitie kost niets extra.' },
+        { q: 'Wat zien partners van onze alliantie?', a: 'Alleen wat jullie delen: berichten in de coalitiechat, gedeelde oproepen en operaties, en gedeelde kaartmarkeringen. Troepenopgaven, interne hulp, taken en jullie eigen chat blijven privé.' },
+        { q: 'Kunnen we een coalitie weer verlaten?', a: 'Ja. De leider of diplomaat verlaat de coalitie met één klik. Jullie gedeelde oproepen, operaties en markeringen verdwijnen dan uit de coalitie. De hoofdalliantie kan ook een partner verwijderen.' }
+      ]
+    },
+    en: {
+      title: 'Travian confederacy tool: plan as a coalition | Allytact',
+      description: 'Work with your confederacy, wing or NAP partner in Travian Legends: one shared chat, shared defense calls and joint operations across alliances.',
+      h1: 'Working with your confederacy in Travian',
+      lead: 'In Travian a confederacy or wing often matters as much as your own alliance. With a coalition in Allytact you plan together: one chat, shared help requests and waves that land at once, while each alliance keeps its own headquarters.',
+      sections: [
+        { h: 'One space for several alliances', p: 'The leader or diplomat starts a coalition and invites a partner with a code that works once and is valid for 24 hours. Up to eight alliances fit in a coalition, all on the same game world. Each alliance decides whether all its members take part or only its leaders.' },
+        { h: 'Help across alliance borders', p: 'Share a defense call with one click. Partners see the village, the arrival and what is still needed, and pledge help from their own villages and troops. That help counts straight away in your call’s coverage, and the Discord bot also posts the request in the partners’ defense channel.' },
+        { h: 'Waves from several alliances at once', p: 'Share an operation and let partners add a wave on your landing time. Everyone sees their own departure time and opens the rally point with the target filled in. With shared map marks you point out targets and dangers, and members reserve spots for new villages.' }
+      ],
+      points: ['A chat for everyone and a channel for leaders', 'Shared defense calls with help from partners', 'Joint operations on one landing time', 'Troop reports stay inside your own alliance'],
+      faq: [
+        { q: 'Does every alliance need Allytact?', a: 'Yes. Each alliance in the coalition has its own Allytact space with its own subscription. Members stay free, and a coalition costs nothing extra.' },
+        { q: 'What do partners see of our alliance?', a: 'Only what you share: messages in the coalition chat, shared calls and operations, and shared map marks. Troop reports, internal help, tasks and your own chat stay private.' },
+        { q: 'Can we leave a coalition again?', a: 'Yes. The leader or diplomat leaves the coalition with one click. Your shared calls, operations and marks then disappear from the coalition. The host alliance can also remove a partner.' }
+      ]
+    },
+    de: {
+      title: 'Travian Bündnis-Tool: gemeinsam als Koalition | Allytact',
+      description: 'Arbeite mit deinem Bündnis, Wing oder NAP-Partner in Travian Legends zusammen: ein Chat, geteilte Verteidigungsaufrufe und gemeinsame Operationen.',
+      h1: 'Zusammenarbeit im Bündnis bei Travian',
+      lead: 'In Travian ist ein Bündnis oder Wing oft so wichtig wie die eigene Allianz. Mit einer Koalition in Allytact plant ihr gemeinsam: ein Chat, geteilte Hilferufe und Wellen, die zugleich landen, während jede Allianz ihr eigenes Hauptquartier behält.',
+      sections: [
+        { h: 'Ein Raum für mehrere Allianzen', p: 'Leiter oder Diplomat gründet eine Koalition und lädt einen Partner mit einem Code ein, der einmal und 24 Stunden lang gilt. Bis zu acht Allianzen passen in eine Koalition, alle auf derselben Spielwelt. Jede Allianz entscheidet selbst, ob alle Mitglieder mitmachen oder nur die Führung.' },
+        { h: 'Hilfe über die Allianzgrenze hinweg', p: 'Teile einen Verteidigungsaufruf mit einem Klick. Partner sehen Dorf, Ankunft und Restbedarf und sagen Hilfe aus ihren eigenen Dörfern und Truppen zu. Diese Hilfe zählt sofort in der Abdeckung eures Aufrufs, und der Discord-Bot postet den Hilferuf auch im Verteidigungskanal der Partner.' },
+        { h: 'Wellen mehrerer Allianzen zugleich', p: 'Teile eine Operation und lass Partner eine Welle auf eure Landezeit setzen. Jeder sieht seine eigene Abfahrtszeit und öffnet den Versammlungsplatz mit eingetragenem Ziel. Mit geteilten Kartenmarkierungen zeigt ihr Ziele und Gefahren, und Mitglieder reservieren Plätze für neue Dörfer.' }
+      ],
+      points: ['Ein Chat für alle und ein Kanal für die Führung', 'Geteilte Verteidigungsaufrufe mit Hilfe von Partnern', 'Gemeinsame Operationen mit einer Landezeit', 'Truppenmeldungen bleiben in der eigenen Allianz'],
+      faq: [
+        { q: 'Braucht jede Allianz Allytact?', a: 'Ja. Jede Allianz der Koalition hat einen eigenen Allytact-Bereich mit eigenem Abonnement. Mitglieder bleiben kostenlos, und eine Koalition kostet nichts extra.' },
+        { q: 'Was sehen Partner von unserer Allianz?', a: 'Nur, was ihr teilt: Nachrichten im Koalitionschat, geteilte Aufrufe und Operationen sowie geteilte Kartenmarkierungen. Truppenmeldungen, interne Hilfe, Aufgaben und euer eigener Chat bleiben privat.' },
+        { q: 'Können wir eine Koalition wieder verlassen?', a: 'Ja. Leiter oder Diplomat verlässt die Koalition mit einem Klick. Eure geteilten Aufrufe, Operationen und Markierungen verschwinden dann aus der Koalition. Die Hauptallianz kann auch einen Partner entfernen.' }
+      ]
+    },
+    it: {
+      title: 'Confederazione Travian: pianificate in coalizione | Allytact',
+      description: 'Collabora con la tua confederazione, wing o partner PNA in Travian Legends: una chat, chiamate di difesa condivise e operazioni congiunte tra alleanze.',
+      h1: 'Collaborare con la tua confederazione su Travian',
+      lead: 'Su Travian una confederazione o una wing conta spesso quanto la tua alleanza. Con una coalizione in Allytact pianificate insieme: una chat, richieste di aiuto condivise e ondate che arrivano insieme, mentre ogni alleanza mantiene il proprio quartier generale.',
+      sections: [
+        { h: 'Uno spazio per più alleanze', p: 'Il capo o il diplomatico avvia una coalizione e invita un partner con un codice valido una volta e per 24 ore. Una coalizione accoglie fino a otto alleanze, tutte sullo stesso mondo di gioco. Ogni alleanza decide se partecipano tutti i membri o solo i capi.' },
+        { h: 'Aiuto oltre i confini dell’alleanza', p: 'Condividi una chiamata di difesa con un clic. I partner vedono il villaggio, l’arrivo e ciò che manca, e impegnano aiuto dai propri villaggi e truppe. Quell’aiuto conta subito nella copertura della vostra chiamata, e il bot Discord pubblica la richiesta anche nel canale difesa dei partner.' },
+        { h: 'Ondate di più alleanze insieme', p: 'Condividi un’operazione e lascia che i partner aggiungano un’ondata sul vostro orario di arrivo. Ognuno vede il proprio orario di partenza e apre il punto di raduno con l’obiettivo già inserito. Con i segni condivisi sulla mappa indicate obiettivi e pericoli, e i membri riservano posti per nuovi villaggi.' }
+      ],
+      points: ['Una chat per tutti e un canale per i capi', 'Chiamate di difesa condivise con l’aiuto dei partner', 'Operazioni congiunte su un unico orario di arrivo', 'I rapporti delle truppe restano nella propria alleanza'],
+      faq: [
+        { q: 'Ogni alleanza deve avere Allytact?', a: 'Sì. Ogni alleanza della coalizione ha il proprio spazio Allytact con il proprio abbonamento. I membri restano gratuiti e una coalizione non costa nulla in più.' },
+        { q: 'Cosa vedono i partner della nostra alleanza?', a: 'Solo ciò che condividete: i messaggi nella chat della coalizione, chiamate e operazioni condivise e i segni condivisi sulla mappa. Rapporti delle truppe, aiuto interno, compiti e la vostra chat restano privati.' },
+        { q: 'Possiamo lasciare una coalizione?', a: 'Sì. Il capo o il diplomatico lascia la coalizione con un clic. Le vostre chiamate, operazioni e i vostri segni condivisi spariscono allora dalla coalizione. L’alleanza principale può anche rimuovere un partner.' }
+      ]
+    },
+    es: {
+      title: 'Confederación en Travian: planificad en coalición | Allytact',
+      description: 'Colabora con tu confederación, wing o socio PNA en Travian Legends: un chat, avisos de defensa compartidos y operaciones conjuntas entre alianzas.',
+      h1: 'Colaborar con tu confederación en Travian',
+      lead: 'En Travian una confederación o una wing suele importar tanto como tu propia alianza. Con una coalición en Allytact planificáis juntos: un chat, peticiones de ayuda compartidas y oleadas que llegan a la vez, mientras cada alianza mantiene su propio cuartel general.',
+      sections: [
+        { h: 'Un espacio para varias alianzas', p: 'El líder o el diplomático crea una coalición e invita a un socio con un código que sirve una vez y durante 24 horas. En una coalición caben hasta ocho alianzas, todas del mismo mundo. Cada alianza decide si participan todos sus miembros o solo los líderes.' },
+        { h: 'Ayuda más allá de tu alianza', p: 'Comparte un aviso de defensa con un clic. Los socios ven la aldea, la llegada y lo que falta, y comprometen ayuda desde sus propias aldeas y tropas. Esa ayuda cuenta al instante en la cobertura de vuestro aviso, y el bot de Discord publica la petición también en el canal de defensa de los socios.' },
+        { h: 'Oleadas de varias alianzas a la vez', p: 'Comparte una operación y deja que los socios añadan una oleada a vuestra hora de llegada. Cada uno ve su propia hora de salida y abre el punto de reunión con el objetivo ya puesto. Con las marcas compartidas en el mapa señaláis objetivos y peligros, y los miembros reservan sitios para aldeas nuevas.' }
+      ],
+      points: ['Un chat para todos y un canal para los líderes', 'Avisos de defensa compartidos con ayuda de los socios', 'Operaciones conjuntas con una sola hora de llegada', 'Los informes de tropas se quedan en tu propia alianza'],
+      faq: [
+        { q: '¿Cada alianza necesita Allytact?', a: 'Sí. Cada alianza de la coalición tiene su propio espacio de Allytact con su propia suscripción. Los miembros siguen siendo gratis y una coalición no cuesta nada extra.' },
+        { q: '¿Qué ven los socios de nuestra alianza?', a: 'Solo lo que compartís: mensajes en el chat de la coalición, avisos y operaciones compartidos y marcas compartidas en el mapa. Informes de tropas, ayuda interna, tareas y vuestro propio chat siguen siendo privados.' },
+        { q: '¿Podemos salir de una coalición?', a: 'Sí. El líder o el diplomático sale de la coalición con un clic. Vuestros avisos, operaciones y marcas compartidos desaparecen entonces de la coalición. La alianza principal también puede quitar a un socio.' }
       ]
     }
   }

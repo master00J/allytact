@@ -2,6 +2,9 @@ import { shipment } from '../public/calc.js';
 import { TOPICS } from '../public/discord-options.js';
 import { message,signature,stamp,clean,gameButton } from './cards.mjs';
 
+// Het onderwerp van een bewijs: hulpvragen van partners volgen het verdedigingskanaal.
+export const topicOf=key=>key.startsWith('day:')?'report':key.startsWith('coal:')?'defense':key.split(':')[key.startsWith('remind:')?1:0];
+
 export const shareable=(topic,d)=>!!d && topic!=='report' && Object.hasOwn(TOPICS,topic)
   && (topic!=='tasks' || d.assignee==='iedereen') && (topic!=='goals' || d.metric==='donation');
 
@@ -52,6 +55,24 @@ export function* deliveries(base,c) {
       if (soon(time) && created+60000<now && !receipts[alarm] && shared) {
         yield sendOnce(alarm,{channel},message(v.L('remind',{title:payload.embeds[0].title}),stamp(time)),time+86400000);
       }
+    }
+  }
+  // Hulpvragen van coalitiepartners (alleen online). Ze verschijnen in het verdedigingskanaal
+  // en worden bijgewerkt als er hulp bijkomt; na de aankomst of bij intrekken sluit de kaart.
+  const defense=routes.defense;
+  if (defense?.channel && c.partners) {
+    const calls=new Map(c.partners.map(p=>[p.id,p]));
+    for (const [key,r] of Object.entries(receipts)) {
+      if (key.startsWith('coal:') && r.channel===defense.channel && !calls.has(key.slice(5))) calls.set(key.slice(5),null);
+    }
+    for (const [id,p] of calls) {
+      const key='coal:'+id,old=receipts[key];
+      const shared=old?.channel===defense.channel && old?.messageId;
+      const live=!!p && p.alert.status!=='gesloten' && p.alert.arrival>now;
+      if (!shared && (!live || !(p.alert.at>=defense.since))) continue;
+      const payload=v.partnerCard(p,live);
+      const hash=signature(payload);
+      if (!shared || old.hash!==hash) yield {key,channel:defense.channel,payload,hash,id:shared || undefined,expires:live?null:now+7*86400000};
     }
   }
   for (const [uid,link] of Object.entries(links)) {

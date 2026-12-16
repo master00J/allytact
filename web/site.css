@@ -446,8 +446,7 @@ html.js .reveal.in{opacity:1;transform:none}
 /* ---- Onderwerppagina's en gidsen ---- */
 .guides .features{grid-template-columns:repeat(6,minmax(0,1fr))}
 .guides .features a{grid-column:span 2}
-.guides .features a:nth-child(n+4){grid-column:span 3}
-.related .features{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:40px}
+.related .features{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:40px}
 .related .features a{padding:26px}
 .related .features p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .foot-topics{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;margin-top:26px;padding-top:22px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
@@ -478,8 +477,7 @@ html.js .reveal.in{opacity:1;transform:none}
 .topic-points .btn{width:100%}
 @media(max-width:980px){
   .guides .features{grid-template-columns:1fr 1fr}
-  .guides .features a,.guides .features a:nth-child(n+4){grid-column:auto}
-  .guides .features a:last-child{grid-column:1/-1}
+  .guides .features a{grid-column:auto}
   .related .features{grid-template-columns:1fr 1fr}
   .topic-body{grid-template-columns:1fr;padding:64px 0 50px}
   .topic-points{position:static}
@@ -498,3 +496,19 @@ html.js .reveal.in{opacity:1;transform:none}
 .film video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#05080e}
 .film .film-note{margin-top:14px;font-size:14px}
 @media(max-width:700px){.film .film-frame{margin-top:28px;border-radius:12px}}
+/* ---- Coalitie in de rondleiding ---- */
+.mock-coal .mock-head i{background:#41c4b61f;color:#41c4b6}
+.ally-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.ally-chip{display:inline-flex;gap:8px;align-items:baseline;padding:6px 11px;border-radius:9px;background:#ffffff08;border:1px solid #ffffff12;font-size:13px}
+.ally-chip b{color:#41c4b6;font:600 16px var(--serif);letter-spacing:.02em}
+.coal-chat{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:10px}
+.coal-chat li{display:flex;gap:10px;align-items:flex-start}
+.coal-chat p{margin:0;font-size:13px}
+.coal-chat b{display:block;color:#fff;font-weight:600}
+.mock-coal em{font-style:normal;font-size:10.5px;font-weight:800;color:#41c4b6;background:#41c4b61a;padding:1px 6px;border-radius:10px;margin-left:4px;letter-spacing:.03em}
+.ccm-head em{margin:0 4px 0 0}
+.coal-call-mock{border:1px solid #41c4b645;border-radius:11px;padding:12px 14px;background:linear-gradient(135deg,#41c4b612,transparent 70%)}
+.ccm-head{display:flex;justify-content:space-between;gap:10px;margin-bottom:10px}
+.ccm-head b{color:#fff;font-weight:600}
+.ccm-head time{color:#ff9f8f;font-weight:700;font-variant-numeric:tabular-nums}
+.ccm-help{display:flex;gap:10px;align-items:center;margin:12px 0 0;font-size:13px}

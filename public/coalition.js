@@ -253,7 +253,8 @@ export function installCoalition(x) {
         <div class="row">${action}</div></article>`;
     };
     return `<div class="section-title"><h3>${t('coal.shared')}</h3>${own.length ? btn('coal-share-pick', icon('plus') + t('coal.share'), 'small primary', `data-c="${c.id}"`) : ''}</div>
-      ${alerts.length ? alerts.map(card).join('') : `<div class="empty"><b>${t('coal.noShared')}</b>${t('coal.noSharedSub')}</div>`}`;
+      ${alerts.length ? alerts.map(card).join('') : `<div class="empty"><b>${t('coal.noShared')}</b>${t('coal.noSharedSub')}</div>`}
+      ${marksHTML(c)}`;
   }
   function membersHTML(c) {
     const mineRow = c.members.find(m => m.id === c.me) || {};
@@ -390,6 +391,64 @@ export function installCoalition(x) {
     await post({ id: el.dataset.c, action: 'unpledge', target: el.dataset.id });
   };
 
+  // ---------- kaart ----------
+  const markLabel = k => k === 'plek' ? t('coal.mark.plek') : t('mark.' + k);
+  const markTag = k => k === 'gevaar' ? 'alarm' : k === 'doel' ? 'nap' : '';
+  // Gedeelde markeringen van alle coalities, één per plek.
+  function mapMarks() {
+    const seen = new Set(), out = [];
+    for (const c of all()) {
+      for (const m of c.marks || []) {
+        const key = m.x + '|' + m.y;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ ...m, _c: c.id, _name: c.name });
+      }
+    }
+    return out;
+  }
+  const mayUnmark = m => m.from === K.team && (m.mid === S.me || isLead());
+  function mapSvg(on) {
+    const shapes = [], labels = [];
+    if (!enabled || !on) return { shapes, labels };
+    for (const m of mapMarks()) {
+      shapes.push(`<path class="coalmark ${m.kind}" d="M${m.x} ${-m.y - 0.95}l.95 .95-.95 .95-.95-.95z"><title>${esc('[' + (m.tag || '') + '] ' + markLabel(m.kind) + (m.label ? ' · ' + m.label : '') + ' ' + xy(m.x, m.y))}</title></path>`);
+      labels.push(`<text class="lbl coal" data-order="4" x="${m.x}" y="${-m.y}" text-anchor="middle">${esc('[' + (m.tag || '?') + ']')}</text>`);
+    }
+    return { shapes, labels };
+  }
+  function tileInfo(sel) {
+    if (!enabled || !sel) return '';
+    return mapMarks().filter(m => m.x === sel.x && m.y === sel.y).map(m => `<p style="margin-top:8px">${tag(m.tag)} <span class="tag ${markTag(m.kind)}">${esc(markLabel(m.kind))}</span> ${esc(m.label || '')}
+      <span class="muted small">· ${esc(m.who)} · ${esc(m._name)}</span>${mayUnmark(m) ? ' ' + btn('coal-unmark', t('action.remove'), 'small quiet', `data-c="${m._c}" data-id="${esc(m.id)}"`) : ''}</p>`).join('');
+  }
+  function tileAction(sel) {
+    if (!enabled || !sel || !sees() || mapMarks().some(m => m.x === sel.x && m.y === sel.y) || Math.max(Math.abs(sel.x), Math.abs(sel.y)) > 200) return '';
+    return btn('coal-mark', icon('coalitie') + t('coal.markBtn'), '', `data-x="${sel.x}" data-y="${sel.y}"`);
+  }
+  function marksHTML(c) {
+    const items = [...(c.marks || [])].sort((a, b) => b.at - a.at);
+    return `<div class="section-title coal-sub"><h3>${t('coal.onMap')}</h3><a class="btn small" href="#kaart">${icon('kaart')}${t('nav.map')}</a></div>
+      ${items.length ? `<ul class="coal-marks">${items.map(m => `<li>${tag(m.tag)} <span class="tag ${markTag(m.kind)}">${esc(markLabel(m.kind))}</span> ${mapGo(m.x, m.y)} ${esc(m.label || '')} <small class="muted">· ${esc(m.who)}</small>
+        ${mayUnmark(m) ? btn('coal-unmark', icon('dicht'), 'small quiet', `data-c="${c.id}" data-id="${esc(m.id)}" aria-label="${t('action.remove')}"`) : ''}</li>`).join('')}</ul>` : `<p class="muted small">${t('coal.noMarks')}</p>`}`;
+  }
+  A['coal-mark'] = el => {
+    const x = Number(el.dataset.x), y = Number(el.dataset.y);
+    const targets = all().filter(c => c.sees);
+    const kinds = isLead() ? ['doel', 'gevaar', 'plek'] : ['plek'];
+    openForm({
+      title: t('coal.markTitle', { xy: xy(x, y) }), submit: t('action.save'),
+      body: (targets.length > 1 ? fld('f-coal', t('coal.which'), `<select id="f-coal" name="coal">${targets.map(c => opt(c.id, c.name)).join('')}</select>`) : '')
+        + fld('f-kind', t('form.kind'), `<select id="f-kind" name="kind">${kinds.map(k => opt(k, markLabel(k), kinds[0])).join('')}</select>`, t('coal.markHint'))
+        + fld('f-label', t('form.note'), `<input id="f-label" name="label" maxlength="80">`),
+      async onSubmit(fd) {
+        await post({ id: fd.coal || targets[0].id, action: 'mark', x, y, kind: fd.kind, label: fd.label || '' });
+        toast(t('coal.marked'));
+      }
+    });
+  };
+  A['coal-unmark'] = el => post({ id: el.dataset.c, action: 'unmark', target: el.dataset.id });
+
   // ---------- elders in het hoofdkwartier ----------
   function badge() {
     if (!enabled) return 0;
@@ -426,6 +485,6 @@ export function installCoalition(x) {
   if (enabled) setInterval(() => { if (!document.hidden && me().approved) load(); }, 20000);
   document.addEventListener('visibilitychange', () => { if (enabled && !document.hidden && K.loaded) load(); });
 
-  return { load, sharedNote, shareButton, defenseRows, waveRows, externalHelp: ref => external('defense', ref), partnerSection, refreshChat, badge, feed, partnerAids, touched,
+  return { load, mapSvg, tileInfo, tileAction, sharedNote, shareButton, defenseRows, waveRows, externalHelp: ref => external('defense', ref), partnerSection, refreshChat, badge, feed, partnerAids, touched,
     mounted() { const log = $('#coal-log'); if (log) log.scrollTop = log.scrollHeight; } };
 }

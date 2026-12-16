@@ -468,6 +468,14 @@ tr.coal-row td:first-child{box-shadow:inset 3px 0 0 var(--ally)}
 .coal-steps li::before{content:counter(s);grid-row:span 2;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:color-mix(in srgb,var(--ally) 14%,transparent);color:var(--ally);font-weight:800}
 .coal-steps span{color:var(--muted);font-size:14px}
 .coal-tabs{margin-bottom:16px}
+.map .coalmark{fill:color-mix(in srgb,var(--ally) 28%,transparent);stroke:var(--ally);stroke-width:.17}
+.map .coalmark.gevaar{fill:color-mix(in srgb,var(--alarm) 25%,transparent);stroke:var(--alarm)}
+.map .coalmark.plek{fill:none;stroke-dasharray:.3 .18}
+.map .lbl.coal{fill:var(--ally)}
+.coal-sub{margin-top:20px}
+.coal-marks{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:14px}
+.coal-marks li{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.coal-marks .btn{margin-left:auto;padding:4px 8px}
 @media (max-width:700px){
   .coal-invite{grid-template-columns:1fr}
   .coal-alert{grid-template-columns:auto minmax(0,1fr)}

@@ -61,6 +61,10 @@ add('arrival', 'Aankomst {when}', 'Arrival {when}', 'Ankunft {when}', 'Arrivo {w
 add('needDef.mix', 'Nog {n} verdediging', '{n} defense still needed', 'Noch {n} Verteidigung nötig', 'Servono ancora {n} di difesa', 'Faltan {n} de defensa');
 add('needDef.inf', 'Nog {n} verdediging tegen infanterie', '{n} defense against infantry still needed', 'Noch {n} Verteidigung gegen Infanterie nötig', 'Servono ancora {n} di difesa contro la fanteria', 'Faltan {n} de defensa contra infantería');
 add('needDef.cav', 'Nog {n} verdediging tegen cavalerie', '{n} defense against cavalry still needed', 'Noch {n} Verteidigung gegen Kavallerie nötig', 'Servono ancora {n} di difesa contro la cavalleria', 'Faltan {n} de defensa contra caballería');
+add('coalTitle', '{tag} vraagt hulp · {name}', '{tag} needs help · {name}', '{tag} braucht Hilfe · {name}', '{tag} chiede aiuto · {name}', '{tag} pide ayuda · {name}');
+add('coalVia', 'Bondgenoot uit coalitie {name}', 'Ally from coalition {name}', 'Verbündeter aus Koalition {name}', 'Alleato della coalizione {name}', 'Aliado de la coalición {name}');
+add('coalPledged', 'Toezeggingen uit de coalitie: {n}', 'Pledges from the coalition: {n}', 'Zusagen aus der Koalition: {n}', 'Impegni dalla coalizione: {n}', 'Compromisos de la coalición: {n}');
+add('coalHelp', 'Zeg hulp toe in het dashboard onder Coalitie.', 'Pledge help in the dashboard under Coalition.', 'Sag Hilfe im Dashboard unter Koalition zu.', 'Impegna aiuto nella dashboard sotto Coalizione.', 'Compromete ayuda en el panel, en Coalición.');
 add('needUnits', 'Nog {n} verdedigers', '{n} defenders still needed', 'Noch {n} Verteidiger nötig', 'Servono ancora {n} difensori', 'Faltan {n} defensores');
 add('promised', '{n} toegezegde verdedigers', '{n} defenders pledged', '{n} zugesagte Verteidiger', '{n} difensori promessi', '{n} defensores comprometidos');
 add('needCrop', 'Nog {n} graan', '{n} crop still needed', 'Noch {n} Getreide nötig', 'Servono ancora {n} di grano', 'Faltan {n} de cereal');

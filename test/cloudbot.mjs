@@ -16,10 +16,12 @@ const copy=v=>v==null?v:structuredClone(v);
 const conflict=()=>Object.assign(new Error('Iemand heeft net iets gewijzigd. Controleer de nieuwe gegevens en probeer opnieuw.'),{status:409});
 
 function memoryStore() {
-  const teams=new Map(),guilds=new Map();
+  const teams=new Map(),guilds=new Map(),coalitionRows=[];
   let clash=0;
   return {
-    teams,guilds,clash:n=>{clash=n;},
+    teams,guilds,coalitionRows,clash:n=>{clash=n;},
+    coalitionRevs:async id=>coalitionRows.filter(r=>r.alliances.includes(id)).map(r=>({id:r.id,revision:r.revision})),
+    coalitions:async id=>copy(coalitionRows.filter(r=>r.alliances.includes(id))),
     links:async()=>[...guilds.values()].map(g=>copy({guild_id:g.guild_id,alliance_id:g.alliance_id,receipts:g.receipts,status:g.status})),
     revisions:async ids=>new Map(ids.filter(id=>teams.has(id)).map(id=>[id,teams.get(id).revision+':'+teams.get(id).billing_rev])),
     load:async id=>copy(teams.get(id) || null),
@@ -206,6 +208,43 @@ try {
     blockDm=false;
     const self=(await dash(A,memberOf(A))).self;
     assert.ok(!self.dm && self.warning);
+  });
+  await test('hulpvragen van coalitiepartners verschijnen in het verdedigingskanaal en volgen de toezeggingen',async()=>{
+    const {viewer,createCoalition,joinCoalition,act}=await import('../cloud/coalition.mjs');
+    const start=now;
+    const as=(id,user)=>{const team=store.teams.get(id);return viewer(team,member(team.state,team.state.auth[user].memberId));};
+    const bears=store.teams.get(B),bearLead=member(bears.state,bears.state.auth[leaderOf(B)].memberId);
+    const [{id:ref}]=writeState(bears.state,bearLead,[{op:'set',col:'defense',data:{memberId:bearLead.id,vName:'Berenhol',x:4,y:4,arrival:now+7200000,attacker:'Raven',needDef:60000,vs:'inf',status:'open'}}],leaderOf(B)).results;
+    const c={id:'33333333-3333-4333-8333-333333333333',revision:0,...createCoalition(as(B,leaderOf(B)),'Noordfront',now)};
+    joinCoalition(c,as(A,leaderOf(A)),now);
+    const alert=act(c,as(B,leaderOf(B)),{action:'share',kind:'defense',ref},now+1000).id;
+    store.coalitionRows.push(c);
+    now+=21000;
+    await bot.tick();
+    const card=sent.findLast(s=>s.channel===ROOM && /Bea vraagt hulp/.test(title(s.payload)));
+    assert.ok(card && !card.edit,'de hulpvraag van Bears in het kanaal van Wolves');
+    assert.match(text(card.payload),/Nog 60\.000 verdediging tegen infanterie/);
+    assert.match(text(card.payload),/Noordfront/);
+    assert.equal(card.payload.components[0].components[0].style,5,'knop naar de verzamelplaats');
+    const n=sent.length;
+    await bot.tick();
+    assert.equal(sent.length,n,'geen dubbel bericht');
+    act(c,as(A,memberOf(A)),{action:'pledge',alert,data:{fx:-1,fy:0,speed:5,units:500,defInf:20000,defCav:10000,sendAt:now,eta:now+3600000,sent:true}},now+2000);
+    c.revision++;
+    now+=21000;
+    await bot.tick();
+    assert.ok(sent.at(-1).edit && sent.at(-1).id===card.id,'dezelfde kaart bijgewerkt');
+    assert.match(text(sent.at(-1).payload),/Nog 40\.000 verdediging/);
+    // Alleen voor de leiding: dan blijven nieuwe hulpvragen uit de kanalen van Wolves.
+    c.state.members[A].access='leads';
+    act(c,as(B,leaderOf(B)),{action:'unshare',alert},now);
+    c.revision++;
+    now+=21000;
+    await bot.tick();
+    assert.match(title(sent.at(-1).payload),/^Ingetrokken$/,'de kaart sluit als Bears de oproep intrekt');
+    assert.ok(sent.at(-1).edit && sent.at(-1).id===card.id);
+    // Terug naar de echte tijd: de volgende test vergelijkt de proefperiode met de klok.
+    now=start;
   });
   await test('pauzeren, een verlopen abonnement en het wissen van de koppeling stoppen de bot voor die alliantie',async()=>{
     await dash(A,leaderOf(A),{action:'pause'});

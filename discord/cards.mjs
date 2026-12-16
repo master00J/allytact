@@ -110,6 +110,19 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     }
     return message((live?'':L('closed'))+title,text.filter(Boolean).join('\n'),live?buttons:[],live?colors[col]:0x747b83);
   }
+  // Hulpvraag van een coalitiepartner. Wat de eigen leden toezeggen staat in de coalitie, niet hier.
+  function partnerCard(p,live) {
+    if (!p) return message(L('gone'),L('goneP'),[],0x747b83);
+    const a=p.alert,vs=['inf','cav'].includes(a.vs)?a.vs:'mix';
+    const timely=p.pledges.filter(r=>r.eta<=a.arrival && (r.sent || r.sendAt>=now));
+    const got=a.needDef?timely.reduce((n,r)=>n+defenseValue(helpPoints(r,Number(r.tribe) || 0),vs),0):sum(timely,'units');
+    const text=[clean(a.vName)+' '+fmtXY(a),L('arrival',{when:stamp(a.arrival)}),
+      a.needDef?L('needDef.'+vs,{n:N(Math.max(0,a.needDef-got))}):a.needUnits?L('needUnits',{n:N(Math.max(0,a.needUnits-got))}):'',
+      a.needCrop?L('needCrop',{n:N(Math.max(0,a.needCrop-sum(timely,'crop')))}):'',
+      L('coalPledged',{n:N(timely.length)}),L('coalVia',{name:clean(p.coalition,60)}),live?L('coalHelp'):''];
+    const url=sendLink(host,{x:a.x,y:a.y,move:'reinforce',units:[]});
+    return message((live?'':L('closed'))+L('coalTitle',{tag:clean(a.tag,12),name:clean(a.owner || a.who,40)}),text.filter(Boolean).join('\n'),live?gameButton(url,lang):[],live?0x277f78:0x747b83);
+  }
   // Vertrekdorp in het spel (newdid), alleen als het dorp volgens de kaart van dit lid is.
   const did=(id,p)=>{
     const uid=get('members',id)?.uid;
@@ -132,7 +145,7 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     }
     return items.sort((a,b)=>a.time-b.time);
   };
-  const view={lang,L,N,list,get,people,name,s,villages,tasks,current,open,card,report,has,departures,day,time,now,
+  const view={lang,L,N,list,get,people,name,s,villages,tasks,current,open,card,partnerCard,report,has,departures,day,time,now,
     as:l=>viewOf(db,world,now,host,l,views)};
   views.set(lang,view);
   return view;

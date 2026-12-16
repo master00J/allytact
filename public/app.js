@@ -76,7 +76,7 @@ const S = {
   token: CLOUD ? (DEMO ? null : 'account') : store.get('token'), me: null, rev: 0, docs: {}, booted: false, online: true,
   world: null, idx: null, view: 'overzicht', dirty: false,
   map: { cx: 0, cy: 0, span: 60, sel: null, centered: false, mode: 'rel', minPop: 0, idleOnly: false, focus: null, anchor: null, reach: { unit: -1, hours: 2, ox: null, oy: null },
-    layers: { ours: 1, ally: 1, nap: 1, enemy: 1, other: 1, natar: 1, claims: 1, marks: 1, changes: 1, intel: 1, troops: 1 } },
+    layers: { ours: 1, ally: 1, nap: 1, enemy: 1, other: 1, natar: 1, claims: 1, marks: 1, coal: 1, changes: 1, intel: 1, troops: 1 } },
   mini: { cx: 0, cy: 0, span: 46 },
   radius: Number(store.get('radius')) || 25,
   targets: { kind: 'inactive', dist: 25, pop: 'any' }
@@ -853,7 +853,7 @@ V.kaart = () => {
       <label class="mapopt"><input type="checkbox" data-chg="map-idle"${S.map.idleOnly ? ' checked' : ''}>${t('map.idleOnly')}</label>
       ${reachSelects()}
     </div>
-    <div class="layers">${chip('ours', t('map.ours'), 'var(--lapis)')}${chip('ally', t('map.allies'), 'var(--ally)')}${chip('nap', t('map.nap'), 'var(--nap)')}${chip('enemy', t('map.enemies'), 'var(--alarm)')}${chip('other', t('map.others'), 'var(--map-other)')}${chip('natar', t('map.natars'), 'var(--natar)')}${chip('claims', t('map.spots'), 'var(--lapis)')}${chip('marks', t('map.marks'), 'var(--alarm)')}${chip('changes', t('map.changes'), 'var(--chg-new)')}${chip('intel', t('intel.title'), 'var(--intel)')}${chip('troops', t('map.troops'), 'var(--lapis)')}</div>
+    <div class="layers">${chip('ours', t('map.ours'), 'var(--lapis)')}${chip('ally', t('map.allies'), 'var(--ally)')}${chip('nap', t('map.nap'), 'var(--nap)')}${chip('enemy', t('map.enemies'), 'var(--alarm)')}${chip('other', t('map.others'), 'var(--map-other)')}${chip('natar', t('map.natars'), 'var(--natar)')}${chip('claims', t('map.spots'), 'var(--lapis)')}${chip('marks', t('map.marks'), 'var(--alarm)')}${CLOUD ? chip('coal', t('nav.coalition'), 'var(--ally)') : ''}${chip('changes', t('map.changes'), 'var(--chg-new)')}${chip('intel', t('intel.title'), 'var(--intel)')}${chip('troops', t('map.troops'), 'var(--lapis)')}</div>
     ${mapLegend()}
     ${f ? `<div class="mapfocus"><span>${t('map.focus', { name: '<b>' + esc(f.label) + '</b>', n: N(focusCount(f)) })}</span><button class="btn small quiet" type="button" data-act="map-unfocus">${t('map.focusClear')}</button></div>` : ''}
     <div class="mapbox">${mapBox('full')}<div class="mapside"><aside class="panel tile" id="tile">${tileHTML()}</aside><div class="panel" id="mapstats"></div></div></div>
@@ -902,6 +902,7 @@ function tileHTML() {
   }
   if (claim) html += `<p style="margin-top:8px"><span class="tag">${esc(CLAIMT[claim.type] || t('map.spot'))}</span> ${claim.for ? t('map.reserved', { name: '<b>' + esc(mname(claim.for)) + '</b>' }) : t('map.tipFree')}</p>`;
   if (mark) html += `<p style="margin-top:8px"><span class="tag alarm">${esc(MARKT[mark.kind] || '')}</span> ${esc(mark.label || '')}</p>`;
+  html += CO.tileInfo(sel);
   for (const c of placeChanges(S.world?.changes).filter(c => c.x === sel.x && c.y === sel.y)) {
     html += `<p style="margin-top:8px"><span class="tag ${c.type === 'gone' ? 'alarm' : c.type === 'owner' ? '' : 'grow'}">${t('map.changes')}</span> ${esc(t('map.chg.' + c.type, { name: c.type === 'owner' ? c.otherName || '' : c.name || '', village: c.village || '' }))}</p>`;
   }
@@ -927,6 +928,7 @@ function tileHTML() {
   if (!v && !claim && Math.max(Math.abs(sel.x),Math.abs(sel.y)) <= 200) acts.push(`<button class="btn primary" type="button" data-act="claim-new">${t('action.reserve')}</button>`);
   if (v && !m && !v.aid && v.tid !== 5 && !list('recruits').some(r => Number(r.uid) === v.uid)) acts.push(`<button class="btn" type="button" data-act="rec-add" data-uid="${v.uid}">${t('action.recruitList')}</button>`);
   if (canCreate('marks') && !mark) acts.push(`<button class="btn" type="button" data-act="mark-new">${t('action.mark')}</button>`);
+  acts.push(CO.tileAction(sel));
   if (canCreate('ops') && v && !m) acts.push(`<button class="btn" type="button" data-act="op-new" data-x="${sel.x}" data-y="${sel.y}">${t('action.opOnTarget')}</button>`);
   if (v && m && m.id === S.me) acts.push(`<button class="btn alarm" type="button" data-act="def-new" data-x="${sel.x}" data-y="${sel.y}">${t('action.reportHere')}</button>`);
   if (v && !m) acts.push(`<button class="btn" type="button" data-act="map-focus" ${v.aid ? `data-aid="${v.aid}">${esc(t('map.focusAlly', { tag: v.tag }))}` : `data-uid="${v.uid}">${t('map.focusPlayer')}`}</button>`);
@@ -1037,6 +1039,10 @@ function mapContent(rel, kind) {
       labels.push(`<text class="lbl" data-order="2" x="${o.tx}" y="${-o.ty}" text-anchor="middle">${esc(o.name)}</text>`);
     }
   }
+  // Gedeelde markeringen van coalitiepartners.
+  const shared = CO.mapSvg(L.coal || !full);
+  out.push(...shared.shapes);
+  labels.push(...shared.labels);
   for (const d of openDefense()) {
     if (d.ax !== '' && d.ax != null && d.ay !== '' && d.ay != null) out.push(`<line class="atk" x1="${d.ax}" y1="${-d.ay}" x2="${d.x}" y2="${-d.y}"/>`);
     out.push(`<circle class="ring" cx="${d.x}" cy="${-d.y}" r="1.2"/>`);
