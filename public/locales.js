@@ -2,6 +2,8 @@
 import { registerUi } from './locales-ui.js';
 import { registerRest } from './locales-rest.js';
 import { registerCoalition } from './locales-coalition.js';
+import { registerWorld, registerWorldView } from './locales-world.js';
+import { registerTools, registerArtefacts } from './locales-tools.js';
 const catalogs = { nl: {}, en: {}, de: {}, it: {}, es: {} };
 function add(key, nl, en, de, it, es) {
   catalogs.nl[key] = nl;
@@ -663,4 +665,8 @@ add('step.grow.p', 'Elk niveau geeft ruimte aan drie extra leden, tot 60.', 'Eac
 registerUi(add);
 registerRest(add);
 registerCoalition(add);
+registerWorld(add);
+registerWorldView(add);
+registerTools(add);
+registerArtefacts(add);
 export { catalogs };

@@ -1,6 +1,7 @@
 // Een losse, vluchtige oefenwereld. Geen kaartdownload, geen database of accounts van de echte alliantie.
 import { troopFields, UNIT_CLASS, dist, estimateTrip, defensePoints } from './public/calc.js';
 import { viewer, createCoalition, joinCoalition, act } from './cloud/coalition.mjs';
+import { worldTotals } from './world.mjs';
 function sampleUnits(tribe, i) {
   const u = Array(10).fill(0), cls = UNIT_CLASS[tribe] || [];
   const find = role => cls.findIndex(c => c === role);
@@ -17,7 +18,7 @@ function sampleUnits(tribe, i) {
 }
 // Teksten van de oefenwereld per taal. Namen van spelers en de meeste dorpen zijn overal gelijk.
 const TEXT = {
-  nl: {sup:'Artefact in Lugdunum',supNote:'Elke dag graan voor de verdedigers rond het artefact.',intelNote:'Muur hersteld na onze laatste aanval.',
+  nl: {natar:'Natarenvesting',artBoots:'Laarzen van de titanen',artEyes:'Ogen van de havik',artNote:'Schatkamer niveau 10 staat klaar in Vindobona.',watchNote:'Viel Luna twee keer aan deze week.',sup:'Artefact in Lugdunum',supNote:'Elke dag graan voor de verdedigers rond het artefact.',intelNote:'Muur hersteld na onze laatste aanval.',
     village:'Dorp',player:'Speler',field:'Veldzicht',north:'Noordwal',fort:'Het Fort',valley:'Vallei',tower:'Zwarte Toren',source:'Lokale oefenwereld',
     note:'Graag hulp tot na de derde golf.',help:'450 Druideruiters',op:'Operatie Dageraad',reason:'Uitbouw ambassade',
     annTitle:'Nachtwacht in het westen',annBody:'Geef vóór vanavond door wie de wacht kan overnemen. Zet ook je sitter in je profiel.',
@@ -25,7 +26,7 @@ const TEXT = {
     event:'Alliantieraad',place:'Alliantiechat',eventNote:'Bespreking van het westfront en nieuwe dorpen.',
     poll:'Waar stichten we de volgende dorpen?',options:['Noordwest','Zuidwest','Rond de hoofdstad'],
     q:'Wie kan er vanavond bij de raad zijn?',a:'Ik ben erbij. Ik zet de laatste aantallen klaar.',lead:'Laten we de verdeling van de nachtwacht afstemmen.'},
-  en: {sup:'Artifact in Lugdunum',supNote:'Crop every day for the defenders around the artifact.',intelNote:'Wall rebuilt after our last attack.',
+  en: {natar:'Natar stronghold',artBoots:'Boots of the titans',artEyes:'Eyes of the hawk',artNote:'Treasury level 10 is ready in Vindobona.',watchNote:'Attacked Luna twice this week.',sup:'Artifact in Lugdunum',supNote:'Crop every day for the defenders around the artifact.',intelNote:'Wall rebuilt after our last attack.',
     village:'Village',player:'Player',field:'Fieldview',north:'Northwall',fort:'The Fort',valley:'Valley',tower:'Black Tower',source:'Local practice world',
     note:'Please help until after the third wave.',help:'450 Druidriders',op:'Operation Dawn',reason:'Embassy upgrade',
     annTitle:'Night watch in the west',annBody:'Before tonight, tell us who can take over the watch. Also add your sitter to your profile.',
@@ -33,7 +34,7 @@ const TEXT = {
     event:'Alliance council',place:'Alliance chat',eventNote:'Discussing the western front and new villages.',
     poll:'Where do we settle our next villages?',options:['North-west','South-west','Around the capital'],
     q:'Who can make the council tonight?',a:'I’ll be there. I’ll have the latest numbers ready.',lead:'Let’s agree on how we split the night watch.'},
-  de: {sup:'Artefakt in Lugdunum',supNote:'Jeden Tag Getreide für die Verteidiger am Artefakt.',intelNote:'Mauer nach unserem letzten Angriff wieder aufgebaut.',
+  de: {natar:'Natarenfeste',artBoots:'Stiefel der Titanen',artEyes:'Augen des Falken',artNote:'Schatzkammer Stufe 10 steht in Vindobona bereit.',watchNote:'Hat Luna diese Woche zweimal angegriffen.',sup:'Artefakt in Lugdunum',supNote:'Jeden Tag Getreide für die Verteidiger am Artefakt.',intelNote:'Mauer nach unserem letzten Angriff wieder aufgebaut.',
     village:'Dorf',player:'Spieler',field:'Feldblick',north:'Nordwall',fort:'Die Feste',valley:'Tal',tower:'Schwarzer Turm',source:'Lokale Übungswelt',
     note:'Bitte helft bis nach der dritten Welle.',help:'450 Druidenreiter',op:'Operation Morgenrot',reason:'Ausbau der Botschaft',
     annTitle:'Nachtwache im Westen',annBody:'Sagt bis heute Abend, wer die Wache übernehmen kann. Tragt auch euren Sitter im Profil ein.',
@@ -41,7 +42,7 @@ const TEXT = {
     event:'Allianzrat',place:'Allianzchat',eventNote:'Besprechung der Westfront und neuer Dörfer.',
     poll:'Wo gründen wir die nächsten Dörfer?',options:['Nordwesten','Südwesten','Rund um die Hauptstadt'],
     q:'Wer kann heute Abend beim Rat sein?',a:'Ich bin dabei. Ich bereite die neuesten Zahlen vor.',lead:'Lasst uns die Einteilung der Nachtwache abstimmen.'},
-  it: {sup:'Artefatto a Lugdunum',supNote:'Grano ogni giorno per i difensori intorno all’artefatto.',intelNote:'Mura ricostruite dopo il nostro ultimo attacco.',
+  it: {natar:'Roccaforte Natar',artBoots:'Stivali dei titani',artEyes:'Occhi del falco',artNote:'Camera del tesoro livello 10 pronta a Vindobona.',watchNote:'Ha attaccato Luna due volte questa settimana.',sup:'Artefatto a Lugdunum',supNote:'Grano ogni giorno per i difensori intorno all’artefatto.',intelNote:'Mura ricostruite dopo il nostro ultimo attacco.',
     village:'Villaggio',player:'Giocatore',field:'Vistacampo',north:'Muronord',fort:'Il Forte',valley:'Valle',tower:'Torre Nera',source:'Mondo di prova locale',
     note:'Aiutateci fino a dopo la terza ondata.',help:'450 Cavalieri druidi',op:'Operazione Aurora',reason:'Potenziamento ambasciata',
     annTitle:'Guardia notturna a ovest',annBody:'Entro stasera dite chi può prendere il turno di guardia. Inserite anche il vostro sitter nel profilo.',
@@ -49,7 +50,7 @@ const TEXT = {
     event:'Consiglio dell’alleanza',place:'Chat dell’alleanza',eventNote:'Discussione sul fronte ovest e sui nuovi villaggi.',
     poll:'Dove fondiamo i prossimi villaggi?',options:['Nord-ovest','Sud-ovest','Intorno alla capitale'],
     q:'Chi può esserci stasera al consiglio?',a:'Ci sono. Preparo gli ultimi numeri.',lead:'Mettiamoci d’accordo sui turni della guardia notturna.'},
-  es: {sup:'Artefacto en Lugdunum',supNote:'Cereal cada día para los defensores del artefacto.',intelNote:'Muralla reconstruida tras nuestro último ataque.',
+  es: {natar:'Fortaleza natar',artBoots:'Botas de los titanes',artEyes:'Ojos del halcón',artNote:'El tesoro de nivel 10 está listo en Vindobona.',watchNote:'Atacó a Luna dos veces esta semana.',sup:'Artefacto en Lugdunum',supNote:'Cereal cada día para los defensores del artefacto.',intelNote:'Muralla reconstruida tras nuestro último ataque.',
     village:'Aldea',player:'Jugador',field:'Vistacampo',north:'Muronorte',fort:'El Fuerte',valley:'Valle',tower:'Torre Negra',source:'Mundo de práctica local',
     note:'Ayudad hasta después de la tercera oleada, por favor.',help:'450 Jinetes druidas',op:'Operación Alba',reason:'Ampliación de la embajada',
     annTitle:'Guardia nocturna en el oeste',annBody:'Antes de esta noche, decid quién puede relevar la guardia. Poned también a vuestro sitter en el perfil.',
@@ -100,6 +101,8 @@ export function seedDemo(put, lang = 'nl') {
     else if (i%4===1) growth[1000+i]={d1:4+i%25,still:0};
   }
   villages.push([18,-6,2,900,T.tower,900,'Raven',11,'RAV',850,1]);
+  // Natarendorpen: daar verschijnen de artefacten.
+  for (const [i,[x,y]] of [[25,-3],[-4,-27],[33,-18]].entries()) if (!villages.some(v => v[0]===x && v[1]===y)) villages.push([x,y,5,950+i,T.natar+(i?' '+(i+1):''),1,'Natars',0,'',640-i*40,0]);
   for (const [i,tag] of ['RAV','NOVA','SOL'].entries()) add('diplo','dip'+i,{tag,aid:11+i,status:['vijand','bondgenoot','nap'][i],contact:['Raven','Felix','Helios'][i],since:date(-5),review:date(3+i)},'finn');
   add('defense','alarm',{memberId:'luna',x:8,y:-2,vName:T.field,attacker:'Raven',ax:18,ay:-6,arrival:now+84*min,kind:'echt',waves:3,need:'beide',needDef:120000,vs:'inf',needCrop:6500,status:'open',note:T.note},'luna',8*min);
   add('defense_resp','hulp',{callId:'alarm',memberId:'ida',fx:10,fy:-10,fromName:'Lugdunum',unit:'Druideruiter',speed:16,troops:T.help,units:450,defInf:51750,defCav:24750,crop:0,sent:true,sendAt:now-3*min,eta:now+28*min},'ida',3*min);
@@ -133,7 +136,31 @@ export function seedDemo(put, lang = 'nl') {
   const change = (type,v,old) => ({type,x:v[0],y:v[1],village:v[4],uid:v[5],name:v[6],aid:v[7],tag:v[8],...(old?{otherUid:old[5],otherName:old[6],otherAid:old[7],otherTag:old[8]}:{})});
   const changes = [change('new',at(305)),change('new',at(317)),change('owner',at(324),at(900)),change('alliance',at(330),at(331))];
   for (let x=-30;x<=30;x++) if (!villages.some(v => v[0]===x && v[1]===-20)) { changes.push({type:'gone',x,y:-20,village:T.village+' 999',uid:1999,name:T.player+' 999',aid:0,tag:''}); break; }
-  return {fetchedAt:now,source:T.source,villages,growth,historyDays:4,changes};
+  // Volglijst en artefactplanner.
+  add('watch','wRaven',{kind:'player',uid:900,label:'Raven',note:T.watchNote},'finn',2*day);
+  add('watch','wRav',{kind:'ally',aid:11,label:'[RAV]'},'max',day);
+  add('artefacts','laarzen',{name:T.artBoots,size:'klein',effect:'snelheid',x:25,y:-3,vName:T.natar,player:'Natars',status:'gepland',assignee:'max',note:T.artNote},'max',5*hour);
+  add('artefacts','ogen',{name:T.artEyes,size:'groot',effect:'oog',x:33,y:-18,vName:T.natar+' 3',player:'Natars',status:'open',assignee:'',note:''},'max',3*hour);
+  return {fetchedAt:now,day:date(0),source:T.source,villages,growth,historyDays:14,changes,hist:demoHistory(villages,changes,date,at)};
+}
+
+// Twee weken wereldgeschiedenis voor de oefenwereld: rustig groeiende totalen, alliantiecijfers van
+// gisteren en een week terug, en een handvol veroveringen tussen de allianties.
+function demoHistory(villages, changes, date, at) {
+  const now = worldTotals(villages);
+  const trend = [];
+  for (let i = 13; i >= 1; i--) trend.push([date(-i), now.villages - Math.round(i * 2.5), now.players - Math.round(i * 0.6), now.alliances, now.pop - i * 1450 - (i % 3) * 120]);
+  const grow = { 7: [210, 1, 1240, 4], 11: [-90, 0, 380, 2], 12: [150, 1, 610, 3], 13: [40, 0, -260, -1] };
+  const allyHist = {};
+  for (const [aid, a] of Object.entries(now.allies)) {
+    const g = grow[aid] || [0, 0, 0, 0];
+    allyHist[aid] = [a[0] - g[0], a[1] - g[1], a[0] - g[2], a[1] - g[3]];
+  }
+  const row = (d, v, by, from) => [date(-d), v[0], v[1], v[4], by[5], by[6], by[7], by[8], from[5], from[6], from[7], from[8]];
+  const legs = villages.filter(v => v[8] === 'LEG'), rav = villages.filter(v => v[8] === 'RAV'), nova = villages.filter(v => v[8] === 'NOVA'), sol = villages.filter(v => v[8] === 'SOL');
+  const conquests = changes.filter(c => c.type === 'owner').map(c => [date(0), c.x, c.y, c.village, c.uid, c.name, c.aid, c.tag, c.otherUid, c.otherName, c.otherAid, c.otherTag]);
+  conquests.push(row(2, nova[3], nova[3], sol[2]), row(3, legs[9], legs[9], rav[4]), row(5, rav[6], rav[6], nova[5]), row(5, rav[7], rav[7], nova[8]), row(9, sol[4], sol[4], rav[9]));
+  return { trend, allyHist, weekFrom: date(-7), conquests };
 }
 
 // Coalitie in de oefenwereld: Legio Aurea werkt samen met Nova Ordo [NOVA]. Opgebouwd met

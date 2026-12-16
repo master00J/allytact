@@ -90,6 +90,53 @@ try {
   assert.match(png.suggestedFilename(),/^allytact-.*\.png$/);
   await page.selectOption('[data-chg=map-mode]','rel');
   await page.click('[data-act=map-unfocus]');
+  // Kaart als grasland: linialen, sprong naar coördinaten, huizen dichtbij, tooltip en grote kaart.
+  assert.ok(await page.locator('.ruler.rx span').count()>2 && await page.locator('.ruler.ry span').count()>2,'coordinate rulers');
+  await page.fill('.mapjump [name=x]','12');
+  await page.fill('.mapjump [name=y]','-7');
+  await page.click('.mapjump button[type=submit]');
+  await page.waitForFunction(()=>/12\|-7/.test(document.getElementById('tile')?.textContent || ''));
+  await page.waitForSelector('#map-full.near use.hut');
+  assert.ok(await page.locator('#map-full use.hut').count()>3,'villages drawn as houses when zoomed in');
+  const box=await page.locator('#map-full').boundingBox();
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  await page.waitForSelector('.maptip:not([hidden])');
+  assert.match(await page.innerText('.maptip'),/\(12\|-7\)|Castrum/);
+  await page.click('[data-act=map-full]');
+  await page.waitForSelector('.mapbox.big');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.mapbox:not(.big)');
+  // Wereld: statistieken, veroveringen, alliantieprofiel en volglijst.
+  await page.click('#tabs a[href="#wereld"]');
+  await page.waitForSelector('.stats4 .stat');
+  assert.equal(await page.locator('.stats4 .stat').count(),4);
+  assert.match(await page.innerText('.stats4'),/sinds gisteren/);
+  await page.click('.wtabs [data-tab=conquests]');
+  assert.match(await page.innerText('main'),/Veldzicht II/);
+  await page.click('.wtabs [data-tab=allies]');
+  await page.fill('[data-form=w-find] [name=q]','[SOL]');
+  await page.press('[data-form=w-find] [name=q]','Enter');
+  await page.waitForFunction(()=>/\[SOL\]/.test(document.querySelector('.section-title h2')?.textContent || ''));
+  await page.click('[data-act=w-follow][data-kind=ally]');
+  await page.waitForSelector('.tag.grow');
+  await page.click('.wtabs [data-tab=watch]');
+  await page.waitForFunction(()=>document.querySelectorAll('.wcard').length===3);
+  assert.match(await page.innerText('main'),/Raven verloor/);
+  // Rekenhulp: reistijd en tegenaanval vanuit de verdedigingsoproep.
+  await page.click('#tabs a[href="#rekenhulp"]');
+  await page.fill('form[data-tool] [name=to]','18|-6');
+  await page.waitForFunction(()=>document.querySelectorAll('#tool-out tbody tr').length===10);
+  await page.click('.wtabs [data-tab=counter]');
+  const call=await page.$$eval('form[data-tool] [name=call] option',os=>os.map(o=>o.value).filter(Boolean)[0]);
+  await page.selectOption('form[data-tool] [name=call]',call);
+  await page.waitForSelector('#tool-out [data-act=tool-counter-op]');
+  assert.equal(await page.inputValue('form[data-tool] [name=enemy]'),'18|-6');
+  await page.click('.wtabs [data-tab=build]');
+  assert.match(await page.innerText('#tool-out'),/7\.340/,'main building 0→10 costs 7,340 in total');
+  // Artefacten in de aanvalspagina.
+  await page.click('#tabs a[href="#aanvallen"]');
+  await page.waitForSelector('[data-act=art-edit]');
+  assert.ok(await page.locator('[data-act=art-op]').count()>=2);
   // Coalitie: chat met de partner, gedeelde oproepen, hulp aan de partner en rechten per rol.
   await page.click('#tabs a[href="#coalitie"]');
   await page.waitForSelector('.coal-ally');

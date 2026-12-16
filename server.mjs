@@ -1,4 +1,4 @@
-import { worldHost, retrieveMap, growth } from './world.mjs';
+import { worldHost, retrieveMap, growth, recordHistory, worldHistory } from './world.mjs';
 export { worldHost, parseMapSql } from './world.mjs';
 // Alliantietool – lokale server. Alleen de optionele Discord-koppeling vereist discord.js.
 // Serveert de webapp, bewaart gedeelde gegevens in data/db.json en leest de openbare kaart (map.sql) van de wereld.
@@ -196,11 +196,13 @@ async function fetchWorld(villages) {
   hist.days[worldDay()] = snap;
   const keep = Object.keys(hist.days).sort().slice(-21);
   hist.days = Object.fromEntries(keep.map(k => [k, hist.days[k]]));
-  await fs.writeFile(histFile, JSON.stringify(hist));
   const day = worldDay(), newDay = world?.day !== day;
   const changes = newDay ? mapChanges(world?.villages,villages) : world.changes || [];
   const compareDay = newDay ? world?.day : world.compareDay;
-  const next = { fetchedAt:Date.now(), source:new URL(WORLD_URL).host, day, compareDay, changes, villages, ...g };
+  recordHistory(hist, villages, day, changes, newDay);
+  await fs.writeFile(histFile, JSON.stringify(hist));
+  const hist14 = worldHistory(hist, day, n => worldDay(Date.now() - n * 86400000));
+  const next = { fetchedAt:Date.now(), source:new URL(WORLD_URL).host, day, compareDay, changes, villages, ...g, hist: hist14 };
   const file = path.join(DATA,'world.json');
   await fs.writeFile(file+'.tmp',JSON.stringify(next));
   await fs.rename(file+'.tmp',file);

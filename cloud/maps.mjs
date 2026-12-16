@@ -1,7 +1,7 @@
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { gameDay, mapChanges, rosterPlan } from '../public/insights.js';
 import { LEADS } from '../public/policy.js';
-import { worldHost, retrieveMap, growth } from '../world.mjs';
+import { worldHost, retrieveMap, growth, recordHistory, worldHistory } from '../world.mjs';
 import { applyOps, requireThat } from '../domain.mjs';
 import { member } from './workspace.mjs';
 import { result, requireAccess, saveTeam } from './db.mjs';
@@ -34,6 +34,8 @@ async function dayMap(db,host,offset,force) {
   };
   history.days[day] = Object.fromEntries(Object.entries(world.growth).map(([id,v])=>[id,v.pop]));
   for (const key of Object.keys(history.days).sort().slice(0,-21)) delete history.days[key];
+  recordHistory(history,villages,day,world.changes,old?.day!==day);
+  world.hist = worldHistory(history,day,n=>dayAt(Date.now()-n*86400000));
   const snapshot = gzipSync(JSON.stringify({world,history})).toString('base64');
   await result(db.from('day_maps').upsert({source,fetched_at:world.fetchedAt,snapshot}));
   return world;

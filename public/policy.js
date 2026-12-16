@@ -14,7 +14,8 @@ export const RULES = {
   claims: rule(), marks: rule(LEADS, attack), recruits: rule('all', diplo),
   donations: rule(), events: rule(LEADS), polls: rule(LEADS), messages: rule(), responses: rule('all', []),
   troops: rule('all', COMMAND),
-  intel: rule('all', COMMAND), supply: rule(defense, defense), supply_route: rule('all', defense)
+  intel: rule('all', COMMAND), supply: rule(defense, defense), supply_route: rule('all', defense),
+  watch: rule('all', LEADS), artefacts: rule(attack, attack)
 };
 export const LABELS = {
   members: 'Lid', settings: 'Instellingen', announcements: 'Aankondiging', tasks: 'Taak',
@@ -22,8 +23,12 @@ export const LABELS = {
   resreq: 'Verzoek', respledge: 'Toezegging', diplo: 'Diplomatie', goals: 'Doel',
   claims: 'Plek', marks: 'Markering', recruits: 'Kandidaat', events: 'Afspraak',
   donations: 'Bijdrage', polls: 'Stemming', messages: 'Bericht', responses: 'Reactie', troops: 'Troepenopgave',
-  intel: 'Inlichting', supply: 'Bevoorrading', supply_route: 'Handelsroute'
+  intel: 'Inlichting', supply: 'Bevoorrading', supply_route: 'Handelsroute', watch: 'Volglijst', artefacts: 'Artefact'
 };
+// Artefacten: klein (één dorp), groot (alle dorpen) of uniek; de werking zoals in de schatkamer.
+export const ARTEFACT_SIZES = ['klein', 'groot', 'uniek'];
+export const ARTEFACT_EFFECTS = ['bouw', 'snelheid', 'oog', 'graan', 'training', 'opslag', 'verwarring', 'dwaas', 'plan'];
+export const ARTEFACT_STATUS = ['open', 'gepland', 'veroverd'];
 // Handelsroutes (Gold Club): het spel kent deze herhalingen in uren, en één tot drie leveringen per keer.
 export const ROUTE_EVERY = [1, 2, 3, 4, 6, 8, 12, 24];
 // Travian staat routes alleen toe naar eigen dorpen en naar wereldwonder- of artefactdorpen van de alliantie of confederatie.

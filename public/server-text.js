@@ -5,6 +5,10 @@ const ORDER = ['nl', 'en', 'de', 'it', 'es'];
 export const SERVER_TEXT = [
   // domain.mjs
   ['Je rol mag dit niet wijzigen.', 'Your role cannot change this.', 'Deine Rolle darf das nicht ändern.', 'Il tuo ruolo non può modificarlo.', 'Tu rol no puede cambiar esto.'],
+  ['Kies een speler of alliantie om te volgen.', 'Choose a player or alliance to follow.', 'Wähle einen Spieler oder eine Allianz zum Beobachten.', 'Scegli un giocatore o un’alleanza da seguire.', 'Elige un jugador o una alianza para seguir.'],
+  ['Deze speler of alliantie staat al op de volglijst.', 'This player or alliance is already on the watchlist.', 'Dieser Spieler oder diese Allianz steht schon auf der Beobachtungsliste.', 'Questo giocatore o alleanza è già nella lista da seguire.', 'Este jugador o alianza ya está en la lista de seguimiento.'],
+  ['Kies een geldige grootte, werking en status.', 'Choose a valid size, effect and status.', 'Wähle eine gültige Größe, Wirkung und einen gültigen Status.', 'Scegli dimensione, effetto e stato validi.', 'Elige un tamaño, efecto y estado válidos.'],
+  ['Dit dorp staat al in de artefactplanner.', 'This village is already in the artefact planner.', 'Dieses Dorf steht schon im Artefaktplaner.', 'Questo villaggio è già nel pianificatore di artefatti.', 'Esta aldea ya está en el planificador de artefactos.'],
   ['Ongeldige invoer.', 'Invalid input.', 'Ungültige Eingabe.', 'Input non valido.', 'Entrada no válida.'],
   ['Onbekend veld {k}.', 'Unknown field {k}.', 'Unbekanntes Feld {k}.', 'Campo sconosciuto {k}.', 'Campo desconocido {k}.'],
   ['Ongeldige waarde voor {k}.', 'Invalid value for {k}.', 'Ungültiger Wert für {k}.', 'Valore non valido per {k}.', 'Valor no válido para {k}.'],

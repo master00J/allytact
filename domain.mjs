@@ -1,4 +1,4 @@
-import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, ROUTE_EVERY, SUPPLY_KINDS, allowed, editable, visible } from './public/policy.js';
+import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, ROUTE_EVERY, SUPPLY_KINDS, ARTEFACT_SIZES, ARTEFACT_EFFECTS, ARTEFACT_STATUS, allowed, editable, visible } from './public/policy.js';
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('');
 export const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{2,40}$/.test(id) && !(id in Object.prototype);
@@ -32,7 +32,11 @@ const fields = {
   // Wat een rapport over een dorp buiten de alliantie liet zien: troepen thuis of het aanvallende leger.
   intel: 'x y vName player uid tribe kind side seen u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero extra wood clay iron crop wall note',
   supply: 'name x y vName kind note status wood clay iron crop',
-  supply_route: 'supplyId memberId fromName fx fy wood clay iron crop hour minute times every mode active'
+  supply_route: 'supplyId memberId fromName fx fy wood clay iron crop hour minute times every mode active',
+  // Volglijst: spelers en allianties waarvan de dagkaart veranderingen laat zien.
+  watch: 'kind uid aid label note',
+  // Artefactplanner: artefacten op de wereld, wie ze houdt en wie de verovering voorbereidt.
+  artefacts: 'name size effect x y vName player status assignee note'
 };
 const numbers = new Set(('amount uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every').split(' '));
 const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active']);
@@ -291,6 +295,18 @@ export function applyOps(db, me, ops) {
       requireThat(SUPPLY_KINDS.includes(next.kind) && ['actief','gestopt'].includes(next.status), 'Kies een wereldwonder- of artefactdorp.');
       requireThat(res.every(k => int(next[k] ?? 0)), 'Vul hele aantallen in vanaf nul.');
       unique(r => r.x === next.x && r.y === next.y, 'Dit dorp heeft al een bevoorrading.');
+    }
+    if (c === 'watch') {
+      requireThat(next.kind === 'player' ? int(next.uid, 1) && next.aid == null : next.kind === 'ally' && int(next.aid, 1) && next.uid == null, 'Kies een speler of alliantie om te volgen.');
+      text('label', 40);
+      unique(r => r.kind === next.kind && (next.kind === 'player' ? r.uid === next.uid : r.aid === next.aid), 'Deze speler of alliantie staat al op de volglijst.');
+    }
+    if (c === 'artefacts') {
+      text('name', 60); position();
+      next.status ??= 'open';
+      requireThat(ARTEFACT_SIZES.includes(next.size) && ARTEFACT_STATUS.includes(next.status) && (next.effect == null || ARTEFACT_EFFECTS.includes(next.effect)), 'Kies een geldige grootte, werking en status.');
+      if (next.assignee) requireThat(person(next.assignee), 'Kies een toegelaten lid.');
+      unique(r => r.x === next.x && r.y === next.y, 'Dit dorp staat al in de artefactplanner.');
     }
     if (c === 'supply_route') {
       const p = get('supply', next.supplyId)?.data;

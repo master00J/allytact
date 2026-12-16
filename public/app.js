@@ -3,9 +3,13 @@ import { ROLES, LEADS, ROUTE_EVERY, allowed, editable } from './policy.js';
 import { parseReport } from './reports.js';
 import { installTeam } from './team.js';
 import { installCoalition } from './coalition.js';
+import { installWorld } from './worldview.js';
+import { installTools } from './toolsview.js';
+import { installArtefacts } from './artefacts.js';
 import { unitArt } from './unit-art.js';
 import { findTargets, TARGET_KINDS } from './insights.js';
 import { MAP_MODES, ACTIVITY, MAP_TRIBES, allyColors, villageClass, villageSize, shown as mapShown, matches, viewStats, placeChanges, forceKind, TROOP_STALE_MS } from './mapview.js';
+import { mapDefs, hutMarkup, rulerTicks, NEAR_PX } from './mapart.js';
 import { t, tn, onLang, setLang, langPicker, labeled, tribeLabel, roleLabel, applyDom, serverText, numberLocale } from './i18n.js';
 const CLOUD = globalThis.allytact;
 const DEMO = /^\/demo(\/|$)/.test(location.pathname);
@@ -25,6 +29,8 @@ const store = {
 const IC = {
   coalitie: '<path d="M8.5 3l5.5 2.2v4.6c0 3.4-2.3 6-5.5 7-3.2-1-5.5-3.6-5.5-7V5.2z"/><path d="M16.5 8.2l4.5 1.8v4.4c0 3.4-2.3 6-5.5 7-1.5-.5-2.8-1.3-3.7-2.4"/>',
   rapport:'<path d="M3 20h18M5 16v-4m6 4V8m6 8V5M4 8l6-5 5 1 5-2"/>',
+  wereld: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 3.8 5.7 3.8 9s-1.2 6.3-3.8 9c-2.6-2.7-3.8-5.7-3.8-9S9.4 5.7 12 3z"/>',
+  rekenhulp: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8.5 11h1M11.5 11h1M14.5 11h1M8.5 14h1M11.5 14h1M14.5 14h1M8.5 17h1M11.5 17h4"/>',
   agenda: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18M7 15h2m4 0h3"/>',
   troepen: '<path d="M4 13V9a8 8 0 0116 0v4M2 13h20m-17 1v5l5 3v-6m9-2v5l-5 3v-6M12 2v7"/>',
   overleg: '<path d="M3 4h15v11H9l-5 4v-4H3zM8 8h6m-6 3h4m9-3v11h-2v3l-5-3h-4"/>',
@@ -53,6 +59,7 @@ const IC = {
   mij: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
   download: '<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>',
   dicht: '<path d="M6 6l12 12M18 6L6 18"/>',
+  scherm: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   kopie: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'
 };
 const icon = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
@@ -374,17 +381,20 @@ function badges() {
     discord:role()==='leider'?S.discordPending || 0:0,
     grondstoffen: openReqs().length,
     prikbord: myTasks().length + T.unread().length, overleg: T.newMessages(),
-    coalitie: CO.badge()
+    coalitie: CO.badge(),
+    wereld: WV.badge()
   };
 }
 
 // ---------- weergave ----------
 const VIEW_KEYS = [
   ['overzicht','nav.overview'],['agenda','nav.agenda'],['prikbord','nav.board'],['overleg','nav.chat'],
-  ['verdediging','nav.defense'],['aanvallen','nav.attacks'],['troepen','nav.troops'],['kaart','nav.map'],
+  ['verdediging','nav.defense'],['aanvallen','nav.attacks'],['troepen','nav.troops'],['kaart','nav.map'],['wereld','nav.world'],['rekenhulp','nav.tools'],
   ['leden','nav.members'],['grondstoffen','nav.resources'],['diplomatie','nav.diplo'],['coalitie','nav.coalition'],['doelen','nav.goals'],['rapport','nav.report'],['discord','nav.discord'],['beheer','nav.log']
 ];
 const VIEWS = () => VIEW_KEYS.map(([k, key]) => [k, t(key)]);
+// Kopjes in het menu: hoofdkwartier, operaties en alliantie beginnen bij deze pagina's.
+const NAV_GROUPS = { overzicht: 'nav.hqGroup', verdediging: 'nav.opsGroup', leden: 'nav.allyGroup' };
 // Coalities verbinden allianties online; de lokale Windows-versie kent er maar één.
 const availableViews = () => VIEWS().filter(([k]) => (!CLOUD || CLOUD.discord || k!=='discord') && (CLOUD || k!=='coalitie') && (k !== 'beheer' || role() === 'leider'));
 const BOTTOM = ['overzicht','agenda','verdediging','overleg'];
@@ -415,7 +425,7 @@ function renderNav() {
   const show = S.token && me().approved;
   const b = show ? badges() : {};
   $('#tabs').innerHTML = show ? availableViews().map(([k,l],i) =>
-    (i%4 === 0 && i < 12 ? `<small>${[t('nav.hqGroup'),t('nav.opsGroup'),t('nav.allyGroup')][i/4]}</small>` : '') +
+    (NAV_GROUPS[k] ? `<small>${t(NAV_GROUPS[k])}</small>` : '') +
     `<a href="#${k}"${S.view === k ? ' aria-current="page"' : ''}>${icon(k)}${l}${b[k] ? ` <span class="badge" aria-label="${t('count.openBadge',{n:b[k]})}">${b[k]}</span>` : ''}</a>`).join('') : '';
   $('#rail-bottom').innerHTML = show ? `${role() === 'leider' ? `<button type="button" data-act="settings">${icon('instellingen')}${t('nav.settings')}</button>` : ''}
     <div class="server-label${S.online ? '' : ' offline'}"><i></i>${S.online ? (DEMO ? t('server.demo') : CLOUD ? 'Allytact' : t('server.local')) : t('server.offline')}</div>` : '';
@@ -445,6 +455,7 @@ function render() {
   }
   T.mounted();
   CO.mounted();
+  if (S.view === 'rekenhulp') TV.mounted();
   mountMaps();
   tick();
 }
@@ -505,6 +516,7 @@ function feedItems() {
   for (const task of myTasks()) out.push({ ic: 'taak', href: '#prikbord', t: null, title: task.title, sub: task.assignee === 'iedereen' ? t('task.everyone') : t('task.yours'), small: task.due ? t('form.before') + dateLabel(task.due) : '' });
   if (role() === 'leider' && pending().length) out.push({ ic: 'leden', href: '#leden', t: null, title: tn(pending().length, 'feed.waitOne', 'feed.waitMany'), sub: t('feed.seeMembers'), small: '' });
   out.push(...CO.feed());
+  out.push(...WV.feed());
   return out;
 }
 
@@ -580,6 +592,7 @@ V.aanvallen = () => {
     ${CO.partnerSection('op')}
     <div class="panel intel" style="margin-top:22px">${intelHTML()}</div>
     <div class="panel targets" style="margin-top:22px">${targetsHTML()}</div>
+    ${ART.html()}
   </div></section>`;
 };
 
@@ -762,8 +775,11 @@ function opHTML(o) {
 // ---------- kaart ----------
 function mapBox(kind) {
   const full = kind === 'full';
-  return `<div class="mapwrap"><svg class="map${full ? '' : ' static'}" id="map-${kind}" role="img" aria-label="${t('map.aria')}"${full ? ` tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - Escape c"` : ''}></svg>
-    ${full ? `<div class="mapctl"><button type="button" data-act="zoom" data-d="-1" aria-label="${t('map.zoomIn')}">${icon('plus')}</button><button type="button" data-act="zoom" data-d="1" aria-label="${t('map.zoomOut')}">${icon('min')}</button><button type="button" data-act="map-me" aria-label="${t('map.toMine')}">${icon('mij')}</button><button type="button" data-act="map-png" aria-label="${t('map.png')}" title="${t('map.png')}">${icon('download')}</button></div>
+  return `<div class="mapwrap${full ? ' full' : ''}"><svg class="map${full ? '' : ' static'}" id="map-${kind}" role="img" aria-label="${t('map.aria')}"${full ? ` tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - Escape c"` : ''}></svg>
+    ${full ? `<div class="mapctl"><button type="button" data-act="zoom" data-d="-1" aria-label="${t('map.zoomIn')}">${icon('plus')}</button><button type="button" data-act="zoom" data-d="1" aria-label="${t('map.zoomOut')}">${icon('min')}</button><button type="button" data-act="map-me" aria-label="${t('map.toMine')}">${icon('mij')}</button><button type="button" data-act="map-png" aria-label="${t('map.png')}" title="${t('map.png')}">${icon('download')}</button><button type="button" data-act="map-full" aria-label="${t('map.fullscreen')}" title="${t('map.fullscreen')}">${icon('scherm')}</button></div>
+    <div class="ruler rx" aria-hidden="true"></div><div class="ruler ry" aria-hidden="true"></div><div class="ruler rc" aria-hidden="true"></div>
+    <div class="maptip" role="status" hidden></div>
+    <form class="mapjump" data-form="map-xy" aria-label="${t('map.jump')}"><label>X <input name="x" type="number" min="-200" max="200" step="1" inputmode="numeric" required></label><label>Y <input name="y" type="number" min="-200" max="200" step="1" inputmode="numeric" required></label><button type="submit">${t('map.jumpGo')}</button></form>
     <div class="maphud" aria-hidden="true"><div class="compass"><b>${esc(t('map.north'))}</b></div><div class="map-scale"><i data-map-bar></i><span data-map-scale></span></div></div>
     <div class="minimap" hidden><svg id="map-nav" role="img" aria-label="${t('map.minimap')}" viewBox="-200.5 -200.5 401 401"></svg></div>` : ''}
     <div class="mapinfo" id="mapinfo-${kind}">${S.world ? '' : S.worldError ? t('map.local') : t('common.loading')}</div></div>`;
@@ -856,7 +872,7 @@ V.kaart = () => {
     <div class="layers">${chip('ours', t('map.ours'), 'var(--lapis)')}${chip('ally', t('map.allies'), 'var(--ally)')}${chip('nap', t('map.nap'), 'var(--nap)')}${chip('enemy', t('map.enemies'), 'var(--alarm)')}${chip('other', t('map.others'), 'var(--map-other)')}${chip('natar', t('map.natars'), 'var(--natar)')}${chip('claims', t('map.spots'), 'var(--lapis)')}${chip('marks', t('map.marks'), 'var(--alarm)')}${CLOUD ? chip('coal', t('nav.coalition'), 'var(--ally)') : ''}${chip('changes', t('map.changes'), 'var(--chg-new)')}${chip('intel', t('intel.title'), 'var(--intel)')}${chip('troops', t('map.troops'), 'var(--lapis)')}</div>
     ${mapLegend()}
     ${f ? `<div class="mapfocus"><span>${t('map.focus', { name: '<b>' + esc(f.label) + '</b>', n: N(focusCount(f)) })}</span><button class="btn small quiet" type="button" data-act="map-unfocus">${t('map.focusClear')}</button></div>` : ''}
-    <div class="mapbox">${mapBox('full')}<div class="mapside"><aside class="panel tile" id="tile">${tileHTML()}</aside><div class="panel" id="mapstats"></div></div></div>
+    <div class="mapbox${S.map.big ? ' big' : ''}">${mapBox('full')}<div class="mapside"><aside class="panel tile" id="tile">${tileHTML()}</aside><div class="panel" id="mapstats"></div></div></div>
   </div></section>
   <section class="band alt"><div class="wrap grid2">
     <div class="panel"><h3>${t('map.spots')}</h3>${claims.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('map.spot')}</th><th>${t('map.kind')}</th><th>${t('map.for')}</th><th></th></tr></thead><tbody>${claims.map(c => `<tr><td><a href="#kaart" data-act="goto" data-x="${c.x}" data-y="${c.y}">${xy(c.x, c.y)}</a>${c.note ? `<br><span class="muted small">${esc(c.note)}</span>` : ''}</td><td>${esc(CLAIMT[c.type] || '')}</td><td>${c.for ? esc(mname(c.for)) : `<span class="tag">${t('map.free')}</span>`}</td><td class="r">${!c.for ? `<button class="btn small" type="button" data-act="claim-take" data-id="${c.id}">${t('action.takeSpot')}</button>` : ''}${canEdit('claims', c) || c.for === S.me ? ` <button class="btn small quiet" type="button" data-act="claim-del" data-id="${c.id}">${t('action.release')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${t('map.noSpots')}</p>`}</div>
@@ -929,6 +945,7 @@ function tileHTML() {
   if (v && !m && !v.aid && v.tid !== 5 && !list('recruits').some(r => Number(r.uid) === v.uid)) acts.push(`<button class="btn" type="button" data-act="rec-add" data-uid="${v.uid}">${t('action.recruitList')}</button>`);
   if (canCreate('marks') && !mark) acts.push(`<button class="btn" type="button" data-act="mark-new">${t('action.mark')}</button>`);
   acts.push(CO.tileAction(sel));
+  if (v && !m && S.idx?.byXY.get(sel.x + '|' + sel.y)) acts.push(WV.tileAction(v));
   if (canCreate('ops') && v && !m) acts.push(`<button class="btn" type="button" data-act="op-new" data-x="${sel.x}" data-y="${sel.y}">${t('action.opOnTarget')}</button>`);
   if (v && m && m.id === S.me) acts.push(`<button class="btn alarm" type="button" data-act="def-new" data-x="${sel.x}" data-y="${sel.y}">${t('action.reportHere')}</button>`);
   if (v && !m) acts.push(`<button class="btn" type="button" data-act="map-focus" ${v.aid ? `data-aid="${v.aid}">${esc(t('map.focusAlly', { tag: v.tag }))}` : `data-uid="${v.uid}">${t('map.focusPlayer')}`}</button>`);
@@ -936,6 +953,14 @@ function tileHTML() {
   return html + (acts.some(Boolean) ? `<div class="row" style="margin-top:12px">${acts.join('')}</div>` : '');
 }
 
+function tipHTML(tile) {
+  const v = S.idx?.byXY.get(tile.x + '|' + tile.y);
+  const from = S.map.anchor || nearestMine(tile)?.v;
+  const d = from && (from.x !== tile.x || from.y !== tile.y) ? C.dist(from, tile) : null;
+  const line = xy(tile.x, tile.y) + (d != null ? ' · ' + t('map.tipDist', { d: C.fmtDec(d) }) : '');
+  return v ? `<b>${esc(v.name)}</b><span>${esc(v.player)}${v.tag ? ' [' + esc(v.tag) + ']' : ''} · ${N(v.pop)} ${t('map.popShort')}</span><span>${line}</span>`
+    : `<b>${t('map.tipEmpty')}</b><span>${line}</span>`;
+}
 function growthDD(uid) {
   const g = S.world && S.world.growth && S.world.growth[uid];
   if (!g) return '';
@@ -951,8 +976,10 @@ function activityTag(g) {
 
 // Ondergrond van de kaart: de wereld als licht vlak op de nachtlucht van de kaartrand, met een dunne
 // ring rond het midden. Rustig, zodat de dorpen en alliantienamen het beeld bepalen.
-function mapGround() {
-  return `<rect class="land" x="-200.5" y="-200.5" width="401" height="401" rx="2"/>
+function mapGround(kind) {
+  return `${mapDefs(kind)}<rect class="land" x="-200.5" y="-200.5" width="401" height="401" rx="2"/>
+  <rect class="wash" x="-200.5" y="-200.5" width="401" height="401" fill="url(#meadow-${kind})"/>
+  <rect class="soil" x="-200.5" y="-200.5" width="401" height="401" fill="url(#grass-${kind})"/>
   <circle class="basin" cx="0" cy="0" r="20"/>
   <text class="origin" x="1.1" y="-1.1">0|0</text>`;
 }
@@ -999,8 +1026,10 @@ function hoodHTML(x, y) {
   }
   return `<div class="hood" role="group" aria-label="${t('map.hood')}">${cells.join('')}</div>`;
 }
+const hutRows = {};
 function mapContent(rel, kind) {
-  const out = [mapGround()], L = S.map.layers, full = kind === 'full';
+  const out = [mapGround(kind)], L = S.map.layers, full = kind === 'full', huts = [];
+  hutRows[kind] = huts;
   // De volledige kaart volgt kleurmodus, filters en markering; de kleine kaart toont altijd relaties.
   const look = full ? { mode: S.map.mode, colors: mapColors(), growth: mapGrowth() } : null;
   const filter = full ? mapFilter() : null, focus = full ? S.map.focus : null;
@@ -1015,7 +1044,8 @@ function mapContent(rel, kind) {
       const s = villageSize(v.pop);
       const hit = focus && matches(v, focus);
       const cls = (look ? villageClass(v, r, look) : r) + (focus ? hit ? ' hi' : ' fade' : '');
-      out.push(villageMark(v, cls, s, `${esc(v.player)}${v.tag ? ' [' + esc(v.tag) + ']' : ''} · ${esc(v.name)} ${xy(v.x,v.y)} · ${N(v.pop)}`));
+      out.push(villageMark(v, cls, s, full ? '' : `${esc(v.player)}${v.tag ? ' [' + esc(v.tag) + ']' : ''} · ${esc(v.name)} ${xy(v.x,v.y)} · ${N(v.pop)}`));
+      huts.push({ x: v.x, y: v.y, pop: v.pop, nat: v.tid === 5, cls });
       if (r === 'me' || r === 'ours') labels.push(`<text class="lbl ours" data-owner="${esc(v.uid)}" data-order="${(r==='me'?0:3)+(v.cap?0:1)}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(v.player)}</text>`);
       else if (hit) labels.push(`<text class="lbl" data-owner="${esc(v.uid)}" data-order="${v.cap ? 3 : 4}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(v.player)}</text>`);
     }
@@ -1025,9 +1055,11 @@ function mapContent(rel, kind) {
     for (const v of (m.villages || [])) {
       if (S.idx && S.idx.byXY.has(v.x + '|' + v.y)) continue;
       out.push(villageMark(v, m.id === S.me ? 'me' : 'ours', 0.8));
+      huts.push({ x: v.x, y: v.y, pop: 0, cls: m.id === S.me ? 'me' : 'ours' });
       labels.push(`<text class="lbl ours" data-owner="${esc(m.uid || m.id)}" data-order="${m.id===S.me?0:3}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(m.name)}</text>`);
     }
   }
+  out.push(`<g class="huts" data-huts></g>`);
   if (L.claims || !full) for (const c of list('claims')) {
     out.push(`<rect class="claim" x="${c.x - 0.5}" y="${-c.y - 0.5}" width="1" height="1"/>`);
     labels.push(`<text class="lbl" data-order="5" x="${c.x}" y="${-c.y}" text-anchor="middle">${esc(c.for ? initials(mname(c.for)) : t('common.free'))}</text>`);
@@ -1083,7 +1115,8 @@ function mapContent(rel, kind) {
       out.push(`<circle class="anchor" cx="${a.x}" cy="${-a.y}" r=".7"/>`);
       if (sel && (a.x !== sel.x || a.y !== sel.y)) out.push(`<line class="measure" x1="${a.x}" y1="${-a.y}" x2="${sel.x}" y2="${-sel.y}"/>`);
     }
-    if (sel) out.push(`<rect class="sel" x="${sel.x - 0.6}" y="${-sel.y - 0.6}" width="1.2" height="1.2" rx=".15"/>`);
+    if (sel) out.push(`<rect class="sel" x="${sel.x - 0.5}" y="${-sel.y - 0.5}" width="1" height="1"/>`);
+    out.push(`<rect class="hov" x="0" y="0" width="1" height="1" visibility="hidden"/>`);
   }
   return out.join('') + labels.join('');
 }
@@ -1138,10 +1171,11 @@ async function exportMap() {
   const clone = svg.cloneNode(true), cache = new Map();
   const from = [...svg.querySelectorAll('*')], to = [...clone.querySelectorAll('*')];
   const props = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin', 'opacity', 'paint-order', 'font-size', 'font-weight', 'font-family', 'display'];
-  const keep = new Set(['defs', 'radialGradient', 'linearGradient', 'pattern', 'stop']);
+  const keep = new Set(['defs', 'radialGradient', 'linearGradient', 'pattern', 'stop', 'symbol']);
   from.forEach((el, i) => {
     if (el.tagName === 'title') return to[i].remove();
-    if (keep.has(el.tagName) || el.classList.contains('land') || el.classList.contains('soil') || el.classList.contains('wash') || el.classList.contains('basin') || el.classList.contains('origin')) return;
+    if (el.classList.contains('hov')) return to[i].remove();
+    if (keep.has(el.tagName) || el.classList.contains('basin') || el.classList.contains('origin')) return;
     const key = [el.tagName, el.getAttribute('class'), el.getAttribute('style'), el.getAttribute('fill'), el.getAttribute('stroke'), el.getAttribute('opacity'), el.getAttribute('fill-opacity')].join('|');
     let style = cache.get(key);
     if (!style) {
@@ -1206,12 +1240,35 @@ function mountMaps() {
         nav.innerHTML = `<rect class="nav-land" x="-200.5" y="-200.5" width="401" height="401"/>${dots.join('')}<rect id="map-nav-view" class="nav-view"/>`;
       }
     }
-    let statsTimer;
+    let statsTimer, hutBox = null;
+    const wrap = svg.parentElement, huts = svg.querySelector('[data-huts]');
+    const rulers = kind === 'full' ? [wrap.querySelector('.ruler.rx'), wrap.querySelector('.ruler.ry')] : null;
+    const jump = kind === 'full' ? wrap.querySelector('.mapjump') : null;
+    // Dichtbij: huizen voor de dorpen in en rond het beeld. Pas opnieuw tekenen als het beeld buiten die rand komt.
+    const drawHuts = (w, h, near) => {
+      if (!huts) return;
+      if (!near) { if (hutBox) { huts.innerHTML = ''; hutBox = null; } return; }
+      const sx = st.span, sy = st.span * h / w;
+      const x0 = st.cx - sx / 2, x1 = st.cx + sx / 2, y0 = st.cy - sy / 2, y1 = st.cy + sy / 2;
+      if (hutBox && x0 >= hutBox.x0 && x1 <= hutBox.x1 && y0 >= hutBox.y0 && y1 <= hutBox.y1) return;
+      const mx = sx * 0.35 + 1, my = sy * 0.35 + 1;
+      hutBox = { x0: x0 - mx, x1: x1 + mx, y0: y0 - my, y1: y1 + my };
+      huts.innerHTML = hutMarkup(hutRows[kind] || [], hutBox, kind);
+    };
     const setVB = () => {
       const w = svg.clientWidth || 600, h = svg.clientHeight || 400;
       const sx = st.span, sy = st.span * h / w;
       svg.setAttribute('viewBox', `${st.cx - sx / 2} ${-st.cy - sy / 2} ${sx} ${sy}`);
       svg.classList.toggle('far', st.span > 90);
+      const near = w / st.span >= NEAR_PX;
+      svg.classList.toggle('near', near);
+      drawHuts(w, h, near);
+      if (rulers) {
+        const tk = rulerTicks(st, w, h);
+        rulers[0].innerHTML = tk.xs.map(r => `<span style="left:${r.at.toFixed(1)}px">${r.v}</span>`).join('');
+        rulers[1].innerHTML = tk.ys.map(r => `<span style="top:${r.at.toFixed(1)}px">${r.v}</span>`).join('');
+      }
+      if (jump && !jump.contains(document.activeElement)) { jump.x.value = Math.round(st.cx); jump.y.value = Math.round(st.cy); }
       layoutLabels(st,w,h);
       if (kind === 'full') {
         clearTimeout(statsTimer);
@@ -1228,7 +1285,12 @@ function mountMaps() {
         if (scale) scale.textContent = t('map.scale', { n: nice });
         if (bar) bar.style.width = Math.round(nice * px) + 'px';
       }
-      if (info) info.textContent = `${!S.world ? (S.worldError ? t('map.localDot') : t('map.loadDot')) : ''}${t('map.center', { xy: xy(Math.round(st.cx), Math.round(st.cy)) })}`;
+      if (info) {
+        // De grote kaart toont het midden in de coördinatenbalk; hier alleen nog laden of lokaal.
+        info.textContent = kind === 'full' ? (!S.world ? (S.worldError ? t('map.local') : t('common.loading')) : '')
+          : `${!S.world ? (S.worldError ? t('map.localDot') : t('map.loadDot')) : ''}${t('map.center', { xy: xy(Math.round(st.cx), Math.round(st.cy)) })}`;
+        info.hidden = !info.textContent;
+      }
     };
     setVB();
     const ro = new ResizeObserver(setVB);
@@ -1279,6 +1341,30 @@ function mountMaps() {
     };
     svg.addEventListener('pointerup', up);
     svg.addEventListener('pointercancel', up);
+    const tip = wrap.querySelector('.maptip'), hov = svg.querySelector('.hov');
+    let tipFrame = 0, tipKey = '';
+    const hideTip = () => { cancelAnimationFrame(tipFrame); tipKey = ''; if (tip) tip.hidden = true; hov?.setAttribute('visibility', 'hidden'); };
+    svg.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse' || pts.size || !tip) return hideTip();
+      const cx = e.clientX, cy = e.clientY;
+      cancelAnimationFrame(tipFrame);
+      tipFrame = requestAnimationFrame(() => {
+        const tile = toTile({ clientX: cx, clientY: cy });
+        if (Math.abs(tile.x) > 200 || Math.abs(tile.y) > 200) return hideTip();
+        const key = tile.x + '|' + tile.y;
+        if (key !== tipKey) {
+          tipKey = key;
+          tip.innerHTML = tipHTML(tile);
+          hov?.setAttribute('x', tile.x - 0.5); hov?.setAttribute('y', -tile.y - 0.5); hov?.setAttribute('visibility', 'visible');
+        }
+        tip.hidden = false;
+        const r = wrap.getBoundingClientRect();
+        const left = Math.min(cx - r.left + 16, r.width - tip.offsetWidth - 8), top = cy - r.top + 18 + tip.offsetHeight > r.height - 26 ? cy - r.top - tip.offsetHeight - 12 : cy - r.top + 18;
+        tip.style.left = Math.max(40, left) + 'px'; tip.style.top = Math.max(6, top) + 'px';
+      });
+    });
+    svg.addEventListener('pointerleave', hideTip);
+    svg.addEventListener('pointerdown', hideTip);
     svg.addEventListener('wheel', e => {
       e.preventDefault();
       const before = toTile(e);
@@ -1922,9 +2008,9 @@ function opForm(o, preset = {}) {
   const tv = tx != null && S.idx ? S.idx.byXY.get(tx + '|' + ty) : null;
   openForm({
     title: o ? t('op.edit') : t('op.new'),
-    body: `${fld('f-name', t('op.name'), `<input id="f-name" name="name" required maxlength="40" value="${esc(o ? o.name : '')}" placeholder="${t('op.namePh')}">`)}
+    body: `${fld('f-name', t('op.name'), `<input id="f-name" name="name" required maxlength="40" value="${esc(o ? o.name : preset.name || '')}" placeholder="${t('op.namePh')}">`)}
       <div class="fgrid">${fld('f-txy', t('op.targetXY'), `<input id="f-txy" name="txy" required value="${tx != null ? esc(tx + '|' + ty) : ''}">`)}${fld('f-target', t('op.targetName'), `<input id="f-target" name="target" value="${esc(o ? o.target : tv ? tv.player + ' – ' + tv.name : '')}">`)}</div>
-      ${fld('f-landing', t('op.landingAt'), `<input id="f-landing" name="landing" type="datetime-local" step="1" required value="${o ? C.toLocalInput(o.landing, tz()) : ''}">`, t('op.landingHint'))}
+      ${fld('f-landing', t('op.landingAt'), `<input id="f-landing" name="landing" type="datetime-local" step="1" required value="${o ? C.toLocalInput(o.landing, tz()) : preset.landing ? C.toLocalInput(preset.landing, tz()) : ''}">`, t('op.landingHint'))}
       ${fld('f-kind', t('form.kind'), `<select id="f-kind" name="kind">${opt('echt', t('op.kindForm.echt'), o ? o.kind : 'echt')}${opt('nep', t('op.kindForm.nep'), o ? o.kind : '')}${opt('mix', t('op.kindForm.mix'), o ? o.kind : '')}</select>`)}
       ${fld('f-note', t('op.instr'), `<textarea id="f-note" name="note" placeholder="${t('op.instrPh')}">${esc(o ? o.note : '')}</textarea>`)}`,
     async onSubmit(fd) {
@@ -2384,6 +2470,7 @@ const A = {
   'map-unfocus': () => { S.map.focus = null; render(); },
   'map-anchor': () => { if (S.map.sel) S.map.anchor = { ...S.map.sel }; render(); },
   'map-unanchor': () => { S.map.anchor = null; render(); },
+  'map-full': () => { S.map.big = !S.map.big; render(); requestAnimationFrame(() => $('#map-full')?.focus({ preventScroll: true })); },
   'map-png': () => exportMap().then(() => toast(t('map.pngDone'))).catch(() => toast(t('map.pngFail'), 'err')),
   goto: el => { dlg.open && dlg.close(); S.map.cx = Number(el.dataset.x); S.map.cy = Number(el.dataset.y); S.map.sel = { x: S.map.cx, y: S.map.cy }; pinReach(S.map.sel); S.map.span = Math.min(S.map.span, 40); if (location.hash !== '#kaart') location.hash = 'kaart'; else render(); },
   'claim-new': () => claimForm(S.map.sel),
@@ -2429,7 +2516,8 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     $('#menu').hidden = true;
-    if (S.view === 'kaart' && S.map.sel && !e.target.closest('input,select,textarea,dialog')) { S.map.sel = null; render(); }
+    if (S.view === 'kaart' && S.map.big && !e.target.closest('dialog')) { S.map.big = false; render(); }
+    else if (S.view === 'kaart' && S.map.sel && !e.target.closest('input,select,textarea,dialog')) { S.map.sel = null; render(); }
   }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-act]')) { e.preventDefault(); A[e.target.dataset.act](e.target); }
 });
@@ -2440,6 +2528,15 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const k = f.dataset.form;
   if (k === 'setup' || k === 'join' || k === 'link') return gateSubmit(k, f);
+  if (k === 'tool') return;
+  if (WV.forms[k]) return WV.forms[k](f);
+  if (k === 'map-xy') {
+    const x = Math.round(Number(f.x.value)), y = Math.round(Number(f.y.value));
+    if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 200 || Math.abs(y) > 200) return toast(t('intel.needXY'), 'err');
+    S.map.cx = x; S.map.cy = y; S.map.sel = { x, y }; S.map.span = Math.min(S.map.span, 30);
+    pinReach(S.map.sel);
+    return render();
+  }
   if (k === 'map-go') {
     const q = $('#map-q').value.trim();
     let loc = C.parseXY(q), span = Math.min(S.map.span, 40);
@@ -2471,6 +2568,7 @@ $('#main').addEventListener('focusout', () => setTimeout(() => {
 function route() {
   const h = location.hash.replace('#', '');
   S.view = VIEW_KEYS.some(([k]) => k === h) ? h : 'overzicht';
+  if (S.view !== 'kaart') S.map.big = false;
   $('#menu').hidden = true;
   render();
   window.scrollTo(0, 0);
@@ -2483,6 +2581,9 @@ const T = installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,
   add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm});
 const CO = installCoalition({S,V,A,CHG,$,esc,icon,N,avatar,api,store,toast,render,rerender,openForm,fld,opt,confirmBox,copyText,
   when,cd,xy,mapGo,game,sendBtn,tz,role,me,isLead,dateLabel,ago,list,helpForm,joinForm,partTimes,enabled:!!CLOUD});
+const WV = installWorld({S,V,A,CHG,$,esc,icon,N,list,add,remove,canCreate,canEdit,settings,relations,mapGo,xy,dateLabel,toast,render,meInfo,activityTag,when});
+const TV = installTools({S,V,A,$,esc,N,settings,me,meInfo,tz,when,cd,xy,mapGo,unitArt,openDefense,opForm,canCreate,render});
+const ART = installArtefacts({S,A,esc,N,list,doc,add,patch,remove,canCreate,canEdit,members,mname,settings,relations,mapGo,xy,openForm,fld,opt,toast,opForm,game,avatar});
 A['world-choice'] = () => {
   openForm({title:t('world.choose'),submit:t('world.load'),body:
     fld('f-world',t('world.host'),`<input name="host" id="f-world" value="${esc($('#g-world').value)}" required maxlength="160" autocomplete="off" spellcheck="false">`,

@@ -40,8 +40,11 @@ export function parseMapSql(text) {
     if (i < 0) continue;
     const v = parseTuple(line, i + 8);
     if (v.length < 11) continue;
-    // id, x, y, volk, dorp-id, dorpnaam, speler-id, speler, alliantie-id, tag, inwoners, regio, hoofddorp, ...
-    out.push([v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9] || '', v[10], v[12] ? 1 : 0]);
+    // id, x, y, volk, dorp-id, dorpnaam, speler-id, speler, alliantie-id, tag, inwoners, regio, hoofddorp, stad, haven, overwinningspunten
+    const row = [v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9] || '', v[10], v[12] ? 1 : 0];
+    // Alleen speciale werelden hebben regio's; gewone werelden houden de korte rij.
+    if (v[11]) row.push(String(v[11]).slice(0, 60), Number(v[15]) || 0);
+    out.push(row);
   }
   return out;
 }
@@ -64,6 +67,60 @@ export function growth(hist, villages, worldDay) {
     out[uid] = g;
   }
   return { growth: out, historyDays: days.includes(today) ? days.length : days.length+1 };
+}
+
+// Wereldcijfers van één dagkaart, zonder Natarendorpen: dorpen, spelers, allianties en inwoners,
+// en per alliantie [inwoners, dorpen, leden].
+export function worldTotals(villages) {
+  const players = new Set(), allies = {}, members = {};
+  let pop = 0, count = 0;
+  for (const v of villages) {
+    if (v[2] === 5) continue;
+    count++; pop += v[9]; players.add(v[5]);
+    if (!v[7]) continue;
+    const a = allies[v[7]] ||= [0, 0, 0];
+    a[0] += v[9]; a[1]++;
+    (members[v[7]] ||= new Set()).add(v[5]);
+  }
+  for (const [aid, set] of Object.entries(members)) allies[aid][2] = set.size;
+  return { villages: count, players: players.size, alliances: Object.keys(allies).length, pop, allies };
+}
+
+// Bewaar per dag de wereldtotalen en de cijfers per alliantie, en houd een logboek van veroveringen bij.
+// changes zijn de wijzigingen ten opzichte van de vorige dagkaart; alleen bij een nieuwe dag tellen ze mee.
+export const HISTORY_DAYS = { totals: 90, allies: 21, conquests: 30 };
+export function recordHistory(hist, villages, day, changes = [], newDay = true) {
+  hist.totals ||= {}; hist.allies ||= {}; hist.conquests ||= [];
+  const tot = worldTotals(villages);
+  hist.totals[day] = [tot.villages, tot.players, tot.alliances, tot.pop];
+  hist.allies[day] = tot.allies;
+  if (newDay) {
+    hist.conquests = hist.conquests.filter(c => c[0] !== day);
+    for (const c of changes) if (c.type === 'owner') hist.conquests.push([day, c.x, c.y, c.village, c.uid, c.name, c.aid || 0, c.tag || '', c.otherUid || 0, c.otherName || '', c.otherAid || 0, c.otherTag || '']);
+  }
+  for (const k of ['totals', 'allies']) for (const d of Object.keys(hist[k]).sort().slice(0, -HISTORY_DAYS[k])) delete hist[k][d];
+  const days = [...new Set(hist.conquests.map(c => c[0]))].sort().slice(-HISTORY_DAYS.conquests);
+  hist.conquests = hist.conquests.filter(c => days.includes(c[0])).slice(-5000);
+  return hist;
+}
+
+// Wat het dashboard van de geschiedenis krijgt: het verloop van de wereld, de alliantiecijfers van
+// gisteren en van ongeveer een week terug, en de veroveringen van de laatste twee weken.
+export function worldHistory(hist = {}, day, back) {
+  const trend = Object.keys(hist.totals || {}).sort().slice(-30).map(d => [d, ...hist.totals[d]]);
+  const allyDays = Object.keys(hist.allies || {}).sort().filter(d => d < day);
+  const d1 = allyDays.includes(back(1)) ? back(1) : null;
+  const d7 = allyDays.find(d => d >= back(7) && d !== d1) || null;
+  const allyHist = {};
+  for (const [k, src] of [[0, d1], [2, d7]]) {
+    if (!src) continue;
+    for (const [aid, a] of Object.entries(hist.allies[src])) {
+      const row = allyHist[aid] ||= [null, null, null, null];
+      row[k] = a[0]; row[k + 1] = a[1];
+    }
+  }
+  const since = back(14);
+  return { trend, allyHist, weekFrom: d7, conquests: (hist.conquests || []).filter(c => c[0] >= since) };
 }
 
 export async function retrieveMap(base) {

@@ -1,0 +1,114 @@
+// Teksten van de wereldkaart, de wereldpagina en de rekenhulp.
+export function registerWorld(add) {
+  // Kaart
+  add('map.fullscreen', 'Grote kaart aan of uit', 'Large map on or off', 'Große Karte an oder aus', 'Mappa grande sì o no', 'Mapa grande sí o no');
+  add('map.jump', 'Naar coördinaten', 'Go to coordinates', 'Zu Koordinaten', 'Vai alle coordinate', 'Ir a coordenadas');
+  add('map.jumpGo', 'OK', 'OK', 'OK', 'OK', 'OK');
+  add('map.tipDist', 'afstand {d}', 'distance {d}', 'Entfernung {d}', 'distanza {d}', 'distancia {d}');
+  add('map.tipEmpty', 'Vrij veld', 'Open field', 'Freies Feld', 'Campo libero', 'Casilla libre');
+  add('map.popShort', 'inw.', 'pop.', 'EW', 'ab.', 'hab.');
+}
+
+// Wereld: statistieken, veroveringen, allianties, volglijst en regio's.
+export function registerWorldView(add) {
+  add('nav.world', 'Wereld', 'World', 'Welt', 'Mondo', 'Mundo');
+  add('world.lead', 'Hoe de hele spelwereld zich ontwikkelt, uit de openbare dagkaart: wie groeit, wie verovert en wat je volgt.', 'How the whole game world develops, from the public daily map: who grows, who conquers and what you follow.', 'Wie sich die ganze Spielwelt entwickelt, aus der öffentlichen Tageskarte: wer wächst, wer erobert und was du beobachtest.', 'Come si sviluppa l’intero mondo di gioco, dalla mappa giornaliera pubblica: chi cresce, chi conquista e cosa segui.', 'Cómo evoluciona todo el mundo de juego, según el mapa diario público: quién crece, quién conquista y qué sigues.');
+  add('world.fetched', 'Kaart van {when}.', 'Map from {when}.', 'Karte vom {when}.', 'Mappa del {when}.', 'Mapa del {when}.');
+  add('world.tab.stats', 'Statistieken', 'Statistics', 'Statistiken', 'Statistiche', 'Estadísticas');
+  add('world.tab.conquests', 'Veroveringen', 'Conquests', 'Eroberungen', 'Conquiste', 'Conquistas');
+  add('world.tab.allies', 'Allianties', 'Alliances', 'Allianzen', 'Alleanze', 'Alianzas');
+  add('world.tab.watch', 'Volglijst', 'Watchlist', 'Beobachtung', 'Da seguire', 'Seguimiento');
+  add('world.tab.regions', 'Regio’s', 'Regions', 'Regionen', 'Regioni', 'Regiones');
+  add('world.rel.ally', 'Bondgenoot', 'Ally', 'Verbündeter', 'Alleato', 'Aliado');
+  add('world.rel.nap', 'NAP', 'NAP', 'NAP', 'PNA', 'PNA');
+  add('world.rel.enemy', 'Vijand', 'Enemy', 'Feind', 'Nemico', 'Enemigo');
+  add('world.ours', 'Wij', 'Us', 'Wir', 'Noi', 'Nosotros');
+  add('world.villages', 'Dorpen', 'Villages', 'Dörfer', 'Villaggi', 'Aldeas');
+  add('world.players', 'Spelers', 'Players', 'Spieler', 'Giocatori', 'Jugadores');
+  add('world.alliances', 'Allianties', 'Alliances', 'Allianzen', 'Alleanze', 'Alianzas');
+  add('world.pop', 'Inwoners', 'Population', 'Einwohner', 'Abitanti', 'Habitantes');
+  add('world.villagesN', '{n} dorpen', '{n} villages', '{n} Dörfer', '{n} villaggi', '{n} aldeas');
+  add('world.memberOne', '{n} lid', '{n} member', '{n} Mitglied', '{n} membro', '{n} miembro');
+  add('world.membersN', '{n} leden', '{n} members', '{n} Mitglieder', '{n} membri', '{n} miembros');
+  add('world.members', 'Leden', 'Members', 'Mitglieder', 'Membri', 'Miembros');
+  add('world.ally', 'Alliantie', 'Alliance', 'Allianz', 'Alleanza', 'Alianza');
+  add('world.day1', 'gisteren {d}', 'yesterday {d}', 'gestern {d}', 'ieri {d}', 'ayer {d}');
+  add('world.onMap', 'Op de kaart', 'On the map', 'Auf der Karte', 'Sulla mappa', 'En el mapa');
+  add('world.trendAria', 'Verloop van {from} tot {to}', 'Trend from {from} to {to}', 'Verlauf von {from} bis {to}', 'Andamento da {from} a {to}', 'Evolución de {from} a {to}');
+  add('world.vsYesterday', '{d} sinds gisteren', '{d} since yesterday', '{d} seit gestern', '{d} da ieri', '{d} desde ayer');
+  add('world.vsDay', '{d} sinds {day}', '{d} since {day}', '{d} seit {day}', '{d} dal {day}', '{d} desde el {day}');
+  add('world.since', 'Sinds {day}', 'Since {day}', 'Seit {day}', 'Dal {day}', 'Desde el {day}');
+  add('world.noHistory', 'Verschillen verschijnen vanaf de tweede dagkaart.', 'Differences appear from the second daily map.', 'Unterschiede erscheinen ab der zweiten Tageskarte.', 'Le differenze compaiono dalla seconda mappa giornaliera.', 'Las diferencias aparecen a partir del segundo mapa diario.');
+  add('world.today', 'Vandaag op de wereld', 'Today in the world', 'Heute in der Welt', 'Oggi nel mondo', 'Hoy en el mundo');
+  add('world.fNew', 'nieuwe dorpen gesticht', 'new villages founded', 'neue Dörfer gegründet', 'nuovi villaggi fondati', 'aldeas nuevas fundadas');
+  add('world.fConquest', 'dorpen veroverd', 'villages conquered', 'Dörfer erobert', 'villaggi conquistati', 'aldeas conquistadas');
+  add('world.fGone', 'dorpen verdwenen', 'villages gone', 'Dörfer verschwunden', 'villaggi scomparsi', 'aldeas desaparecidas');
+  add('world.fIdle', 'spelers net drie dagen zonder groei', 'players just reached three days without growth', 'Spieler seit genau drei Tagen ohne Wachstum', 'giocatori appena arrivati a tre giorni senza crescita', 'jugadores que acaban de cumplir tres días sin crecer');
+  add('world.topGrowers', 'Snelste groeiers sinds gisteren', 'Fastest growers since yesterday', 'Stärkstes Wachstum seit gestern', 'Crescita più rapida da ieri', 'Los que más crecen desde ayer');
+  add('world.allyGrowth', 'Allianties die het meest groeiden', 'Alliances that grew the most', 'Allianzen mit dem größten Wachstum', 'Alleanze cresciute di più', 'Alianzas que más crecieron');
+  add('world.topAllies', 'Grootste allianties', 'Largest alliances', 'Größte Allianzen', 'Alleanze più grandi', 'Alianzas más grandes');
+  add('world.topPlayers', 'Grootste spelers', 'Largest players', 'Größte Spieler', 'Giocatori più grandi', 'Jugadores más grandes');
+  add('world.d1', 'Sinds gisteren', 'Since yesterday', 'Seit gestern', 'Da ieri', 'Desde ayer');
+  add('world.d3', '3 dagen', '3 days', '3 Tage', '3 giorni', '3 días');
+  add('world.d7', 'Week', 'Week', 'Woche', 'Settimana', 'Semana');
+  add('world.period', 'Periode', 'Period', 'Zeitraum', 'Periodo', 'Periodo');
+  add('world.dayOne', 'Vandaag', 'Today', 'Heute', 'Oggi', 'Hoy');
+  add('world.daysN', 'Laatste {n} dagen', 'Last {n} days', 'Letzte {n} Tage', 'Ultimi {n} giorni', 'Últimos {n} días');
+  add('world.cqByAlly', 'Winst en verlies per alliantie', 'Gains and losses per alliance', 'Gewinne und Verluste je Allianz', 'Guadagni e perdite per alleanza', 'Ganancias y pérdidas por alianza');
+  add('world.gained', 'Veroverd', 'Gained', 'Erobert', 'Conquistati', 'Ganadas');
+  add('world.lost', 'Verloren', 'Lost', 'Verloren', 'Persi', 'Perdidas');
+  add('world.net', 'Saldo', 'Net', 'Saldo', 'Saldo', 'Saldo');
+  add('world.cqLog', 'Laatste veroveringen', 'Latest conquests', 'Letzte Eroberungen', 'Ultime conquiste', 'Últimas conquistas');
+  add('world.cqLine', '{village}: {from} {fromTag} → {to} {toTag}', '{village}: {from} {fromTag} → {to} {toTag}', '{village}: {from} {fromTag} → {to} {toTag}', '{village}: {from} {fromTag} → {to} {toTag}', '{village}: {from} {fromTag} → {to} {toTag}');
+  add('world.cqEmptyH', 'Geen veroveringen in deze periode', 'No conquests in this period', 'Keine Eroberungen in diesem Zeitraum', 'Nessuna conquista in questo periodo', 'No hay conquistas en este periodo');
+  add('world.cqEmptyP', 'Elke nieuwe dagkaart vergelijkt de eigenaar van elk dorp met de dag ervoor. Zo bouwt de lijst zich vanzelf op.', 'Each new daily map compares the owner of every village with the day before. The list builds up by itself.', 'Jede neue Tageskarte vergleicht den Besitzer jedes Dorfes mit dem Vortag. So füllt sich die Liste von selbst.', 'Ogni nuova mappa giornaliera confronta il proprietario di ogni villaggio con il giorno prima. Così la lista si riempie da sola.', 'Cada mapa diario nuevo compara el dueño de cada aldea con el día anterior. Así la lista se llena sola.');
+  add('world.findPh', '[TAG] of spelernaam', '[TAG] or player name', '[TAG] oder Spielername', '[TAG] o nome giocatore', '[TAG] o nombre de jugador');
+  add('world.nearAllies', 'Allianties het dichtst bij ons', 'Alliances closest to us', 'Allianzen am nächsten bei uns', 'Alleanze più vicine a noi', 'Alianzas más cercanas a nosotros');
+  add('world.distance', 'Afstand', 'Distance', 'Entfernung', 'Distanza', 'Distancia');
+  add('world.center', 'Midden van het gebied', 'Centre of territory', 'Mitte des Gebiets', 'Centro del territorio', 'Centro del territorio');
+  add('world.radius', 'straal {n} velden', 'radius {n} fields', 'Radius {n} Felder', 'raggio {n} campi', 'radio {n} casillas');
+  add('world.nearest', 'Dichtst bij ons', 'Closest to us', 'Am nächsten bei uns', 'Più vicino a noi', 'Más cerca de nosotros');
+  add('world.nearestLine', '{d} velden van {from} naar {to}', '{d} fields from {from} to {to}', '{d} Felder von {from} nach {to}', '{d} campi da {from} a {to}', '{d} casillas de {from} a {to}');
+  add('world.idle', 'Leden zonder groei', 'Members without growth', 'Mitglieder ohne Wachstum', 'Membri senza crescita', 'Miembros sin crecimiento');
+  add('world.cq14', 'Veroveringen (14 dagen)', 'Conquests (14 days)', 'Eroberungen (14 Tage)', 'Conquiste (14 giorni)', 'Conquistas (14 días)');
+  add('world.cqShort', '{g} veroverd · {l} verloren', '{g} gained · {l} lost', '{g} erobert · {l} verloren', '{g} conquistati · {l} persi', '{g} ganadas · {l} perdidas');
+  add('world.tribes', 'Volken', 'Tribes', 'Völker', 'Popoli', 'Pueblos');
+  add('world.memberList', 'Leden volgens de dagkaart', 'Members according to the daily map', 'Mitglieder laut Tageskarte', 'Membri secondo la mappa giornaliera', 'Miembros según el mapa diario');
+
+  add('watch.player', 'Speler', 'Player', 'Spieler', 'Giocatore', 'Jugador');
+  add('watch.ally', 'Alliantie', 'Alliance', 'Allianz', 'Alleanza', 'Alianza');
+  add('watch.gone', 'Niet meer op de dagkaart.', 'No longer on the daily map.', 'Nicht mehr auf der Tageskarte.', 'Non è più sulla mappa giornaliera.', 'Ya no está en el mapa diario.');
+  add('watch.today', 'vandaag', 'today', 'heute', 'oggi', 'hoy');
+  add('watch.quiet', 'Geen veranderingen in de laatste dagkaarten.', 'No changes in the latest daily maps.', 'Keine Änderungen in den letzten Tageskarten.', 'Nessun cambiamento nelle ultime mappe giornaliere.', 'Sin cambios en los últimos mapas diarios.');
+  add('watch.stop', 'Niet meer volgen', 'Stop following', 'Nicht mehr beobachten', 'Smetti di seguire', 'Dejar de seguir');
+  add('watch.stopAsk', 'De speler of alliantie verdwijnt van de volglijst van de hele alliantie.', 'The player or alliance disappears from the whole alliance’s watchlist.', 'Der Spieler oder die Allianz verschwindet von der Beobachtungsliste der ganzen Allianz.', 'Il giocatore o l’alleanza sparisce dalla lista da seguire di tutta l’alleanza.', 'El jugador o la alianza desaparece de la lista de seguimiento de toda la alianza.');
+  add('watch.ph', 'Spelernaam of [TAG]', 'Player name or [TAG]', 'Spielername oder [TAG]', 'Nome giocatore o [TAG]', 'Nombre de jugador o [TAG]');
+  add('watch.add', 'Volgen', 'Follow', 'Beobachten', 'Segui', 'Seguir');
+  add('watch.follow', 'Volgen', 'Follow', 'Beobachten', 'Segui', 'Seguir');
+  add('watch.following', 'Gevolgd', 'Following', 'Beobachtet', 'Seguito', 'Siguiendo');
+  add('watch.followPlayer', 'Speler volgen', 'Follow player', 'Spieler beobachten', 'Segui giocatore', 'Seguir jugador');
+  add('watch.followAlly', '[{tag}] volgen', 'Follow [{tag}]', '[{tag}] beobachten', 'Segui [{tag}]', 'Seguir [{tag}]');
+  add('watch.lead', 'De volglijst is van de hele alliantie. Elke nieuwe dagkaart laat zien wat er veranderde: nieuwe dorpen, veroveringen, verlies, wisselen van alliantie en stilstand.', 'The watchlist belongs to the whole alliance. Every new daily map shows what changed: new villages, conquests, losses, alliance switches and inactivity.', 'Die Beobachtungsliste gehört der ganzen Allianz. Jede neue Tageskarte zeigt, was sich geändert hat: neue Dörfer, Eroberungen, Verluste, Allianzwechsel und Stillstand.', 'La lista da seguire è di tutta l’alleanza. Ogni nuova mappa giornaliera mostra cosa è cambiato: nuovi villaggi, conquiste, perdite, cambi di alleanza e inattività.', 'La lista de seguimiento es de toda la alianza. Cada mapa diario nuevo muestra qué cambió: aldeas nuevas, conquistas, pérdidas, cambios de alianza e inactividad.');
+  add('watch.emptyH', 'Nog niemand op de volglijst', 'Nobody on the watchlist yet', 'Noch niemand auf der Beobachtungsliste', 'Ancora nessuno da seguire', 'Aún no sigues a nadie');
+  add('watch.emptyP', 'Volg een vijand, een buur of een kandidaat voor rekrutering. Dat kan ook vanaf de kaart of de alliantiepagina.', 'Follow an enemy, a neighbour or a recruitment candidate. You can also do that from the map or the alliance page.', 'Beobachte einen Feind, einen Nachbarn oder einen Kandidaten für die Rekrutierung. Das geht auch über die Karte oder die Allianzseite.', 'Segui un nemico, un vicino o un candidato da reclutare. Puoi farlo anche dalla mappa o dalla pagina dell’alleanza.', 'Sigue a un enemigo, un vecino o un candidato a reclutar. También puedes hacerlo desde el mapa o la página de la alianza.');
+  add('watch.added', '{name} staat op de volglijst.', '{name} is on the watchlist.', '{name} steht auf der Beobachtungsliste.', '{name} è nella lista da seguire.', '{name} está en la lista de seguimiento.');
+  add('watch.feedSub', 'Volglijst · {name}', 'Watchlist · {name}', 'Beobachtung · {name}', 'Da seguire · {name}', 'Seguimiento · {name}');
+  add('watch.ev.new', '{who} stichtte {village}', '{who} founded {village}', '{who} gründete {village}', '{who} ha fondato {village}', '{who} fundó {village}');
+  add('watch.ev.took', '{who} veroverde {village} van {other}', '{who} conquered {village} from {other}', '{who} eroberte {village} von {other}', '{who} ha conquistato {village} da {other}', '{who} conquistó {village} a {other}');
+  add('watch.ev.lost', '{who} verloor {village} aan {other}', '{who} lost {village} to {other}', '{who} verlor {village} an {other}', '{who} ha perso {village} contro {other}', '{who} perdió {village} ante {other}');
+  add('watch.ev.gone', '{village} van {who} is verdwenen', '{village} of {who} is gone', '{village} von {who} ist verschwunden', '{village} di {who} è scomparso', '{village} de {who} ha desaparecido');
+  add('watch.ev.joined', '{who} zit nu in [{tag}]', '{who} is now in [{tag}]', '{who} ist jetzt in [{tag}]', '{who} ora è in [{tag}]', '{who} ahora está en [{tag}]');
+  add('watch.ev.left', '{who} verliet [{tag}]', '{who} left [{tag}]', '{who} hat [{tag}] verlassen', '{who} ha lasciato [{tag}]', '{who} dejó [{tag}]');
+  add('watch.ev.renamed', '{other} heet nu {who}', '{other} is now called {who}', '{other} heißt jetzt {who}', '{other} ora si chiama {who}', '{other} ahora se llama {who}');
+  add('watch.ev.idle', '{who} groeit al drie dagen niet', '{who} has not grown for three days', '{who} wächst seit drei Tagen nicht', '{who} non cresce da tre giorni', '{who} lleva tres días sin crecer');
+  add('watch.ev.idleMany', '{n} leden groeien al drie dagen niet', '{n} members have not grown for three days', '{n} Mitglieder wachsen seit drei Tagen nicht', '{n} membri non crescono da tre giorni', '{n} miembros llevan tres días sin crecer');
+  add('world.allMembers', 'Alle {n} leden tonen', 'Show all {n} members', 'Alle {n} Mitglieder zeigen', 'Mostra tutti i {n} membri', 'Mostrar los {n} miembros');
+  add('watch.ev.shrink', '{who} kromp met {n} inwoners', '{who} shrank by {n} population', '{who} schrumpfte um {n} Einwohner', '{who} è calato di {n} abitanti', '{who} perdió {n} habitantes');
+
+  add('region.lead', 'Op deze wereld hoort elk dorp bij een regio. Per regio de inwoners, punten en wie de meeste inwoners heeft.', 'On this world every village belongs to a region. Per region: population, points and who has the most population.', 'Auf dieser Welt gehört jedes Dorf zu einer Region. Je Region: Einwohner, Punkte und wer die meisten Einwohner hat.', 'In questo mondo ogni villaggio appartiene a una regione. Per regione: abitanti, punti e chi ha più abitanti.', 'En este mundo cada aldea pertenece a una región. Por región: habitantes, puntos y quién tiene más habitantes.');
+  add('region.name', 'Regio', 'Region', 'Region', 'Regione', 'Región');
+  add('region.vp', 'Punten', 'Points', 'Punkte', 'Punti', 'Puntos');
+  add('region.leader', 'Grootste alliantie', 'Largest alliance', 'Größte Allianz', 'Alleanza più grande', 'Alianza más grande');
+  add('region.ours', 'Wij', 'Us', 'Wir', 'Noi', 'Nosotros');
+  add('region.gap', 'nog {n} inwoners tot de eerste plaats', '{n} population short of first place', 'noch {n} Einwohner bis Platz eins', 'ancora {n} abitanti per il primo posto', 'faltan {n} habitantes para el primer puesto');
+}
