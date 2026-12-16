@@ -1,0 +1,17 @@
+:root {
+  color-scheme: light dark;
+  font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+  color: light-dark(#142b3b, #f0f3f5);
+  background: light-dark(#fff, #162b3b);
+}
+body { width: 18rem; margin: 1rem; overflow-wrap: anywhere; }
+h1 { margin: 0; font: bold 1.35rem Georgia, serif; }
+p { display: none; }
+p:target {
+  display: block;
+  padding: 0.75rem;
+  border-radius: 9px;
+  background: light-dark(#e9f1f5, #264457);
+}
+ol { margin-bottom: 0; padding-inline-start: 1.25rem; }
+li + li { margin-top: 0.5rem; }

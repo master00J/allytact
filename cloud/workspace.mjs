@@ -32,10 +32,20 @@ export function member(db,id) {
   return {...row,id};
 }
 
+// Kijk bij elk verzoek naar de accountkoppeling, niet alleen naar de speler.
+// Een dual van een leider blijft een gewoon lid, ook als de speler promoveert.
+export function accountMember(db, userId) {
+  const link = db.auth[userId];
+  const player = member(db, link?.memberId);
+  if (!link.dualId) return player;
+  requireThat(player.approved && !player.managed, 'Je hebt geen toegang meer tot deze alliantie.', 403);
+  return { ...player, role: 'lid', dual: link.label, dualId: link.dualId };
+}
+
 export function syncState(db, me, params, gameHost='') {
   renewTasks(db);
   housekeep(db);
-  const scope = [me.id,me.approved,me.role].join('.');
+  const scope = [me.id,me.approved,me.role].join('.') + (me.dualId ? '.' + me.dualId : '');
   const since = Number(params.get('since'));
   const reset = !Number.isSafeInteger(since) || since<=0 || since>db.rev || since<(db.purged || 0) || scope!==params.get('scope');
   const changes = [];
@@ -44,12 +54,12 @@ export function syncState(db, me, params, gameHost='') {
       for (const [id, row] of Object.entries(rows)) {
         if (!reset && row.rev <= since) continue;
         if (!row.del && visible(me,col,id,row.data)) changes.push({col,id,v:row.v,data:row.data});
-        else if (!reset && me.approved && (row.del || col === 'members')) changes.push({col,id,deleted:true});
+        else if (!reset && me.approved && (row.del || col === 'members' || col === 'plans')) changes.push({col,id,deleted:true});
       }
     }
   }
   const activity = me.approved && me.role==='leider' && (reset || since!==db.rev) ? db.activity : undefined;
-  return {rev:db.rev,reset,scope,me:me.id,gameHost,changes,activity};
+  return {rev:db.rev,reset,scope,me:me.id,dual:me.dual,gameHost,changes,activity};
 }
 
 export function writeState(db,me,ops,ownerId) {

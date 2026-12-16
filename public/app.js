@@ -6,6 +6,13 @@ import { installCoalition } from './coalition.js';
 import { installWorld } from './worldview.js';
 import { installTools } from './toolsview.js';
 import { installArtefacts } from './artefacts.js';
+import { installDuals } from './duals.js';
+import { installPlans } from './plans.js';
+import { installCoordination } from './coordinationview.js';
+import { installFarms } from './farmview.js';
+import { installProvision } from './provisionview.js';
+import { installPerformance } from './performanceview.js';
+import { installThreats } from './threatview.js';
 import { unitArt } from './unit-art.js';
 import { findTargets, TARGET_KINDS } from './insights.js';
 import { MAP_MODES, ACTIVITY, MAP_TRIBES, allyColors, villageClass, villageSize, shown as mapShown, matches, viewStats, placeChanges, forceKind, TROOP_STALE_MS } from './mapview.js';
@@ -27,6 +34,8 @@ const store = {
 };
 
 const IC = {
+  groepen: '<circle cx="5" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="19" r="3"/><path d="M8 6h7M6.5 9l4 7M17 9l-4 7"/>',
+  farmlijsten: '<path d="M4 4h9M4 9h6M4 14h4M4 19h4M12 21v-5m0 1c8 0 9-6 9-11-6 0-9 4-9 11Z"/>',
   coalitie: '<path d="M8.5 3l5.5 2.2v4.6c0 3.4-2.3 6-5.5 7-3.2-1-5.5-3.6-5.5-7V5.2z"/><path d="M16.5 8.2l4.5 1.8v4.4c0 3.4-2.3 6-5.5 7-1.5-.5-2.8-1.3-3.7-2.4"/>',
   rapport:'<path d="M3 20h18M5 16v-4m6 4V8m6 8V5M4 8l6-5 5 1 5-2"/>',
   wereld: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 3.8 5.7 3.8 9s-1.2 6.3-3.8 9c-2.6-2.7-3.8-5.7-3.8-9S9.4 5.7 12 3z"/>',
@@ -110,9 +119,9 @@ const doc = (c, id) => { const d = S.docs[c] && S.docs[c][id]; return d ? { ...d
 const settings = () => doc('settings', 'alliance') || {};
 const tz = () => Number(settings().tzOffset) || 0;
 const me = () => doc('members', S.me) || {};
-const role = () => me().role || 'lid';
+const role = () => S.dual ? 'lid' : me().role || 'lid';
 const isLead = () => LEADS.includes(role());
-const canCreate = c => allowed(c, role());
+const canCreate = c => !(S.dual && c === 'farms') && allowed(c, role());
 const canEdit = (c,d) => editable(c,role(),S.me,d);
 const when = ms => C.fmtWhen(ms, tz());
 const cd = (ms, past) => `<span class="num" data-cd="${Number(ms)}"${past ? ` data-past="${esc(past)}"` : ''}>${esc(C.fmtDuration((ms - Date.now()) / 1000))}</span>`;
@@ -228,7 +237,7 @@ function sync() {
         }
         S.docs = {}; S.activity = [];
       }
-      S.me = r.me; S.scope = r.scope; S.legacy=!r.scope;
+      S.me = r.me; S.dual = r.dual; S.scope = r.scope; S.legacy=!r.scope;
       if (r.activity) S.activity = r.activity;
       const chatChanged=!!r.discordChat!==!!S.discordChat || (r.discordPending || 0)!==(S.discordPending || 0);
       S.discordPending=r.discordPending || 0;
@@ -390,13 +399,15 @@ function badges() {
 const VIEW_KEYS = [
   ['overzicht','nav.overview'],['agenda','nav.agenda'],['prikbord','nav.board'],['overleg','nav.chat'],
   ['verdediging','nav.defense'],['aanvallen','nav.attacks'],['troepen','nav.troops'],['kaart','nav.map'],['wereld','nav.world'],['rekenhulp','nav.tools'],
+  ['groepen','nav.plans'],['farmlijsten','nav.farms'],
   ['leden','nav.members'],['grondstoffen','nav.resources'],['diplomatie','nav.diplo'],['coalitie','nav.coalition'],['doelen','nav.goals'],['rapport','nav.report'],['discord','nav.discord'],['beheer','nav.log']
 ];
 const VIEWS = () => VIEW_KEYS.map(([k, key]) => [k, t(key)]);
 // Kopjes in het menu: hoofdkwartier, operaties en alliantie beginnen bij deze pagina's.
 const NAV_GROUPS = { overzicht: 'nav.hqGroup', verdediging: 'nav.opsGroup', leden: 'nav.allyGroup' };
 // Coalities verbinden allianties online; de lokale Windows-versie kent er maar één.
-const availableViews = () => VIEWS().filter(([k]) => (!CLOUD || CLOUD.discord || k!=='discord') && (CLOUD || k!=='coalitie') && (k !== 'beheer' || role() === 'leider'));
+const availableViews = () => VIEWS().filter(([k]) => (!S.dual || !['discord','farmlijsten'].includes(k))
+  && (!CLOUD || CLOUD.discord || k!=='discord') && (CLOUD || k!=='coalitie') && (k !== 'beheer' || role() === 'leider'));
 const BOTTOM = ['overzicht','agenda','verdediging','overleg'];
 const V = {};
 
@@ -408,7 +419,7 @@ function renderHeader() {
   const btn = $('#me-btn');
   btn.hidden = !S.token || !m.name;
   $('#me-name').textContent = m.name || '';
-  $('#me-role').textContent = roleLabel(m.role);
+  $('#me-role').textContent = S.dual ? `Dual · ${S.dual}` : roleLabel(m.role);
   $('#me-av').innerHTML = avatar(m.name);
   document.body.classList.toggle('inside',!!m.approved);
   const demoRoles = [['lea','roles.leider'],['luna','roles.lid'],['max','roles.aanvalsleider'],['ida','roles.verdedigingsleider'],['finn','roles.diplomaat']];
@@ -517,6 +528,7 @@ function feedItems() {
   if (role() === 'leider' && pending().length) out.push({ ic: 'leden', href: '#leden', t: null, title: tn(pending().length, 'feed.waitOne', 'feed.waitMany'), sub: t('feed.seeMembers'), small: '' });
   out.push(...CO.feed());
   out.push(...WV.feed());
+  out.push(...PLANS.feed());
   return out;
 }
 
@@ -526,7 +538,8 @@ V.verdediging = () => {
   const closed = list('defense').filter(d => !open.includes(d) && !open.some(o => o.id === d.id)).sort((a, b) => b.arrival - a.arrival).slice(0, 15);
   return `<section class="band"><div class="wrap">
     <div class="head"><h1>${t('nav.defense')}</h1><button class="btn" type="button" data-act="paste-incoming">${t('troops.paste')}</button><button class="btn alarm" type="button" data-act="def-new">${icon('verdediging')}${t('dash.reportAttack')}</button>
-    <p>${t('def.lead')}</p></div>
+    ${COORD.exportsButton()}<p>${t('def.lead')}</p></div>
+    ${THREATS.summary(open)}
     <div class="grid2">${open.length ? open.map(callHTML).join('') : `<div class="empty"><b>${t('def.emptyH')}</b>${t('def.emptyP')}</div>`}</div>
     ${closed.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('def.pastCalls', { n: closed.length })}</summary><div class="grid2" style="margin-top:12px">${closed.map(callHTML).join('')}</div></details>` : ''}
     ${CO.partnerSection('defense')}
@@ -569,6 +582,7 @@ function callHTML(d) {
     <div class="call-body">
       <div class="facts"><span>${t('def.attacker', { name: `<b>${esc(d.attacker || t('form.unknown'))}</b>` })}${d.ax != null && d.ay != null && d.ax !== '' ? ' ' + mapGo(d.ax, d.ay) : ''}</span><span>${t('def.need', { need: `<b>${esc(NEEDS[d.need] || t('need.def'))}</b>` })}</span>${d.vs && d.vs !== 'mix' ? `<span>${t('def.with', { vs: `<b>${t(d.vs === 'inf' ? 'vs.infWord' : 'vs.cavWord')}</b>` })}</span>` : ''}</div>
       ${CO.sharedNote('defense', d)}
+      ${THREATS.call(d)}
       ${d.note ? `<div class="note">${esc(d.note)}</div>` : ''}
       ${coverage}${done?'':T.helpPanel(d)}${tl}
       ${resp.length || ext.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.helper')}</th><th>${t('form.sends')}</th><th>${t('common.time')}</th><th></th></tr></thead><tbody>${rows}${CO.defenseRows(d)}</tbody></table></div>` : done ? '' : `<p class="muted">${t('def.noHelp')}</p>`}
@@ -586,6 +600,7 @@ V.aanvallen = () => {
   const past = list('ops').filter(o => !open.some(x => x.id === o.id)).sort((a, b) => b.landing - a.landing).slice(0, 10);
   return `<section class="band"><div class="wrap">
     <div class="head"><h1>${t('nav.attacks')}</h1>${canCreate('ops') ? `<button class="btn primary" type="button" data-act="op-new">${icon('plus')}${t('quick.op')}</button>` : ''}
+    <button type="button" class="btn" data-act="ts-advice">${t('coord.ts')}</button>${COORD.exportsButton()}
     <p>${t('op.lead')}</p></div>
     <div class="stack-sm">${open.length ? open.map(opHTML).join('') : `<div class="empty"><b>${t('op.emptyH')}</b>${canCreate('ops') ? t('op.emptyLead') : t('op.emptyWait')}</div>`}</div>
     ${past.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('op.past', { n: past.length })}</summary><div class="stack-sm" style="margin-top:12px">${past.map(opHTML).join('')}</div></details>` : ''}
@@ -603,18 +618,22 @@ function targetsHTML() {
   const sel = (k, label, opts) => `<label class="row" style="margin:0;font-weight:600">${esc(label)} <select data-chg="targets" data-k="${k}" style="width:auto">${opts.map(([v, l]) => `<option value="${v}"${String(f[k]) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
   const head = `<div class="section-title"><h3>${t('tgt.title')}</h3></div><p class="muted small">${t('tgt.lead')}</p>
     <div class="row" style="flex-wrap:wrap;gap:10px 16px;margin:10px 0">${sel('kind', t('tgt.kind'), TARGET_KINDS.map(k => [k, t('tgt.kind.' + k)]))}${sel('dist', t('tgt.within'), [10, 15, 25, 40, 60].map(n => [n, t('tgt.fields', { n })]))}${sel('pop', t('form.pop'), Object.keys(POP_RANGES).map(k => [k, t('tgt.pop.' + k)]))}</div>`;
-  if (!S.idx) return head + `<p class="muted">${S.worldError ? esc(S.worldError) : t('common.loading')}</p>`;
+  const filters = head + FARMS.filters();
+  if (!S.idx) return filters + `<p class="muted">${S.worldError ? esc(S.worldError) : t('common.loading')}</p>`;
   const ours = members().flatMap(m => m.vills.map(v => ({ ...v, owner: m.name })));
   const [minPop, maxPop] = POP_RANGES[f.pop] || POP_RANGES.any;
-  const { rows, total } = findTargets(S.idx.byXY.values(), { rel: relations(), ours, growth: S.world?.growth || {}, kind: f.kind, minPop, maxPop, maxDist: Number(f.dist) || 25 });
-  if (!rows.length) return head + `<p class="muted">${ours.length ? t('tgt.none') : t('tgt.noVillages')}</p>`;
+  const { rows, total } = findTargets(S.idx.byXY.values(), { rel: relations(), ours, growth: S.world?.growth || {}, kind: f.kind, minPop, maxPop, maxDist: Number(f.dist) || 25, ...FARMS.options() });
+  if (!rows.length) return filters + `<p class="muted">${ours.length ? t('tgt.none') : t('tgt.noVillages')}</p>`;
   const km = d => d.toLocaleString(numberLocale(), { maximumFractionDigits: 1 });
-  return head + `<div class="tbl"><table class="stack"><thead><tr><th>${t('map.village')}</th><th class="r">${t('form.pop')}</th><th class="r">${t('mem.distance')}</th><th>${t('map.activity')}</th><th></th></tr></thead><tbody>${rows.map(({ v, d, home, g }) => `<tr>
+  return filters + `<div class="tbl"><table class="stack"><thead><tr><th>${t('map.village')}</th><th class="r">${t('form.pop')}</th><th class="r">${t('mem.distance')}</th><th>${t('map.activity')}</th><th></th></tr></thead><tbody>${rows.map(({ v, d, home, g }) => `<tr>
     <td><a href="#kaart" data-act="goto" data-x="${v.x}" data-y="${v.y}">${esc(v.name)}</a> <span class="muted">${xy(v.x, v.y)}</span><br><span class="muted small">${esc(v.player)}${v.tag ? ' · ' + esc(v.tag) : ''} · ${esc(tribeLabel(v.tid))}</span></td>
     <td class="r num">${N(v.pop)}</td>
     <td class="r num">${km(d)}<br><span class="muted small">${esc(t('tgt.from', { village: home.name || xy(home.x, home.y), owner: home.owner }))}</span></td>
     <td>${activityTag(g)}${intelTag(v.x, v.y)}</td>
-    <td class="r">${game('tile', v.x, v.y)}${canCreate('ops') ? ` <button class="btn small" type="button" data-act="op-new" data-x="${v.x}" data-y="${v.y}">${t('tgt.op')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <td class="r">${game('tile', v.x, v.y)}
+      ${canCreate('farms') ? `<button class="btn small" type="button" data-act="farm-target" data-x="${v.x}" data-y="${v.y}">${t('farm.addTarget')}</button>` : ''}
+      ${FARMS.ignoreButton(v)}
+      ${canCreate('ops') ? ` <button class="btn small" type="button" data-act="op-new" data-x="${v.x}" data-y="${v.y}">${t('tgt.op')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     ${total > rows.length ? `<p class="muted small">${t('tgt.more', { n: rows.length, total: N(total) })}</p>` : ''}`;
 }
 
@@ -642,9 +661,7 @@ function intelTag(x, y) {
 function intelHTML() {
   const rows = list('intel').sort((a, b) => b.seen - a.seen);
   const head = `<div class="section-title"><h3>${t('intel.title')}</h3>${canCreate('intel') ? `<div class="row"><button class="btn small primary" type="button" data-act="intel-paste">${icon('plus')}${t('intel.paste')}</button><button class="btn small" type="button" data-act="intel-new">${t('intel.manual')}</button></div>` : ''}</div><p class="muted small">${t('intel.lead')}</p>`;
-  if (!rows.length) return head + `<p class="muted">${t('intel.empty')}</p>`;
-  const shown = rows.slice(0, 15);
-  return head + `<div class="tbl"><table class="stack"><thead><tr><th>${t('map.village')}</th><th>${t('intel.kind')}</th><th>${t('intel.seenShort')}</th><th>${t('intel.what')}</th><th></th></tr></thead><tbody>${shown.map(intelRow).join('')}</tbody></table></div>${rows.length > shown.length ? `<p class="muted small">${t('intel.more', { n: shown.length, total: rows.length })}</p>` : ''}`;
+  return THREATS.archive(rows,head);
 }
 function intelRow(i) {
   const v = S.idx?.byXY.get(i.x + '|' + i.y), tribe = intelTribe(i);
@@ -652,7 +669,7 @@ function intelRow(i) {
   const res = RES().filter(([k]) => i[k] != null).map(([k, l]) => l + ' ' + N(i[k])).join(' · ');
   return `<tr><td><a href="#kaart" data-act="goto" data-x="${i.x}" data-y="${i.y}">${esc(v?.name || i.vName || t('common.village'))}</a> <span class="muted">${xy(i.x, i.y)}</span><br><span class="muted small">${esc(v?.player || i.player || '')}${tribe ? ' · ' + esc(tribeLabel(tribe)) : ''}</span></td>
     <td><span class="tag ${i.side === 'army' ? 'alarm' : 'dim'}">${t('intel.side.' + i.side)}</span><br><span class="muted small">${t('intel.kind.' + i.kind)} · ${esc(mname(i.by))}</span></td>
-    <td class="num">${esc(when(i.seen))}</td>
+    <td class="num">${esc(when(i.seen))}${i.personal ? `<br><span class="tag dim">${t('intel.private')}</span> <button type="button" class="btn small" data-act="intel-share" data-id="${i.id}">${t('intel.share')}</button>` : ''}</td>
     <td class="small">${esc(intelSummary(i))}${combat ? `<br><span class="muted">${esc(combat)}</span>` : ''}${res ? `<br><span class="muted">${esc(res)}</span>` : ''}${i.note ? `<br><span class="muted">${esc(i.note)}</span>` : ''}</td>
     <td class="r">${game('tile', i.x, i.y)}${i.side === 'home' && canCreate('ops') ? ` <button class="btn small" type="button" data-act="op-new" data-x="${i.x}" data-y="${i.y}">${t('tgt.op')}</button>` : ''}${canEdit('intel', i) ? ` <button class="btn small quiet" type="button" data-act="intel-del" data-id="${i.id}">${t('action.remove')}</button>` : ''}</td></tr>`;
 }
@@ -690,7 +707,8 @@ function intelForm(pre = {}) {
       <div class="fgrid">${num('extra', t('intel.extra'), pre.extra || '')}${num('wall', t('intel.wall'), pre.wall, 20)}</div>
       <p class="small"><b>${t('intel.res')}</b></p>
       <div class="fgrid">${RES().map(([k, l]) => num(k, l, pre.res?.[k])).join('')}</div>
-      ${fld('f-note', t('form.note'), '<textarea id="f-note" name="note" rows="2" maxlength="300"></textarea>')}`,
+      ${fld('f-note', t('form.note'), '<textarea id="f-note" name="note" rows="2" maxlength="300"></textarea>')}
+      ${S.dual ? '' : `<label class="check"><input type="checkbox" name="personal">${t('intel.private')}</label>`}`,
     onInput(fd, f) {
       const p = C.parseXY(fd.txy), v = p && S.idx?.byXY.get(p.x + '|' + p.y);
       $('#f-tname', f).textContent = v ? v.name + ' · ' + v.player + (v.tag ? ' · ' + v.tag : '') : '';
@@ -716,6 +734,7 @@ function intelForm(pre = {}) {
       }
       for (const k of ['extra', 'wall', ...RES_KEYS]) if (String(fd[k] ?? '').trim() !== '') data[k] = Math.max(0, Math.round(Number(fd[k]) || 0));
       if (data.side === 'army') delete data.extra;
+      if (fd.personal) data.personal = true;
       await add('intel', data, null, true);
       toast(t('intel.saved'));
     }
@@ -753,13 +772,14 @@ function opHTML(o) {
   const mine = parts.find(p => p.memberId === S.me && !p.sent);
   const rows = parts.map(p => `<tr class="${p.memberId === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(p.memberId))}${esc(mname(p.memberId))}</div></td>
     <td>${esc(p.fromName || '')} ${mapGo(p.fx, p.fy)}</td><td>${unitLabel(p.unit, p.memberId)}${troopText(p) ? `<br><span class="muted small">${esc(troopText(p))}</span>` : ''}</td><td>${esc(WAVES[p.wave] || '')} +${Number(p.offset || 0)}s<br><small>${esc(when(p.landing))}</small></td>
-    <td class="r num">${C.fmtDuration(p.sec)}</td><td class="r num"><b>${esc(when(p.send))}</b><br><span class="muted small">${p.sent ? t('common.sent') : cd(p.send, t('common.late'))}</span></td>
+    <td class="r num">${C.fmtDuration(p.sec)}</td><td class="r num"><b>${esc(when(p.send))}</b><br><span class="muted small">${p.sent ? t('common.sent') : cd(p.send, t('common.late'))}</span>${done || p.sent ? '' : COORD.availability(p.memberId,p.send)}</td>
     <td class="r">${p.memberId === S.me && !p.sent && !done ? sendBtn(p, o.tx, o.ty, 'attack') : ''}${canEdit('ops_part',p) && !p.sent && !done ? `<button class="btn small" type="button" data-act="part-sent" data-id="${p.id}">${t('action.sent')}</button>` : ''}${canEdit('ops_part', p) ? ` <button class="btn small quiet" type="button" data-act="part-del" data-id="${p.id}">${t('action.remove')}</button>` : ''}</td></tr>`).join('');
   return `<article class="call">
     <div class="call-head ${done ? 'calm' : 'op'}"><div><h3>${esc(o.name)}</h3><p>${t('op.targetLine', { target: esc(o.target || ''), xy: mapGo(o.tx, o.ty), kind: t('op.kind.' + (o.kind === 'nep' || o.kind === 'mix' ? o.kind : 'echt')) })}</p></div>
     <div class="big">${done ? t('common.finished') : cd(o.landing, t('common.landed'))}<small>${t('op.landing', { when: esc(when(o.landing)) })}</small></div></div>
     <div class="call-body">
       ${CO.sharedNote('op', o)}
+      ${done ? '' : PERF.operation(o)}
       ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
       ${(() => { const i = latestIntel(o.tx, o.ty); return i ? `<p class="muted small">${t('intel.opLine', { when: esc(when(i.seen)), what: esc(intelSummary(i) || t('intel.kind.' + i.kind)) })}</p>` : ''; })()}
       ${mine && !done ? `<div class="calc ${mine.send < Date.now() && !mine.sent ? 'late' : ''}">${t('op.yourDepart', { when: `<b>${esc(when(mine.send))}</b>`, status: mine.sent ? t('common.sent') : t('op.overCd', { cd: cd(mine.send, t('common.late')) }), unit: esc(unitName(mine.unit, mine.memberId)), place: esc(mine.fromName || xy(mine.fx, mine.fy)) })}</div>` : ''}
@@ -768,6 +788,7 @@ function opHTML(o) {
       ${parts.length ? `<button class="btn" type="button" data-act="op-copy" data-id="${o.id}">${icon('kopie')}${t('action.copySched')}</button>` : ''}${done ? '' : CO.shareButton('op', o)}
       ${game('tile',o.tx,o.ty)}${done?'':game('rally',o.tx,o.ty)}
       ${!done && canEdit('ops',o) ? delegateButton('ops',o.id,t('action.assignWave')) : ''}
+      ${canCreate('ops') ? `<button class="btn small quiet" type="button" data-act="op-repeat" data-id="${o.id}">${t('coord.repeat')}</button>` : ''}
       ${canEdit('ops', o) ? `<button class="btn" type="button" data-act="op-edit" data-id="${o.id}">${t('action.edit')}</button>${done ? '' : `<button class="btn quiet" type="button" data-act="op-done" data-id="${o.id}">${t('action.done')}</button>`}<button class="btn quiet" type="button" data-act="op-del" data-id="${o.id}">${t('action.delete')}</button>` : ''}</div>
     </div></article>`;
 }
@@ -958,6 +979,7 @@ function tileHTML() {
   if (v && !m && !v.aid && v.tid !== 5 && !list('recruits').some(r => Number(r.uid) === v.uid)) acts.push(`<button class="btn" type="button" data-act="rec-add" data-uid="${v.uid}">${t('action.recruitList')}</button>`);
   if (canCreate('marks') && !mark) acts.push(`<button class="btn" type="button" data-act="mark-new">${t('action.mark')}</button>`);
   acts.push(CO.tileAction(sel));
+  if (v) acts.push(`<button type="button" class="btn" data-act="plan-new" data-x="${sel.x}" data-y="${sel.y}">${t('plan.new')}</button>`);
   if (v && !m && S.idx?.byXY.get(sel.x + '|' + sel.y)) acts.push(WV.tileAction(v));
   if (canCreate('ops') && v && !m) acts.push(`<button class="btn" type="button" data-act="op-new" data-x="${sel.x}" data-y="${sel.y}">${t('action.opOnTarget')}</button>`);
   if (v && m && m.id === S.me) acts.push(`<button class="btn alarm" type="button" data-act="def-new" data-x="${sel.x}" data-y="${sel.y}">${t('action.reportHere')}</button>`);
@@ -1456,6 +1478,7 @@ V.leden = () => {
   const missing = inGame ? [...inGame.players].filter(uid => !list('members').some(m => Number(m.uid) === uid)).map(uid => S.idx.byUid.get(uid)) : [];
   return `<section class="band"><div class="wrap">
     <div class="head"><h1>${t('nav.members')}</h1><p>${t('mem.lead')}</p></div>
+    ${PERF.membersPanel()}
     ${T.memberTools()}
     ${waiting.length ? `<div class="panel" style="margin-bottom:18px"><h3>${t('mem.waitAdmit')}</h3>${waiting.map(m => { const p = m.uid && S.idx ? S.idx.byUid.get(Number(m.uid)) : null; return `<div class="task"><span>${avatar(m.name)}</span><span><b>${esc(m.name)}</b><small>${p ? t('mem.popLine', { tribe: tribeLabel(p.tid), pop: N(p.pop), n: p.villages.length, word: tn(p.villages.length, 'common.villageOne', 'common.villagesWord') }) + (p.tag ? t('mem.nowIn', { tag: esc(p.tag) }) : '') : t('mem.notOnMap')}</small></span><span class="row"><button class="btn primary small" type="button" data-act="approve" data-id="${m.id}">${t('action.admit')}</button><button class="btn small quiet" type="button" data-act="reject" data-id="${m.id}">${t('action.refuse')}</button></span></div>`; }).join('')}</div>` : ''}
     <div class="panel"><div class="tbl"><table class="stack"><thead><tr><th>${t('mem.csvPlayer')}</th><th>${t('form.role')}</th><th>${t('form.tribe')}</th><th class="r">${t('mem.csvVillages')}</th><th class="r">${t('form.pop')}</th><th>${t('mem.inGame')}</th><th>${t('form.inTool')}</th><th>${t('form.status')}</th></tr></thead>
@@ -1500,7 +1523,7 @@ V.grondstoffen = () => {
   const open = openReqs(), done = list('resreq').filter(r => r.status === 'klaar').sort((a, b) => b.at - a.at).slice(0, 10);
   return `<section class="band"><div class="wrap">
     <div class="head"><h1>${t('nav.resources')}</h1><button class="btn primary" type="button" data-act="req-new">${icon('plus')}${t('quick.req')}</button>
-    <p>${t('res.lead')}</p></div>
+    ${COORD.exportsButton()}<p>${t('res.lead')}</p></div>
     <div class="grid2">${open.length ? open.map(reqHTML).join('') : `<div class="empty"><b>${t('res.emptyH')}</b>${t('res.emptyP')}</div>`}</div>
     ${done.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('res.done', { n: done.length })}</summary><div class="grid2" style="margin-top:12px">${done.map(reqHTML).join('')}</div></details>` : ''}
     ${suppliesHTML()}
@@ -1532,6 +1555,7 @@ function reqHTML(r) {
   return `<article class="call"><div class="call-head ${r.status === 'klaar' ? 'calm' : 'op'}"><div><h3>${esc(mname(r.memberId || r.by))}</h3><p>${esc(r.vName || '')} ${r.x != null ? mapGo(r.x, r.y) : ''}${r.reason ? ' · ' + esc(r.reason) : ''}</p></div>
     <div class="big">${r.deadline && r.status !== 'klaar' ? cd(r.deadline, t('common.expired')) : ''}<small>${r.deadline ? t('common.until') + esc(when(r.deadline)) : t('common.noDeadline')}</small></div></div>
     <div class="call-body"><div class="bars">${bars}</div><p class="muted small" style="margin:8px 0 12px">${t('res.legend')}</p>
+    ${PROVISION.request(r)}
     ${pl.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('form.from')}</th><th>${t('form.sends')}</th><th>${t('form.stand')}</th><th></th></tr></thead><tbody>${pl.map(p => `<tr class="${p.by === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(p.memberId || p.by))}${esc(mname(p.memberId || p.by))}</div></td><td class="small">${RES().filter(([k]) => Number(p[k]) > 0).map(([k, l]) => `${l} ${N(p[k])}`).join(' · ')}</td>
       <td>${shipmentStatus(r,p)}</td>
       <td class="r">${(p.memberId || p.by) === S.me && !p.sent && !p.received && r.x != null && r.status !== 'klaar' ? marketBtn(p, r.x, r.y) : ''}${canEdit('respledge',p) && !p.sent && !p.received ? `<button class="btn small" type="button" data-act="pl-sent" data-id="${p.id}">${t('action.sent')}</button>` : ''}${(mineReq || role()==='leider') && !p.received ? ` <button class="btn small" type="button" data-act="pl-recv" data-id="${p.id}">${t('common.inside')}</button>` : ''}${canEdit('respledge', p) && (!p.received || role()==='leider') ? ` <button class="btn small quiet" type="button" data-act="pl-del" data-id="${p.id}">${t('action.remove')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -1577,6 +1601,7 @@ function supplyHTML(s) {
   return `<article class="call"><div class="call-head ${stopped ? 'calm' : 'op'}"><div><h3>${esc(s.name)}</h3><p>${t('sup.kind.' + s.kind)} · ${esc(v?.name || s.vName || '')} ${mapGo(s.x, s.y)}${v?.player ? ' · ' + esc(v.player) : ''}</p></div>
     <div class="big">${stopped ? t('sup.stopped') : N(RES_KEYS.reduce((n, k) => n + day(k), 0))}<small>${stopped ? '' : t('sup.perDay')}</small></div></div>
     <div class="call-body">${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
+    ${PROVISION.supply(s)}
     ${bars ? `<div class="bars">${bars}</div><p class="muted small" style="margin:8px 0 12px">${t('sup.legend')}</p>` : ''}
     ${routes.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th>${t('sup.perTrip')}</th><th>${t('form.stand')}</th><th></th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="muted">${t('sup.noRoutes')}</p>`}
     <div class="row" style="margin-top:12px">${stopped ? '' : `<button class="btn primary" type="button" data-act="route-new" data-id="${s.id}">${t('sup.join')}</button>`}${game('tile', s.x, s.y)}
@@ -1839,7 +1864,7 @@ dform.addEventListener('submit', async e => {
 dform.addEventListener('input', () => { if (formCtx && formCtx.onInput) formCtx.onInput(Object.fromEntries(new FormData(dform)), dform); });
 dform.addEventListener('change', () => { if (formCtx && formCtx.onInput) formCtx.onInput(Object.fromEntries(new FormData(dform)), dform); });
 dform.addEventListener('click', e => { if (e.target.closest('[data-close]')) dlg.close(); });
-dlg.addEventListener('close', () => { if ($('#dc-token') || $('#dc-code')) dform.replaceChildren(); formCtx = null; if (S.dirty) { S.dirty = false; render(); } });
+dlg.addEventListener('close', () => { if ($('#dc-token') || $('#dc-code') || $('#dual-code')) dform.replaceChildren(); formCtx = null; if (S.dirty) { S.dirty = false; render(); } });
 
 function confirmBox(title, text, ok) {
   return new Promise(res => {
@@ -1879,11 +1904,12 @@ function unitSelect(sel, player=meInfo()) {
   const tribes = tribe && C.TRIBES[tribe] && C.TRIBES[tribe].units ? [tribe] : C.PLAYABLE;
   return `<select id="f-unit" name="unit">${tribes.map(tr => `<optgroup label="${esc(tribeLabel(tr))}">${C.units(tr).map(([n, sp], i) => opt(n + '|' + sp, `${C.unitSpec(tr, i).name} · ${sp} ${t('common.fieldsHourShort')}`, sel)).join('')}</optgroup>`).join('')}</select>`;
 }
-function timingFields() {
+function timingFields(seconds = 0) {
   const select = (name,label,values,unit) => fld('f-'+name,label,`<select id="f-${name}" name="${name}">${values.map(v=>opt(v,v+unit)).join('')}</select>`);
-  return `<details class="rules"><summary>${t('form.heroBonus')}</summary>
+  const exact = seconds ? `${Math.floor(seconds/3600)}:${pad2(Math.floor(seconds/60)%60)}:${pad2(seconds%60)}` : '';
+  return `<details class="rules"${exact ? ' open' : ''}><summary>${t('form.heroBonus')}</summary>
     <div class="fgrid">${select('boots',t('form.boots'),[0,25,50,75],'%')}${select('standard',t('form.standard'),[0,15,20,25,30,40,50],'%')}${select('artefact',t('form.artefact'),[1,1.5,2],'×')}</div>
-    ${fld('f-exact',t('form.exact'),`<input id="f-exact" name="exact" placeholder="${t('form.exactPh')}">`,t('form.exactHint'))}</details>`;
+    ${fld('f-exact',t('form.exact'),`<input id="f-exact" name="exact" value="${esc(exact)}" placeholder="${t('form.exactPh')}">`,t('form.exactHint'))}</details>`;
 }
 function unitOf(fd) {
   const [n, sp] = String(fd.unit || '').split('|');
@@ -1934,8 +1960,10 @@ function defForm(d, preset = {}) {
       const arrival = arrivalOf(fd,enteredAt);
       if (!d && arrival<=Date.now()) throw new Error(t('err.arrivalPast'));
       if (!isFinite(arrival)) throw new Error(t('err.needArrival'));
-      let a = C.parseXY(fd.axy);
-      if (!a && fd.attacker) { const p = playerByName(fd.attacker); const cv = p && (p.cap || p.villages[0]); if (cv) a = { x: cv.x, y: cv.y }; }
+      // Een naam zegt niet uit welk dorp de aanval komt. Laat bij ontbrekende
+      // coördinaten de analyse alleen op de speler koppelen.
+      const a = C.parseXY(fd.axy);
+      if (!a && fd.axy.trim()) throw new Error(t('intel.needXY'));
       const owner = members().find(m => m.vills.some(w => w.x === v.x && w.y === v.y));
       const data = { memberId: owner ? owner.id : (d ? d.memberId : S.me), vName: v.name, x: v.x, y: v.y, arrival, attacker: String(fd.attacker || '').trim(), ax: a ? a.x : null, ay: a ? a.y : null, kind: fd.kind, waves: Number(fd.waves) || 1, need: fd.need, needDef:Number(fd.needDef)||0, vs:fd.vs || 'mix', needUnits:Number(fd.needDef)>0 ? 0 : Number(d?.needUnits)||0, needCrop:Number(fd.needCrop)||0, note: fd.note };
       if (d) await patch('defense', d, data, true); else await add('defense', { ...data, status: 'open' }, null, true);
@@ -2040,14 +2068,15 @@ function helpCalc(d, fd) {
 
 function opForm(o, preset = {}) {
   const tx = o ? o.tx : preset.x, ty = o ? o.ty : preset.y;
+  const template = o || preset.template;
   const tv = tx != null && S.idx ? S.idx.byXY.get(tx + '|' + ty) : null;
   openForm({
     title: o ? t('op.edit') : t('op.new'),
     body: `${fld('f-name', t('op.name'), `<input id="f-name" name="name" required maxlength="40" value="${esc(o ? o.name : preset.name || '')}" placeholder="${t('op.namePh')}">`)}
-      <div class="fgrid">${fld('f-txy', t('op.targetXY'), `<input id="f-txy" name="txy" required value="${tx != null ? esc(tx + '|' + ty) : ''}">`)}${fld('f-target', t('op.targetName'), `<input id="f-target" name="target" value="${esc(o ? o.target : tv ? tv.player + ' – ' + tv.name : '')}">`)}</div>
+      <div class="fgrid">${fld('f-txy', t('op.targetXY'), `<input id="f-txy" name="txy" required value="${tx != null ? esc(tx + '|' + ty) : ''}">`)}${fld('f-target', t('op.targetName'), `<input id="f-target" name="target" value="${esc(template ? template.target : tv ? tv.player + ' – ' + tv.name : '')}">`)}</div>
       ${fld('f-landing', t('op.landingAt'), `<input id="f-landing" name="landing" type="datetime-local" step="1" required value="${o ? C.toLocalInput(o.landing, tz()) : preset.landing ? C.toLocalInput(preset.landing, tz()) : ''}">`, t('op.landingHint'))}
-      ${fld('f-kind', t('form.kind'), `<select id="f-kind" name="kind">${opt('echt', t('op.kindForm.echt'), o ? o.kind : 'echt')}${opt('nep', t('op.kindForm.nep'), o ? o.kind : '')}${opt('mix', t('op.kindForm.mix'), o ? o.kind : '')}</select>`)}
-      ${fld('f-note', t('op.instr'), `<textarea id="f-note" name="note" placeholder="${t('op.instrPh')}">${esc(o ? o.note : '')}</textarea>`)}`,
+      ${fld('f-kind', t('form.kind'), `<select id="f-kind" name="kind">${['echt','nep','mix'].map(k => opt(k,t('op.kindForm.'+k),template?.kind || 'echt')).join('')}</select>`)}
+      ${fld('f-note', t('op.instr'), `<textarea id="f-note" name="note" placeholder="${t('op.instrPh')}">${esc(template?.note)}</textarea>`)}`,
     async onSubmit(fd) {
       const xyTarget = C.parseXY(fd.txy);
       if (!xyTarget) throw new Error(t('err.needTargetXY'));
@@ -2299,6 +2328,7 @@ function markForm(sel) {
 }
 
 function profileForm(id = S.me) {
+  if (S.dual) return memberDialog(S.me);
   const m = id ? doc('members',id) : { name:'',status:'actief' };
   const mi = minfo(m);
   const manual = (m.villages || []).map(v => `${v.name || t('common.village')} ${xy(v.x, v.y)}`).join('\n');
@@ -2310,6 +2340,7 @@ function profileForm(id = S.me) {
       <div class="fgrid">${fld('f-tribe', t('form.tribe'), `<select id="f-tribe" name="tribe">${opt('', t('prof.fromMap'), m.tribe || '')}${C.PLAYABLE.map(tr => opt(tr, tribeLabel(tr), m.tribe || '')).join('')}</select>`)}${fld('f-ts', t('prof.tsCap'), tsInput(m.ts))}</div>
       <div class="fgrid">${fld('f-status', t('form.status'), `<select id="f-status" name="status">${Object.entries(STATUS).map(([k, l]) => opt(k, l, m.status || 'actief')).join('')}</select>`)}${fld('f-hours', t('form.online'), `<input id="f-hours" name="activeHours" maxlength="40" value="${esc(m.activeHours || '')}" placeholder="${t('form.onlinePh')}">`)}</div>
       ${fld('f-sitter', t('form.sitter'), `<input id="f-sitter" name="sitter" list="dl-players" maxlength="40" value="${esc(m.sitter || '')}">`, t('prof.sitterHint'))}
+      ${id === S.me && m.approved ? DUALS.button(id) : ''}
       ${fld('f-villages', t('prof.manualVills'), `<textarea id="f-villages" name="villages" rows="3" placeholder="${t('prof.villPh')}">${esc(manual)}</textarea>`, t('prof.villHint'))}
       ${fld('f-note', t('prof.noteAlly'), `<input id="f-note" name="note" maxlength="120" value="${esc(m.note || '')}">`)}`,
     async onSubmit(fd) {
@@ -2335,7 +2366,8 @@ function memberDialog(id) {
     submit: lead ? t('action.save') : '',
     body: `<dl class="kv"><dt>${t('form.role')}</dt><dd>${esc(roleLabel(m.role) || t('roles.lid'))}</dd><dt>${t('form.tribe')}</dt><dd>${tribeBadge(m.tribe)}</dd><dt>${t('form.pop')}</dt><dd>${m.pop ? N(m.pop) : '–'}</dd><dt>${t('form.status')}</dt><dd>${esc(STATUS[m.status] || t('status.actief'))}${m.activeHours ? ' · ' + esc(m.activeHours) : ''}</dd><dt>${t('form.sitter')}</dt><dd>${esc(m.sitter || '–')}</dd><dt>${t('form.inTool')}</dt><dd>${esc(ago(m.lastSeen))}</dd>${m.note ? `<dt>${t('note.label')}</dt><dd>${esc(m.note)}</dd>` : ''}</dl>
       ${m.vills.length ? `<div class="tbl"><table><thead><tr><th>${t('common.village')}</th><th>${t('mem.spot')}</th><th class="r">${t('form.pop')}</th></tr></thead><tbody>${m.vills.map(v => `<tr><td>${esc(v.name || t('common.village'))}${v.cap ? ` <span class="tag">${t('common.capital')}</span>` : ''}${v.manual ? ` <span class="tag dim">${t('common.manualFill')}</span>` : ''}</td><td><a href="#kaart" data-act="goto" data-x="${v.x}" data-y="${v.y}">${xy(v.x, v.y)}</a></td><td class="r num">${v.pop ? N(v.pop) : '–'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${t('mem.noVillages')}</p>`}
-      <div class="row">${canCreate('ops') || role()==='verdedigingsleider' ? `<button type="button" class="btn small" data-act="member-troops" data-id="${m.id}">${t('quick.troops')}</button>` : ''}
+      ${PERF.profile(m.id)}
+      <div class="row">${m.approved && !m.managed ? DUALS.button(m.id) : ''}${canCreate('ops') || role()==='verdedigingsleider' ? `<button type="button" class="btn small" data-act="member-troops" data-id="${m.id}">${t('quick.troops')}</button>` : ''}
         ${lead ? `<button type="button" class="btn small" data-act="member-res" data-member="${m.id}">${t('res.askFor')}</button>` : ''}</div>
       ${lead ? `<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">${fld('f-role', t('form.roleAlly'), `<select id="f-role" name="role">${Object.keys(ROLES).map(k => opt(k, roleLabel(k), m.role)).join('')}</select>`)}
         <div class="row"><button class="btn" type="button" data-act="member-edit" data-id="${m.id}">${t('action.editProfile')}</button>
@@ -2421,6 +2453,7 @@ const A = {
   more() { const b=badges();openMenu(availableViews().filter(([k]) => !BOTTOM.includes(k)).map(([k, l]) => [b[k]?t('menu.moreOpen',{label:l, n:b[k]}):l, () => { location.hash = k; }]), true); },
   me() {
     const items = [[t('dash.profile'), () => profileForm()]];
+    if (CLOUD && !DEMO && me().approved && !S.dual) items.push([t('dual.title'), () => DUALS.show().catch(e => toast(e.message,'err'))]);
     if (!CLOUD) items.push([t('action.linkDevice'), () => linkDevice()]);
     if (CLOUD && !DEMO) items.push([t('action.account'), () => location.assign('/account/')]);
     if (me().approved) items.push([t('action.localAlerts'),T.reminderForm]);
@@ -2442,6 +2475,10 @@ const A = {
   'resp-del': el => remove('defense_resp', doc('defense_resp', el.dataset.id), t('del.help')),
   'op-new': el => opForm(null, { x: el.dataset.x != null ? Number(el.dataset.x) : undefined, y: el.dataset.y != null ? Number(el.dataset.y) : undefined }),
   'op-edit': el => opForm(doc('ops', el.dataset.id)),
+  'op-repeat': el => {
+    const o = doc('ops',el.dataset.id);
+    if (o) opForm(null,{x:o.tx,y:o.ty,name:o.name,template:o});
+  },
   'op-join': el => joinForm(doc('ops', el.dataset.id)),
   'op-done': el => patch('ops', doc('ops', el.dataset.id), { status: 'afgerond' }).catch(() => { }),
   'op-del': el => remove('ops',doc('ops',el.dataset.id),t('del.op')),
@@ -2452,6 +2489,10 @@ const A = {
   'req-edit': el => reqForm(doc('resreq',el.dataset.id)),
   'intel-paste': () => intelPaste(),
   'intel-new': () => intelForm({ unknown: true }),
+  'intel-share': async el => {
+    const row = doc('intel',el.dataset.id);
+    if (row?.personal && await confirmBox(t('intel.share'),t('intel.shareNote'),t('intel.share'))) await patch('intel',row,{personal:false},true);
+  },
   'intel-del': el => remove('intel', doc('intel', el.dataset.id), t('del.intel')),
   'sup-new': () => supplyForm(null),
   'sup-edit': el => supplyForm(doc('supply', el.dataset.id)),
@@ -2625,7 +2666,16 @@ const CO = installCoalition({S,V,A,CHG,$,esc,icon,N,avatar,api,store,toast,rende
   when,cd,xy,mapGo,game,sendBtn,tz,role,me,isLead,dateLabel,ago,list,helpForm,joinForm,partTimes,enabled:!!CLOUD});
 const WV = installWorld({S,V,A,CHG,$,esc,icon,N,list,add,remove,canCreate,canEdit,settings,relations,mapGo,xy,dateLabel,toast,render,meInfo,activityTag,when});
 const TV = installTools({S,V,A,$,esc,N,settings,me,meInfo,tz,when,cd,xy,mapGo,unitArt,openDefense,opForm,canCreate,render});
-const ART = installArtefacts({S,A,esc,N,list,doc,add,patch,remove,canCreate,canEdit,members,mname,settings,relations,mapGo,xy,openForm,fld,opt,toast,opForm,game,avatar});
+const ART = installArtefacts({S,A,CHG,esc,N,list,doc,add,patch,write,remove,canCreate,canEdit,members,mname,settings,relations,mapGo,xy,openForm,fld,opt,toast,opForm,game,avatar,render});
+const dashboard = {S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,write,add,patch,remove,canCreate,canEdit,settings,relations,mapGo,xy,when,tz,
+  openForm,fld,opt,confirmBox,toast,render,meInfo,members,mname,activityTag,game,copyText,role,me,cd,CO,helpValue,openDefense,openOps};
+const DUALS = installDuals({...dashboard,api,enabled:!!CLOUD && !DEMO});
+const COORD = installCoordination({...dashboard,partTimes,todayStr});
+const PLANS = installPlans({...dashboard,opForm,villageSelect,pickVillage,unitSelect,unitOf,timingFields,tsInput,exportsButton:COORD.exportsButton});
+const FARMS = installFarms({...dashboard,exportsButton:COORD.exportsButton});
+const PROVISION = installProvision(dashboard);
+const PERF = installPerformance({...dashboard,partTimes,tribeOfMember,avatar});
+const THREATS = installThreats({...dashboard,defForm,helpForm,intelRow,intelSummary,intelForm});
 A['world-choice'] = () => {
   openForm({title:t('world.choose'),submit:t('world.load'),body:
     fld('f-world',t('world.host'),`<input name="host" id="f-world" value="${esc($('#g-world').value)}" required maxlength="160" autocomplete="off" spellcheck="false">`,

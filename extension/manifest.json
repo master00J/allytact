@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "Allytact Selectiehulp",
+  "version": "1.0.0",
+  "description": "Zet zelf geselecteerde speltekst klaar in één open Allytact-tab. Jij kiest het plakveld en controleert de invoer.",
+  "minimum_chrome_version": "127",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "selectiehulp@allytact.com",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "incognito": "not_allowed",
+  "permissions": ["contextMenus"],
+  "host_permissions": ["https://www.allytact.com/*"],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["policy.js", "background.js"]
+  },
+  "content_scripts": [{
+    "matches": [
+      "https://www.allytact.com/app/",
+      "https://www.allytact.com/app/?*",
+      "https://www.allytact.com/demo/",
+      "https://www.allytact.com/demo/?*"
+    ],
+    "js": ["policy.js", "hq.js"],
+    "all_frames": false,
+    "run_at": "document_idle"
+  }],
+  "action": {
+    "default_title": "Allytact Selectiehulp",
+    "default_popup": "help.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'none'"
+  }
+}

@@ -168,3 +168,17 @@ De import weigert een reeds gewijzigde doelalliantie. De eigenaar behoudt de toe
 - De werkruimte heeft een technische limiet van 3 MB aan seriële JSON. Afgelopen oproepen, operaties, verzoeken, taken, afspraken, stemmingen en oude chat worden automatisch opgeruimd volgens de termijnen in de README. Controleer de groei van chat, logboek en opgaven voor intensief gebruik. Splits bij grotere volumes de veelgebruikte collecties op in afzonderlijke tabellen.
 - De server actualiseert de openbare dagkaart op aanvraag. Met een actief dashboard controleert de browser de kaart ieder halfuur en gewone wijzigingen om de 15 seconden. Herhaaltaken worden bijgewerkt bij synchronisatie. De Discord-bot draait als apart proces buiten Vercel; zie stap 6.
 - `npm test` voert de lokale tests, de SaaS-tests en de SQL-migratie in tijdelijk PostgreSQL uit. `npm run test:site` en `npm run test:browser` gebruiken Playwright. Installeer zo nodig Chromium met `npx playwright install chromium` of wijs `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` naar een bestaande Chromium-installatie.
+
+## Optioneel: uitgaande Slack-meldingen
+
+Gebruik één `node bot.js`-worker met de Supabase-instellingen uit stap 6. Discord mag aan of uit; voor alleen Slack zijn geen Discord-token, koppeling of extra migratie nodig. Stel uitsluitend op de worker het geheim `SLACK_WEBHOOKS_JSON` in. Zonder deze variabele staat Slack uit. Vorm met placeholders:
+
+```json
+{"<alliantie-UUID>":{"webhook":"<Slack Incoming Webhook-URL>","topics":["defense","ops","resreq"]}}
+```
+
+Vraag toestemming van de alliantieleider, controleer de UUID uit `?id=` en maak per alliantie een eigen [Slack Incoming Webhook](https://api.slack.com/messaging/webhooks) voor een besloten ledenkanaal. Alleen HTTPS op `hooks.slack.com` is toegestaan. Kies per alliantie expliciet de onderwerpen: `defense` (verdedigingsoproepen), `ops` (operaties) en/of `resreq` (grondstoffenverzoeken). Ongeldige configuratie schakelt heel Slack uit. Herstart na wijzigingen; verwijder de vermelding en trek de webhook bij Slack in om te stoppen. Zet de URL nooit in de browserconfiguratie, Git of logs.
+
+Slack ontvangt alleen het onderwerp, een korte referentie en de status van activiteit die gewone alliantieleden mogen zien. Ook het tijdstip van een melding kan informatie prijsgeven. Geen spelersnamen, coördinaten, vrije tekst, troepen, rapporten of privéberichten. Sluiten, verlopen en intrekken geven een vervolgbericht; het origineel blijft in Slack staan. Alleen bij een geldig abonnement of proefperiode.
+
+Houd `data/` privé, schrijfbaar en persistent. `data/slack.json` bevat lokale verzendbewijzen zonder webhook of berichttekst (maximaal 512 per alliantie, opvolging tot 14 dagen). De eerste lezing meldt geen bestaande items; activiteit tijdens stilstand kan dus ontbreken. Maximaal drie pogingen per melding, geen garantie tegen dubbele bezorging bij een time-out of crash. Lokale mocktests: `node --test test/slack.mjs`.

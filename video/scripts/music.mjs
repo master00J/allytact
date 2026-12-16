@@ -3,7 +3,9 @@
 // De scènewissels in src/timeline.js vallen op maatgrenzen; daar klinkt telkens een slag.
 // Gebruik: node scripts/music.mjs  →  public/music.wav
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { BARS, HITS } from '../src/timeline.js';
+import { BARS, HITS, START } from '../src/timeline.js';
+const HOOK = START.hook, OVERVIEW = START.overview, DEFENSE = START.defense, MAP = START.map;
+const DISCORD = START.discord, PROMISES = START.promises, CTA = START.cta;
 
 const SR = 44100, BAR = 2, BEAT = 0.5, S16 = 0.125;
 const LENGTH = BARS * BAR;
@@ -150,12 +152,12 @@ function brass(at, notes, len = 1.2, vel = 1) {
 const CH = { Dm: [50, 53, 57], Bb: [46, 50, 53], F: [53, 57, 60], C: [48, 52, 55], A: [45, 49, 52], Gm: [55, 58, 62] };
 const LOOP = ['Dm', 'Bb', 'F', 'C'];
 const chordAt = bar => {
-  if (bar < 3 || bar >= 35) return 'Dm';
-  if (bar === 23) return 'A';
-  if (bar === 32) return 'Bb';
-  if (bar === 33) return 'C';
-  if (bar === 34) return 'A';
-  return LOOP[(bar - 3) % 4];
+  if (bar < HOOK || bar >= CTA) return 'Dm';
+  if (bar === DISCORD - 1) return 'A';
+  if (bar === PROMISES) return 'Bb';
+  if (bar === PROMISES + 1) return 'C';
+  if (bar === PROMISES + 2) return 'A';
+  return LOOP[(bar - HOOK) % 4];
 };
 const voicing = name => {
   const tones = CH[name].map(m => { while (m < 50) m += 12; while (m >= 62) m -= 12; return m; }).sort((a, b) => a - b);
@@ -165,57 +167,57 @@ const voicing = name => {
 // ---- arrangement per maat ----
 for (let bar = 0; bar < BARS; bar++) {
   const t0 = bar * BAR, name = chordAt(bar), root = CH[name][0], tones = CH[name];
-  const final = bar >= 35;
+  const final = bar >= CTA;
   // Pad onder alles, zacht in het intro en aan het einde.
-  const padVel = bar < 3 ? 0.35 + bar * 0.25 : final ? 1.1 - (bar - 35) * 0.22 : bar >= 32 ? 1.1 : 0.85;
+  const padVel = bar < HOOK ? 0.35 + bar * 0.25 : final ? 1.1 - (bar - CTA) * 0.18 : bar >= PROMISES ? 1.1 : 0.85;
   if (bar < BARS - 1) pad(t0, BAR, voicing(name), padVel);
 
   // Intro: hartslag en een tikkende klok.
-  if (bar < 3) {
+  if (bar < HOOK) {
     taiko(t0, 0.8, 0.8);
     taiko(t0 + 0.35, 0.45, 0.8);
     if (bar >= 1) for (let b = 0; b < 4; b++) tick(t0 + b * BEAT, 0.6 + bar * 0.2);
   }
   // Haak: rustige pauken en achtsten.
-  if (bar >= 3 && bar < 6) {
+  if (bar >= HOOK && bar < OVERVIEW) {
     taiko(t0, 1, 0.9); taiko(t0 + 2 * BEAT, 0.7, 0.9); taiko(t0 + 3.5 * BEAT, 0.45, 1.3, 0.3);
     for (let i = 0; i < 8; i++) pluck(t0 + i * 0.25, (i % 4 === 2 ? tones[2] : tones[0]) + 12, 0.55, i % 2 ? 0.4 : -0.4, 0.6);
   }
   // Hoofddeel: zestienden, bas, volle pauken.
-  const groove = (bar >= 6 && bar < 23) || (bar >= 24 && bar < 32);
+  const groove = (bar >= OVERVIEW && bar < DISCORD - 1) || (bar >= DISCORD && bar < PROMISES);
   if (groove) {
     const pattern = [0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 3, 0, 2, 1];
-    const up = bar >= 28;
+    const up = bar >= DISCORD + 3;
     for (let i = 0; i < 16; i++) {
       const deg = pattern[i], midi = (deg === 3 ? tones[0] + 12 : tones[deg]) + 12;
       const accent = i % 4 === 0 ? 1 : 0.7;
-      pluck(t0 + i * S16, midi, accent * (bar >= 24 ? 1 : 0.85), i % 2 ? 0.35 : -0.35, bar >= 24 ? 1.2 : 0.9);
+      pluck(t0 + i * S16, midi, accent * (bar >= DISCORD ? 1 : 0.85), i % 2 ? 0.35 : -0.35, bar >= DISCORD ? 1.2 : 0.9);
       if (up) pluck(t0 + i * S16, midi + 12, accent * 0.45, i % 2 ? -0.5 : 0.5, 1.3);
     }
     for (let i = 0; i < 8; i++) bass(t0 + i * 0.25, root - 12 - (root > 50 ? 12 : 0), 0.2, i % 2 ? 0.75 : 1);
     for (const [pos, vel, pitch] of [[0, 1, 1], [6, 0.6, 1], [8, 0.9, 1], [11, 0.5, 1.4], [12, 0.8, 1], [14, 0.6, 1.5]]) taiko(t0 + pos * S16, vel, pitch, pitch > 1 ? 0.3 : 0);
-    if (bar >= 24) { for (const pos of [3, 7, 15]) taiko(t0 + pos * S16, 0.4, 1.8, -0.3); snare(t0 + 4 * S16, 0.6); snare(t0 + 12 * S16, 0.8); }
-    if (bar >= 24 && bar % 2 === 0 && !HITS.includes(bar)) brass(t0, voicing(name).slice(1), 0.8, 0.6);
+    if (bar >= DISCORD) { for (const pos of [3, 7, 15]) taiko(t0 + pos * S16, 0.4, 1.8, -0.3); snare(t0 + 4 * S16, 0.6); snare(t0 + 12 * S16, 0.8); }
+    if (bar >= DISCORD && bar % 2 === 0 && !HITS.includes(bar)) brass(t0, voicing(name).slice(1), 0.8, 0.6);
   }
   // De klok tikt onder de verdediging en de aanvallen (aftellen tot de landing).
-  if (bar >= 9 && bar < 17) for (let b = 0; b < (bar >= 13 ? 8 : 4); b++) tick(t0 + b * (bar >= 13 ? 0.25 : BEAT), 0.7, b % 2 ? 0.4 : -0.2);
+  if (bar >= DEFENSE && bar < MAP) for (let b = 0; b < (bar >= START.attack ? 8 : 4); b++) tick(t0 + b * (bar >= START.attack ? 0.25 : BEAT), 0.7, b % 2 ? 0.4 : -0.2);
   // Opbouw naar Discord: roffel en dominant.
-  if (bar === 23) {
+  if (bar === DISCORD - 1) {
     for (let i = 0; i < 32; i++) snare(t0 + i * 0.0625, 0.2 + (i / 32) * 0.9);
     for (let i = 0; i < 8; i++) { taiko(t0 + i * 0.25, 0.4 + i * 0.08, 1); bass(t0 + i * 0.25, root - 12, 0.2, 0.9); }
   }
   // Drie zware slagen voor de beloftes, dan de finale.
-  if (bar >= 32 && bar < 35) { taiko(t0, 1.2, 0.85); taiko(t0 + 0.25, 0.7, 0.85); taiko(t0 + 1.5, 0.6, 1.2); }
+  if (bar >= PROMISES && bar < CTA) { taiko(t0, 1.2, 0.85); taiko(t0 + 0.25, 0.7, 0.85); taiko(t0 + 1.5, 0.6, 1.2); }
 }
 for (const bar of HITS) {
-  const t = bar * BAR, name = chordAt(bar), big = bar === 35 || bar === 24 || bar === 3;
+  const t = bar * BAR, name = chordAt(bar), big = bar === CTA || bar === DISCORD || bar === HOOK;
   boom(t, big ? 1.1 : 0.75);
   brass(t, voicing(name), big ? 2 : 1, big ? 1.1 : 0.8);
-  if (big || bar === 6) crash(t, big ? 1 : 0.7);
+  if (big || bar === OVERVIEW) crash(t, big ? 1 : 0.7);
 }
-reverseCymbal(3 * BAR, 2); reverseCymbal(6 * BAR, 1); reverseCymbal(24 * BAR, 2); reverseCymbal(35 * BAR, 2);
-riser(3 * BAR, 3); riser(6 * BAR, 1, 0.6); riser(24 * BAR, 4, 1); riser(32 * BAR, 2, 0.8); riser(35 * BAR, 2, 1);
-boom(37 * BAR, 0.5);
+reverseCymbal(HOOK * BAR, 2); reverseCymbal(OVERVIEW * BAR, 1); reverseCymbal(DISCORD * BAR, 2); reverseCymbal(CTA * BAR, 2);
+riser(HOOK * BAR, 3); riser(OVERVIEW * BAR, 1, 0.6); riser(DISCORD * BAR, 4, 1); riser(PROMISES * BAR, 2, 0.8); riser(CTA * BAR, 2, 1);
+boom((CTA + 2) * BAR, 0.5);
 
 // ---- galm (Freeverb) ----
 function freeverb(input, spread) {

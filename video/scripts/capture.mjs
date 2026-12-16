@@ -14,7 +14,7 @@ const errors = [];
 await mkdir('video/public/fonts', { recursive: true });
 for (const font of ['inter', 'serif']) await copyFile('dist/assets/' + font + '.woff2', 'video/public/fonts/' + font + '.woff2');
 for (const file of ['crest.svg', 'citadel.webp']) await copyFile('web/assets/' + file, 'video/public/' + file);
-const VIEWS = ['overzicht', 'agenda', 'prikbord', 'verdediging', 'aanvallen', 'troepen', 'leden', 'grondstoffen', 'diplomatie', 'doelen', 'rapport'];
+const VIEWS = ['overzicht', 'agenda', 'prikbord', 'verdediging', 'aanvallen', 'troepen', 'leden', 'grondstoffen', 'diplomatie', 'doelen', 'rapport', 'farmlijsten', 'groepen', 'rekenhulp'];
 try {
   for (const lang of ['en', 'nl']) {
     const out = 'video/public/shots/' + lang + '/';
@@ -36,7 +36,7 @@ try {
       await page.screenshot({ path: out + view + '.png' });
     }
     await page.evaluate(() => { location.hash = 'kaart'; });
-    await page.waitForSelector('#map-full .v');
+    await page.waitForSelector('#map-full .v', { state: 'attached' });
     for (const mode of ['rel', 'ally', 'act', 'tribe']) {
       await page.selectOption('[data-chg=map-mode]', mode);
       await page.waitForTimeout(600);

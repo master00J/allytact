@@ -1,4 +1,7 @@
+import { isThreatText, samePlayer } from './public/threats.js';
 import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, ROUTE_EVERY, SUPPLY_KINDS, ARTEFACT_SIZES, ARTEFACT_EFFECTS, ARTEFACT_STATUS, allowed, editable, visible } from './public/policy.js';
+import { FARM_LIMITS, validFarmName, validFarmRows } from './public/farms.js';
+import { provisionError } from './public/provision.js';
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('');
 export const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{2,40}$/.test(id) && !(id in Object.prototype);
@@ -19,8 +22,9 @@ const fields = {
   defense: 'memberId vName x y arrival attacker ax ay kind waves need note status needUnits needCrop needDef vs',
   defense_resp: 'callId memberId fromName fx fy unit speed ts boots standard artefact exact troops sendAt eta sent units crop defInf defCav u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero',
   ops: 'name tx ty target landing kind note status',
+  plans: 'name x y landing note players commitment',
   ops_part: 'opId memberId fromName fx fy unit speed ts boots standard artefact exact wave troops sent offset u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero',
-  resreq: 'memberId vName x y reason deadline wood clay iron crop status',
+  resreq: 'memberId vName x y reason deadline wood clay iron crop status provision',
   respledge: 'reqId memberId sent received wood clay iron crop fromName fx fy exact',
   diplo: 'tag name status since contact note aid review',
   goals: 'title metric target current deadline', claims: 'x y type note for',
@@ -30,17 +34,19 @@ const fields = {
   messages: 'body channel', responses: 'topic targetId memberId choice round',
   troops: 'memberId x y vName speed ts infantry cavalry attack scouts crop note available detail hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10',
   // Wat een rapport over een dorp buiten de alliantie liet zien: troepen thuis of het aanvallende leger.
-  intel: 'x y vName player uid tribe kind side seen u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero extra wood clay iron crop wall note',
-  supply: 'name x y vName kind note status wood clay iron crop',
+  intel: 'x y vName player uid tribe kind side seen u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero extra wood clay iron crop wall note folder personal',
+  heroes: 'player uid seen xp level equipment',
+  supply: 'name x y vName kind note status wood clay iron crop provision',
   supply_route: 'supplyId memberId fromName fx fy wood clay iron crop hour minute times every mode active',
   // Volglijst: spelers en allianties waarvan de dagkaart veranderingen laat zien.
   watch: 'kind uid aid label note',
+  farms: 'name rows',
   // Artefactplanner: artefacten op de wereld, wie ze houdt en wie de verovering voorbereidt.
   artefacts: 'name size effect x y vName player status assignee note'
 };
 const numbers = new Set(('amount uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every').split(' '));
-const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active']);
-const structures = new Set(['villages', 'checklist', 'options']);
+const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active', 'personal']);
+const structures = new Set(['villages', 'checklist', 'options', 'rows', 'provision', 'players', 'commitment']);
 const parents = { defense_resp: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
 const topics = ['tasks', 'announcements', 'events', 'polls'];
 const clean = (col, obj) => {
@@ -50,7 +56,7 @@ const clean = (col, obj) => {
     if (['at','by','upd','id','_v'].includes(k)) continue;
     requireThat(fields[col].split(' ').includes(k), 'Onbekend veld ' + k + '.');
     if (v !== null && !structures.has(k)) {
-      const num = numbers.has(k) || (col === 'goals' && k === 'target') || (col !== 'goals' && k === 'deadline');
+      const num = numbers.has(k) || (col === 'heroes' && ['xp','level'].includes(k)) || (col === 'goals' && k === 'target') || (col !== 'goals' && k === 'deadline');
       const type = num ? 'number' : flags.has(k) ? 'boolean' : 'string';
       requireThat(typeof v === type && (!num || Number.isFinite(v)), 'Ongeldige waarde voor ' + k + '.');
       if (type === 'string') requireThat(v.length <= 4000, 'Tekst is langer dan 4000 tekens.');
@@ -64,6 +70,7 @@ const clean = (col, obj) => {
 };
 
 export function log(db, who, col, action, label) {
+  if (col === 'farms' || col === 'plans') return; // Ook de naam en wijzigingen zijn privé.
   db.activity ||= [];
   db.activity.unshift({ at: Date.now(), who, col, action, label: String(label || LABELS[col]).slice(0,100) });
   db.activity.length = Math.min(250, db.activity.length);
@@ -100,13 +107,22 @@ export function applyOps(db, me, ops) {
       if (removed.uid) draft.skipRoster={...draft.skipRoster,[removed.uid]:true};
       if (draft.secret.keys) draft.secret = { ...draft.secret, keys: Object.fromEntries(Object.entries(draft.secret.keys).filter(([,owner]) => owner !== id)) };
       draft.auth = Object.fromEntries(Object.entries(draft.auth).filter(([,a]) => a.memberId !== id));
+      for (const [k] of related('intel', r => r.personal && r.by === id)) erase('intel',k);
+      for (const [k,row] of related('plans', r => r.by === id || r.players.includes(id))) {
+        if (row.data.by === id) { erase('plans',k); continue; }
+        const players = row.data.players.filter(p => p !== id);
+        const departures = row.data.departures.filter(p => p.who !== id);
+        table('plans')[k] = { data: {...row.data,players,departures}, v: row.v+1, rev: ++draft.rev };
+      }
       for (const [k] of related('troops', r => r.memberId === id)) erase('troops',k);
       for (const [k] of related('claims', r => r.for === id)) erase('claims',k);
+      for (const [k] of related('farms', r => r.by === id)) erase('farms',k);
     }
   }
 
   function authorize(c,id,d,del,patch) {
     const keys = Object.keys(patch);
+    if (me.dualId) permit(c !== 'members' && c !== 'farms' && !(c === 'intel' && patch.personal));
     if (c === 'members') {
       if (!d) return permit(me.approved && me.role === 'leider' && keys.every(k => self.split(' ').includes(k)), 'Alleen de leider mag een beheerprofiel maken.');
       permit(me.approved && me.role === 'leider' || (id === me.id && (del || keys.every(k => self.split(' ').includes(k)))), 'Alleen de leider mag deze ledengegevens wijzigen.');
@@ -116,6 +132,7 @@ export function applyOps(db, me, ops) {
     if (c === 'settings') permit(id === 'alliance' && !del && me.role === 'leider');
     if (!d) return permit(allowed(c,me.role));
     permit(visible(me,c,id,d));
+    if (c === 'plans' && !del && keys.length === 1 && 'commitment' in patch) return;
     if (c === 'responses') return permit(d.by === me.id);
     if (['troops','ops_part','defense_resp','resreq','respledge','supply_route'].includes(c) && d.memberId === me.id) return;
     if (c === 'respledge' && !del && keys.length === 1 && 'received' in patch && get('resreq',d.reqId)?.data.memberId === me.id) return;
@@ -248,6 +265,29 @@ export function applyOps(db, me, ops) {
       requireThat(date(next.arrival) && int(next.waves ?? 1,1,99) && int(next.needUnits ?? 0) && int(next.needCrop ?? 0) && int(next.needDef ?? 0) && (next.vs == null || ['mix','inf','cav'].includes(next.vs)), 'Controleer de aankomst, golven en aantallen.');
       if (d && (d.x !== next.x || d.y !== next.y)) conflict(!related('defense_resp', r => r.callId === id).length, 'Er is al hulp onderweg. Maak een aparte oproep voor het andere dorp.');
     }
+    if (c === 'plans') {
+      text('name',40); position();
+      const {players,landing} = next;
+      requireThat(date(landing) && landing > Date.now(), 'Ongeldige landingstijd.');
+      requireThat(Array.isArray(players) && players.length <= 60 && new Set(players).size === players.length
+        && players.every(p => p !== next.by && (person(p) || d?.players.includes(p))), 'Kies maximaal 60 andere toegelaten leden.');
+      if (!d) requireThat(related(c,r => r.by === me.id).length < 50, 'Deze lijst is vol.',413);
+      // Een gewijzigd doel of tijdstip mag geen bevestigde vertrekken verschuiven.
+      const previous = d?.departures || [];
+      if (previous.length) conflict(next.x === d.x && next.y === d.y && landing === d.landing,
+        'Er is al een vertrek gepland. Maak een nieuw plan.');
+      next.departures = previous.filter(p => p.who === next.by || players.includes(p.who));
+      if ('commitment' in patch) {
+        const entry = patch.commitment;
+        next.departures = next.departures.filter(p => p.who !== me.id);
+        if (entry !== null) {
+          const {fx,fy,exact,sent} = entry;
+          requireThat(coord(fx) && coord(fy) && int(exact,1,8640000) && typeof sent === 'boolean', 'Controleer de hulp en de aankomst.');
+          next.departures.push({who:me.id,fx,fy,exact,sent});
+        }
+        delete next.commitment;
+      }
+    }
     if (c === 'ops') {
       text('name',40); position('tx','ty');
       requireThat(date(next.landing), 'Ongeldige landingstijd.');
@@ -278,7 +318,21 @@ export function applyOps(db, me, ops) {
         for (const k of res) conflict((next[k] || 0) + others.reduce((n,[,r]) => n + (r.data[k] || 0),0) <= (p[k] || 0), 'Er is al genoeg toegezegd. Bekijk de openstaande aantallen opnieuw.');
       }
     }
+    if (c === 'heroes') {
+      text('player', 40);
+      if (next.equipment != null) text('equipment', 180);
+      requireThat(isThreatText(next.player) && isThreatText(next.equipment ?? ''), 'Ongeldige invoer.');
+      requireThat(date(next.seen) && next.seen <= Date.now() + 60000, 'Controleer de tijd van het rapport.');
+      requireThat((next.xp == null || int(next.xp)) && (next.level == null || int(next.level, 0, 100)), 'Vul hele aantallen in vanaf nul.');
+      requireThat(next.xp != null || next.level != null || next.equipment, 'Ongeldige invoer.');
+      unique(h => h.seen === next.seen && samePlayer(h, next), 'Dit bestaat al.');
+    }
     if (c === 'intel') {
+      if (d && next.personal) permit(d.personal && d.by === me.id);
+      if (next.folder != null) {
+        text('folder', 40);
+        requireThat(isThreatText(next.folder), 'Ongeldige invoer.');
+      }
       position();
       requireThat(date(next.seen) && next.seen <= Date.now() + 86400000, 'Controleer de tijd van het rapport.');
       requireThat(['scout','battle','manual'].includes(next.kind) && ['home','army'].includes(next.side), 'Kies wat het rapport laat zien.');
@@ -289,12 +343,39 @@ export function applyOps(db, me, ops) {
       const troops = Array.from({ length: 10 }, (_, i) => next['u' + (i + 1)]).some(n => n != null);
       requireThat(troops || res.some(k => next[k] != null) || next.wall != null || next.note?.trim(), 'Het rapport bevat geen troepen, grondstoffen of muur.');
     }
+    if (c === 'supply' || c === 'resreq') {
+      // De meting hoort bij dit dorp. Een latere statuswijziging mag niet stranden
+      // op de leeftijd van het rapport of de naam van de invoerder veranderen.
+      if ('provision' in patch) {
+        const closed = c === 'supply' ? 'gestopt' : 'klaar';
+        conflict(d?.status !== closed && next.status !== closed, 'Dit onderdeel is al gesloten of verwijderd.');
+        if (patch.provision !== null) {
+          const error = provisionError(patch.provision);
+          requireThat(!error, error === 'time' || error === 'arrival' ? 'Controleer de tijd van het rapport.' : 'Controleer de aantallen in het rapport.');
+          next.provisionBy = me.id;
+        } else {
+          delete next.provision;
+          delete next.provisionBy;
+        }
+      } else if (d?.provision && ['x','y'].some(k => (d[k] ?? null) !== (next[k] ?? null))) {
+        delete next.provision;
+        delete next.provisionBy;
+      }
+    }
     if (c === 'supply') {
       text('name', 60); position();
       next.status ??= 'actief';
       requireThat(SUPPLY_KINDS.includes(next.kind) && ['actief','gestopt'].includes(next.status), 'Kies een wereldwonder- of artefactdorp.');
       requireThat(res.every(k => int(next[k] ?? 0)), 'Vul hele aantallen in vanaf nul.');
       unique(r => r.x === next.x && r.y === next.y, 'Dit dorp heeft al een bevoorrading.');
+    }
+    if (c === 'farms') {
+      permit(next.by === me.id && !me.dualId);
+      text('name', 40);
+      requireThat(validFarmName(next.name) && validFarmRows(next.rows), 'Ongeldige invoer.');
+      const others = related(c, r => r.by === me.id).filter(([k]) => k !== id);
+      conflict(!others.some(([, r]) => r.data.name.toLowerCase() === next.name.toLowerCase()), 'Deze naam is al in gebruik.');
+      requireThat(others.length < FARM_LIMITS.lists && others.reduce((n, [, r]) => n + r.data.rows.length, next.rows.length) <= FARM_LIMITS.profile, 'Deze lijst is vol.', 413);
     }
     if (c === 'watch') {
       requireThat(next.kind === 'player' ? int(next.uid, 1) && next.aid == null : next.kind === 'ally' && int(next.aid, 1) && next.uid == null, 'Kies een speler of alliantie om te volgen.');
@@ -365,12 +446,17 @@ export function applyOps(db, me, ops) {
       results.push({id,v});
     }
     if (c === 'members') {
+      if (!next?.approved) {
+        draft.auth = Object.fromEntries(Object.entries(draft.auth).filter(([,a]) => !a.dualId || a.memberId !== id));
+        if (draft.secret.duals) draft.secret = {...draft.secret, duals: Object.fromEntries(
+          Object.entries(draft.secret.duals).filter(([,a]) => a.memberId !== id))};
+      }
       permit(related('members', m => m.approved && !m.managed && m.role === 'leider').length, 'Benoem eerst een andere leider.');
       if (me.id === id && (!next || next.role !== me.role || next.approved !== me.approved)) permit(ops.length === 1);
     }
     const row = next || d;
     const action = del ? 'verwijderd' : !d ? 'toegevoegd' : c === 'members' && d.approved !== row.approved ? (row.approved ? 'toegelaten' : 'gepauzeerd') : c === 'members' && d.role !== row.role ? 'rol → ' + ROLES[row.role] : 'bijgewerkt';
-    log(draft,me.name,c,action,row.title || row.name || row.tag || row.vName || (c === 'messages' ? row.channel : ''));
+    if (!row.personal) log(draft,me.name,c,action,row.title || row.name || row.tag || row.vName || (c === 'messages' ? row.channel : ''));
   }
   Object.assign(db,draft);
   return { rev: db.rev, results };
@@ -423,10 +509,11 @@ export function housekeep(db, now = Date.now()) {
   };
   for (const [id, r] of live('defense')) if (before(r.data.arrival, KEEP.defense)) drop('defense', id, 'defense_resp', 'callId');
   for (const [id, r] of live('ops')) if (before(r.data.landing, KEEP.ops)) drop('ops', id, 'ops_part', 'opId');
+  for (const [id, r] of live('plans')) if (before(r.data.landing, KEEP.ops)) drop('plans', id);
   for (const [id, r] of live('resreq')) if (r.data.status === 'klaar' && before(r.data.upd || r.data.at, KEEP.resreq)) drop('resreq', id, 'respledge', 'reqId');
   for (const [id, r] of live('tasks')) if (!r.data.repeat && r.data.due && before(Date.parse(r.data.due), KEEP.tasks)) drop('tasks', id);
   // Rapporten verouderen: na anderhalve maand zegt een verkenning weinig meer.
-  for (const [id, r] of live('intel')) if (before(r.data.seen, KEEP.intel)) drop('intel', id);
+  for (const c of ['intel', 'heroes']) for (const [id, r] of live(c)) if (before(r.data.seen, KEEP.intel)) drop(c, id);
   for (const [id, r] of live('supply')) if (r.data.status === 'gestopt' && before(r.data.upd || r.data.at, KEEP.supply)) drop('supply', id, 'supply_route', 'supplyId');
   for (const [id, r] of live('events')) if (before(r.data.end || r.data.start, KEEP.events)) drop('events', id);
   for (const [id, r] of live('polls')) if (before(r.data.deadline || (r.data.closed ? r.data.upd || r.data.at : 0), KEEP.polls)) drop('polls', id);

@@ -57,9 +57,13 @@ export function rosterPlan(villages, aid, people) {
 // kind: 'enemy' (vijanden), 'inactive' (vijand of zonder verdrag, minstens 3 dagen zonder groei),
 // 'open' (vijand of zonder verdrag) of 'natar'.
 export const TARGET_KINDS = ['enemy', 'inactive', 'open', 'natar'];
-export function findTargets(villages, { rel, ours, growth = {}, kind = 'enemy', minPop = 0, maxPop = Infinity, maxDist = 25, limit = 25 } = {}) {
-  const homes = (ours || []).filter(v => Number.isFinite(v.x) && Number.isFinite(v.y));
+export function findTargets(villages, {
+  rel, ours, growth = {}, kind = 'enemy', minPop = 0, maxPop = Infinity, maxDist = 25, limit = 25,
+  origin, tribe = 0, farm = 'any', farmCoords, minStill = 0, change = 'any', ignored
+} = {}) {
+  const homes = (origin ? [origin] : ours || []).filter(v => Number.isFinite(v.x) && Number.isFinite(v.y));
   if (!homes.length || !TARGET_KINDS.includes(kind)) return { rows: [], total: 0 };
+  const still = Math.max(kind === 'inactive' ? 3 : 0, minStill);
   const xs = homes.map(v => v.x), ys = homes.map(v => v.y);
   const box = { x0: Math.min(...xs) - maxDist, x1: Math.max(...xs) + maxDist, y0: Math.min(...ys) - maxDist, y1: Math.max(...ys) + maxDist };
   const wraps = box.x0 < -200 || box.x1 > 200 || box.y0 < -200 || box.y1 > 200;
@@ -68,12 +72,20 @@ export function findTargets(villages, { rel, ours, growth = {}, kind = 'enemy', 
     if (!wraps && (v.x < box.x0 || v.x > box.x1 || v.y < box.y0 || v.y > box.y1)) continue;
     const pop = Number(v.pop) || 0;
     if (pop < minPop || pop > maxPop) continue;
+    if (ignored?.size && (ignored.has(`${v.x}|${v.y}`) || ignored.has(`p:${v.uid}`))) continue;
+    if (tribe && v.tid !== tribe) continue;
+    if (farm !== 'any' && !!farmCoords?.has(v.x + '|' + v.y) !== (farm === 'in')) continue;
     const r = rel(v);
     if (kind === 'enemy' && r !== 'enemy') continue;
     if (kind === 'natar' && r !== 'natar') continue;
     if ((kind === 'open' || kind === 'inactive') && r !== 'enemy' && r !== 'other') continue;
     const g = growth[v.uid];
-    if (kind === 'inactive' && !(g && g.still >= 3)) continue;
+    // Geen dagmeting is onbekend, niet hetzelfde als een dag zonder groei.
+    if (still && !(g?.still >= still)) continue;
+    if (change !== 'any') {
+      const trend = !Number.isFinite(g?.d1) ? 'unknown' : g.d1 > 0 ? 'grow' : g.d1 < 0 ? 'shrink' : 'flat';
+      if (change !== trend) continue;
+    }
     let near = null;
     for (const h of homes) { const d = dist(h, v); if (!near || d < near.d) near = { d, home: h }; }
     if (near.d <= maxDist) rows.push({ v, d: near.d, home: near.home, g, rel: r });

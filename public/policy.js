@@ -10,20 +10,24 @@ export const RULES = {
   settings: rule(['leider']), announcements: rule(LEADS), tasks: rule(LEADS),
   defense: rule('all', defense), defense_resp: rule('all', defense),
   ops: rule(attack, attack), ops_part: rule('all', attack),
+  plans: rule('all', []),
   resreq: rule(), respledge: rule(), diplo: rule(diplo, diplo), goals: rule(['leider']),
   claims: rule(), marks: rule(LEADS, attack), recruits: rule('all', diplo),
   donations: rule(), events: rule(LEADS), polls: rule(LEADS), messages: rule(), responses: rule('all', []),
   troops: rule('all', COMMAND),
-  intel: rule('all', COMMAND), supply: rule(defense, defense), supply_route: rule('all', defense),
+  intel: rule('all', COMMAND), heroes: rule('all', COMMAND), supply: rule(defense, defense), supply_route: rule('all', defense),
+  farms: rule('all', []),
   watch: rule('all', LEADS), artefacts: rule(attack, attack)
 };
 export const LABELS = {
   members: 'Lid', settings: 'Instellingen', announcements: 'Aankondiging', tasks: 'Taak',
   defense: 'Oproep', defense_resp: 'Hulp', ops: 'Operatie', ops_part: 'Golf',
+  plans: 'Groepsplan',
   resreq: 'Verzoek', respledge: 'Toezegging', diplo: 'Diplomatie', goals: 'Doel',
   claims: 'Plek', marks: 'Markering', recruits: 'Kandidaat', events: 'Afspraak',
   donations: 'Bijdrage', polls: 'Stemming', messages: 'Bericht', responses: 'Reactie', troops: 'Troepenopgave',
-  intel: 'Inlichting', supply: 'Bevoorrading', supply_route: 'Handelsroute', watch: 'Volglijst', artefacts: 'Artefact'
+  farms: 'Farmlijst',
+  intel: 'Inlichting', heroes: 'Heldwaarneming', supply: 'Bevoorrading', supply_route: 'Handelsroute', watch: 'Volglijst', artefacts: 'Artefact'
 };
 // Artefacten: klein (één dorp), groot (alle dorpen) of uniek; de werking zoals in de schatkamer.
 export const ARTEFACT_SIZES = ['klein', 'groot', 'uniek'];
@@ -49,6 +53,9 @@ export function editable(col, role, me, d) {
 }
 export function visible(me, col, id, d) {
   if (!me.approved) return col === 'members' && id === me.id;
+  if (col === 'plans') return d.by === me.id || d.players.includes(me.id);
+  if (col === 'intel' && d.personal) return d.by === me.id && !me.dualId;
+  if (col === 'farms') return d.by === me.id && !me.dualId;
   if (col === 'members' && !d.approved && me.role !== 'leider') return false;
   if (col === 'troops') return d.memberId === me.id || COMMAND.includes(me.role);
   if (col === 'messages' && d.channel === 'leiding') return LEADS.includes(me.role);

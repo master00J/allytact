@@ -221,7 +221,7 @@ try {
   assert.match(await a.locator('#f-calc').innerText(),/0:20:11/);
   await submit(a);
   await click(a,'pl-sent');
-  await a.getByText('onderweg',{exact:true}).waitFor();
+  await a.locator('td .tag').filter({hasText:/^onderweg$/}).waitFor();
   await a.locator('td small').filter({hasText:'Verwacht'}).first().waitFor();
   await sync(b);
   await click(b,'pl-recv');

@@ -106,7 +106,7 @@ function changes(me, since) {
     for (const [id, d] of Object.entries(docs)) {
       if (d.rev <= since) continue;
       if (d.del || !visible(me, c, id, d.data)) {
-        if (since && me.approved && (d.del || c === 'members')) out.push({ col: c, id, deleted: true });
+        if (since && me.approved && (d.del || c === 'members' || c === 'plans')) out.push({ col: c, id, deleted: true });
         continue;
       }
       out.push({ col: c, id, v: d.v, data: d.data });

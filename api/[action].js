@@ -8,7 +8,7 @@ import { discordApi } from '../cloud/discord.mjs';
 import { coalitionApi } from '../cloud/coalitions.mjs';
 
 const gets = ['config','teams','sync','world','joincode','discord','coalition'];
-const posts = ['create','join','write','rotate','linkcode','backup','checkout','portal','refresh','webhook','discord','coalition'];
+const posts = ['create','join','write','rotate','linkcode','duals','backup','checkout','portal','refresh','webhook','discord','coalition'];
 
 // Fail closed if a privileged key was entered in the public configuration slot.
 function publicKey(env) {

@@ -146,6 +146,12 @@ input,select,textarea{width:100%;min-height:44px;padding:9px 11px;border-radius:
 textarea{min-height:90px;resize:vertical}
 input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;accent-color:var(--lapis);margin:0}
 .check{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px;min-height:40px;margin:0}
+.plan-choices{min-width:0;border:1px solid var(--line);border-radius:8px;padding:12px}
+.plan-choices legend{font-weight:700;padding:0 5px}
+.plan-choices>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:0 12px;max-height:220px;overflow:auto;overscroll-behavior:contain;margin-top:6px}
+.plan-choices label{overflow-wrap:anywhere}
+.plan-choices input{flex-shrink:0}
+dialog .db{overscroll-behavior:contain}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0 14px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;margin-bottom:8px}
 .seg label{margin:0;display:flex;align-items:center;gap:6px;padding:8px 12px;font-weight:600;cursor:pointer}

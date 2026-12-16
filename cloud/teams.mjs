@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { log, requireThat, validId } from '../domain.mjs';
 import { worldHost } from '../world.mjs';
-import { emptyState, put, addPlayer, member, writeState, syncState } from './workspace.mjs';
+import { emptyState, put, addPlayer, member, accountMember, writeState, syncState } from './workspace.mjs';
+import { acceptDual, dualAccess } from './duals.mjs';
+import { visible } from '../public/policy.js';
 import { result, hasAccess, requireAccess, saveTeam, uuid } from './db.mjs';
 import { plan } from './plan.mjs';
 
@@ -43,10 +45,18 @@ export async function joinTeam(db,userId,body) {
     .eq(personal?'id':'invite_code',personal?parts[0]:code.toUpperCase()).maybeSingle());
   requireThat(team,invalid);
   const state = team.state;
-  if (state.auth[userId]) return {id:team.id};
+  if (state.auth[userId]) {
+    requireThat(!personal, 'Je hebt al een profiel in deze alliantie.', 409);
+    return {id:team.id};
+  }
   if (personal) {
     const key = parts[1];
-    const link = /^[A-F0-9]{24}$/.test(key) && state.secret.links?.[key];
+    requireThat(/^[A-F0-9]{24}$/.test(key),invalid);
+    if (acceptDual(state,userId,key)) {
+      requireAccess(team);
+      return saveTeam(db,team);
+    }
+    const link = state.secret.links?.[key];
     requireThat(link && link.until>Date.now(),invalid);
     const target = member(state,link.memberId);
     requireThat(target.managed && target.approved,invalid);
@@ -65,11 +75,16 @@ export async function joinTeam(db,userId,body) {
 export async function dashboard(db,team,userId,action,params,body) {
   requireAccess(team);
   const state = team.state;
-  const me = member(state,state.auth[userId]?.memberId);
+  const me = accountMember(state,userId);
   const lead = me.approved && me.role==='leider';
+  if (action==='duals') {
+    const response = dualAccess(team,me,body);
+    if (body.action!=='list') await saveTeam(db,team);
+    return response;
+  }
   if (action==='sync') {
     const rev = state.rev;
-    if (Date.now()-(me.lastSeen || 0)>300000) {
+    if (!me.dualId && Date.now()-(me.lastSeen || 0)>300000) {
       const row = state.docs.members[me.id];
       row.data.lastSeen = Date.now();
       row.rev = ++state.rev;
@@ -83,7 +98,8 @@ export async function dashboard(db,team,userId,action,params,body) {
   }
   if (action==='write') {
     requireThat(me.approved,'Wacht op de goedkeuring van de leider.',403);
-    const response = writeState(state,me,body.ops,team.owner_id);
+    const actor = me.dualId ? {...me,name:`${me.name} · dual: ${me.dual}`} : me;
+    const response = writeState(state,actor,body.ops,team.owner_id);
     await saveTeam(db,team);
     return response;
   }
@@ -106,6 +122,11 @@ export async function dashboard(db,team,userId,action,params,body) {
     await saveTeam(db,team);
     return {code:team.id+'.'+key,minutes:15};
   }
-  if (action==='backup') return {world:team.world,docs:state.docs,activity:state.activity};
+  if (action==='backup') {
+    const docs = Object.fromEntries(Object.entries(state.docs).map(([col, rows]) => [
+      col, Object.fromEntries(Object.entries(rows).filter(([id,r]) => r.del || visible(me,col,id,r.data)))
+    ]));
+    return {world:team.world,docs,activity:state.activity};
+  }
   requireThat(false,'Onbekende actie.',404);
 }

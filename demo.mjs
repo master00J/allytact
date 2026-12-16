@@ -108,13 +108,25 @@ export function seedDemo(put, lang = 'nl') {
   add('defense_resp','hulp',{callId:'alarm',memberId:'ida',fx:10,fy:-10,fromName:'Lugdunum',unit:'Druideruiter',speed:16,troops:T.help,units:450,defInf:51750,defCav:24750,crop:0,sent:true,sendAt:now-3*min,eta:now+28*min},'ida',3*min);
   add('ops','zon',{name:T.op,tx:18,ty:-6,target:T.tower,landing:now+4*hour,kind:'mix',status:'gepland'},'max');
   add('ops_part','golf',{opId:'zon',memberId:'lea',fromName:'Castrum',fx:12,fy:-7,unit:'Vuurkatapult',speed:3,wave:'kata',offset:2,sent:false});
+  add('plans','noord',{name:T.north,x:25,y:-3,landing:now+5*hour,players:['lea','luna'],
+    departures:[{who:'max',fx:14,fy:-4,exact:4750,sent:false}]},'max');
+  const farms = villages.filter(v => !v[7] && growth[v[5]]?.still >= 3).slice(0,3);
+  if (farms.length === 3) {
+    const rows = Array.from({length:18},(_,i) => [...farms[i%3].slice(0,2),
+      [390,120,0][i%3],400,i%3===2?165:0,now-(i*7+1)*hour,i%3===2?'loss':'win']);
+    add('farms','west',{name:'Castrum',rows});
+  }
+  add('heroes','raven1',{player:'Raven',uid:900,seen:now-4*hour,level:25,xp:32640,equipment:'I'},'luna',4*hour);
+  add('heroes','raven2',{player:'Raven',uid:900,seen:now-5*min,level:25,xp:32720,equipment:'II'},'luna',5*min);
   add('resreq','graan',{vName:'Thebe',x:18,y:-5,wood:3000,clay:2000,iron:0,crop:1000,reason:T.reason,deadline:now+8*hour,status:'open'},'finn');
   add('respledge','belofte',{reqId:'graan',wood:2000,memberId:'max',sent:true},'max');
   // Inlichtingen over het doel van de operatie, en het leger dat Luna aanviel.
   add('intel','verkenning',{x:18,y:-6,vName:T.tower,player:'Raven',uid:900,tribe:2,kind:'scout',side:'home',seen:now-3*hour,u1:640,u2:1200,u3:0,u4:40,u5:180,u6:0,u7:0,u8:0,u9:0,u10:0,hero:1,extra:300,wall:14,wood:8200,clay:7600,iron:5400,crop:12900,note:T.intelNote},'zev',3*hour);
   add('intel','aanvaller',{x:18,y:-6,vName:T.tower,player:'Raven',uid:900,tribe:2,kind:'battle',side:'army',seen:now-26*hour,u1:2400,u2:0,u3:800,u4:0,u5:0,u6:120,u7:60,u8:0,u9:0,u10:0,hero:1},'luna',26*hour);
   // Vaste bevoorrading van een artefactdorp met handelsroutes.
-  add('supply','artefact',{name:T.sup,x:10,y:-10,vName:'Lugdunum',kind:'artifact',status:'actief',wood:0,clay:0,iron:0,crop:150000,note:T.supNote},'ida',2*day);
+  add('supply','artefact',{name:T.sup,x:10,y:-10,vName:'Lugdunum',kind:'artifact',status:'actief',wood:0,clay:0,iron:0,crop:150000,note:T.supNote,
+    provisionBy:'ida',provision:{at:now-10*min,stock:12400,max:80000,net:-6600,buffer:3000,incoming:[
+      {arrival:now+24*min,player:'Maximus',crop:6000},{arrival:now+3*hour,player:'Fenna',crop:4000}]}},'ida',2*day);
   add('supply_route','route1',{supplyId:'artefact',memberId:'max',fromName:'Vindobona',fx:14,fy:-4,wood:0,clay:0,iron:0,crop:6000,hour:6,minute:0,times:2,every:4,mode:'deliver',active:true},'max',day);
   add('supply_route','route2',{supplyId:'artefact',memberId:'finn',fromName:'Thebe',fx:18,fy:-5,wood:0,clay:0,iron:0,crop:4000,hour:8,minute:30,times:1,every:6,mode:'send',active:false},'finn',5*hour);
   add('announcements','nieuws',{title:T.annTitle,body:T.annBody,pinned:true},'ida',28*min);

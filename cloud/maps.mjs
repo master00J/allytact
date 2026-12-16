@@ -3,7 +3,7 @@ import { gameDay, mapChanges, rosterPlan } from '../public/insights.js';
 import { LEADS } from '../public/policy.js';
 import { worldHost, retrieveMap, growth, recordHistory, worldHistory } from '../world.mjs';
 import { applyOps, requireThat } from '../domain.mjs';
-import { member } from './workspace.mjs';
+import { member, accountMember } from './workspace.mjs';
 import { result, requireAccess, saveTeam } from './db.mjs';
 
 // De laatst opgehaalde kaart, zonder Travian te bevragen. De bot gebruikt dit; het dashboard ververst.
@@ -44,7 +44,7 @@ async function dayMap(db,host,offset,force) {
 export async function getWorld(db,team,userId,refresh) {
   requireAccess(team);
   const state = team.state, s = state.docs.settings.alliance.data;
-  const me = member(state,state.auth[userId]?.memberId);
+  const me = accountMember(state,userId);
   requireThat(me.approved,'Wacht op de goedkeuring van de leider.',403);
   const world = await dayMap(db,team.world,s.tzOffset,refresh && LEADS.includes(me.role));
   if (world.villages && s.autoRoster && s.aid && state.rosterAt!==world.fetchedAt) {

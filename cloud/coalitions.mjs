@@ -1,7 +1,7 @@
 // Databasekant van coalities. Elke coalitie is één rij met een eigen revisie: een gelijktijdige
 // wijziging van een partner overschrijft nooit iets. De regels staan in cloud/coalition.mjs.
 import { requireThat } from '../domain.mjs';
-import { member } from './workspace.mjs';
+import { accountMember } from './workspace.mjs';
 import { result, requireAccess, uuid } from './db.mjs';
 import { LIMITS, viewer, refsOf, stale, refresh, createCoalition, joinCoalition, act, viewFor } from './coalition.mjs';
 
@@ -64,7 +64,7 @@ async function count(db, teamId) {
 
 export async function coalitionApi(db, team, userId, body, params) {
   requireAccess(team);
-  const v = viewer(team, member(team.state, team.state.auth[userId]?.memberId));
+  const v = viewer(team, accountMember(team.state, userId));
   requireThat(v.approved, 'Wacht op de goedkeuring van de leider.', 403);
   if (!body) return overview(db, team, v, params);
   const action = body.action;

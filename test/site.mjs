@@ -344,7 +344,7 @@ try {
     assert.match(res.headers.get('content-type'),/^(video\/mp4|image\/jpeg)/,file);
   }
   await page.goto(base+'/nl/',{waitUntil:'networkidle'});
-  assert.equal(await page.evaluate(()=>document.querySelector('#video video').getAttribute('aria-label')),'Video: Allytact in 78 seconden');
+  assert.equal(await page.evaluate(()=>document.querySelector('#video video').getAttribute('aria-label')),'Video: Allytact in 90 seconden');
   assert.deepEqual(errors,[]);
   console.log('Verkoopsite, mobiele navigatie, FAQ, prijs, registratie zonder configuratie en interactieve demo geslaagd.');
 } finally {

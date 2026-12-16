@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../web/serve.mjs';
+import { createApi } from '../api/[action].js';
+import { addPlayer, emptyState, put } from '../cloud/workspace.mjs';
+import { dashboard } from '../cloud/teams.mjs';
+
+const server = serve(createApi({env:{}}));
+await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+const base = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined});
+try {
+  const page = await browser.newPage({viewport:{width:1280,height:880}});
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.addInitScript(()=>localStorage.setItem('allytact.lang','nl'));
+  const visit = async view => {
+    await page.evaluate(v=>{ location.hash=v; },view);
+    await page.waitForSelector(`#tabs [href="#${view}"][aria-current]`,{state:'attached'});
+    assert.deepEqual(errors,[]);
+  };
+  const action = async (act,extra='') => page.locator(`[data-act="${act}"]${extra}`).first().click();
+  const submit = async () => {
+    await page.click('#dlg-form button[type=submit]');
+    await page.waitForSelector('#dlg',{state:'hidden'});
+  };
+  const change = async (id,name) => {
+    await page.selectOption('#demo-role',id);
+    await page.waitForFunction(n=>document.querySelector('#me-name')?.textContent===n,name);
+  };
+  await page.goto(base+'/demo/#farmlijsten');
+  await page.waitForSelector('#farm-summary');
+  await page.click('#farm-tab-hours');
+  assert.ok(await page.locator('main tbody tr').count() > 0);
+  await action('farm-new');
+  await page.fill('#farm-name','Farms Alpha');
+  await page.fill('#farm-text','18|-6 800 1000 0 2025-10-05 08:20 win\n4|0');
+  await submit();
+  assert.match(await page.innerText('main'),/Farms Alpha/);
+  await action('hq-csv');
+  const [file] = await Promise.all([page.waitForEvent('download'),submit()]);
+  assert.match(file.suggestedFilename(),/^allytact-farms-.*\.csv$/);
+  await visit('aanvallen');
+  await action('ts-advice');
+  await page.selectOption('#ts-max','10');
+  assert.match(await page.innerText('#ts-result'),/Dageraad/);
+  await page.keyboard.press('Escape');
+  await action('op-repeat');
+  assert.equal(await page.inputValue('#f-kind'),'mix');
+  assert.equal(await page.inputValue('#f-landing'),'');
+  await page.keyboard.press('Escape');
+  await action('art-paste');
+  await page.fill('#f-text','A (70|10)\nB (80|10)\nA (70|10)');
+  await page.selectOption('#art-size','uniek');
+  await submit();
+  await page.selectOption('#art-filter','open');
+  assert.equal(await page.locator('[data-act=art-edit]').count(),3);
+  await page.selectOption('[data-chg=farm-search][data-k=farm]','out');
+  await page.waitForSelector('[data-act=farm-target]');
+  const first = await page.locator('[data-act=farm-hide]').first().getAttribute('data-key');
+  await action('farm-hide');
+  await submit();
+  assert.equal(await page.locator(`[data-act=farm-hide][data-key="${first}"]`).count(),0);
+  await action('farm-restore');
+  await submit();
+  await page.waitForSelector(`[data-act=farm-hide][data-key="${first}"]`);
+  await action('th-move','[data-id=verkenning]');
+  await page.fill('#th-new-folder','West');
+  await submit();
+  await page.selectOption('#th-filter-folder',':West');
+  assert.equal(await page.locator('.intel tbody tr').count(),1);
+  await action('th-clear');
+  await action('intel-new');
+  await page.fill('#f-txy','18|-6');
+  await page.fill('#f-note','Voor Aurelia');
+  await page.check('#dlg [name=personal]');
+  await submit();
+  await page.waitForSelector('[data-act=intel-share]');
+  await visit('verdediging');
+  await action('th-focus');
+  assert.match(await page.innerText('#th-call-alarm'),/Raven/);
+  await action('th-hero','[data-player=Raven]');
+  await page.fill('#th-xp','34800');
+  await submit();
+  await page.waitForSelector('#th-call-alarm[open]');
+  assert.match((await page.innerText('#th-call-alarm')).replace(/\D/g,''),/34800/);
+  await visit('grondstoffen');
+  await action('prov-try');
+  await page.fill('#pv-extra','5400');
+  assert.equal(await page.locator('#pv-test .calc').count(),2);
+  await page.keyboard.press('Escape');
+  await action('prov-new','[data-col=supply]');
+  await page.fill('#pv-stock','9400');
+  await page.fill('#pv-incoming',new Date(Date.now()+3600000).toISOString().slice(11,19)+' 1500 ; Luna');
+  await submit();
+  await page.click('[data-key=prov-supply-artefact] summary');
+  assert.match(await page.innerText('[data-key=prov-supply-artefact]'),/Luna/);
+  await visit('groepen');
+  await action('plan-new');
+  await page.fill('#plan-name','Noordgroep');
+  await page.fill('#plan-pos','19|5');
+  await page.fill('#plan-time',new Date(Date.now()+12*3600000).toISOString().slice(0,19));
+  await page.check('[name=players][value=luna]');
+  await submit();
+  await change('luna','Luna');
+  const plan = page.locator('article').filter({hasText:'Noordgroep'});
+  await plan.locator('[data-act=plan-trip]').click();
+  await page.click('details.rules summary');
+  await page.fill('#f-exact','00:30:00');
+  await submit();
+  assert.match(await plan.innerText(),/0:30:00/);
+  await visit('agenda');
+  assert.match(await page.innerText('main'),/Noordgroep/);
+  await visit('groepen');
+  await change('finn','Fenna');
+  assert.doesNotMatch(await page.innerText('main'),/Noordgroep/);
+  await visit('aanvallen');
+  assert.doesNotMatch(await page.innerText('main'),/Voor Aurelia/);
+  await visit('farmlijsten');
+  assert.doesNotMatch(await page.innerText('main'),/Farms Alpha/);
+  await visit('leden');
+  assert.equal(await page.locator('#perf-tab-army').count(),0);
+  await change('lea','Aurelia');
+  await page.click('#perf-tab-army');
+  assert.ok(await page.locator('#perf-rows tr').count());
+  for (const width of [1280,390,320]) {
+    await page.setViewportSize({width,height:850});
+    for (const view of ['farmlijsten','aanvallen','verdediging','groepen','grondstoffen','leden']) {
+      await visit(view);
+      assert.doesNotMatch(await page.innerText('main'),/\b(?:farm|th|prov|perf|plan|nav|labels|intel|tools|form|common)\.\w+|\{[a-zA-Z]+\}|NaN|undefined/);
+      const overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+      assert.ok(overflow <= 1,`${view} at ${width}px: ${overflow}px overflow`);
+    }
+  }
+  // De publieke demo heeft geen accounts. Test de echte cloudweergave en
+  // dashboard-handler met een tijdelijke alliantie en een lokale database-adapter.
+  const state = emptyState();
+  addPlayer(state,'owner','Aurelia',true);
+  put(state,'settings','alliance',{name:'Test',tag:'LEG',worldSpeed:1,tzOffset:0,checklist:{}});
+  const team = {id:'local',state,owner_id:'owner',revision:0,trial_until:new Date(Date.now()+86400000).toISOString()};
+  const db = {from:()=>({update(data){Object.assign(team,data);return this;},eq(){return this;},
+    select(){return this;},maybeSingle:()=>({data:{id:'local'}})})};
+  await page.setViewportSize({width:1280,height:850});
+  await page.route('**/api/**',async route=>{
+    const req = route.request(), url = new URL(req.url()), key = url.pathname.split('/').at(-1);
+    if (key==='config') return route.fulfill({json:{url:'https://example.supabase.co',key:'sb_publishable_test'}});
+    if (key==='world') return route.fulfill({json:{villages:[],growth:{},fetchedAt:Date.now()}});
+    if (key==='coalition') return route.fulfill({json:{ids:[],coalitions:[],team:team.id}});
+    const response = await dashboard(db,team,'owner',key,url.searchParams,req.method()==='POST' ? req.postDataJSON() : {});
+    await route.fulfill({json:response});
+  });
+  await page.evaluate(()=>localStorage.setItem('allytact.session',JSON.stringify({
+    access_token:'example',refresh_token:'example',expires_at:Math.floor(Date.now()/1000)+3600,
+    user:{id:'owner',email:'owner@example.com'}
+  })));
+  await page.goto(base+'/app/?id=local#leden');
+  await page.click('#me-btn');
+  await page.locator('#menu button').filter({hasText:'Medespelers'}).click();
+  await page.fill('#dual-label','West');
+  await page.click('#dlg-form button[type=submit]');
+  await page.waitForSelector('#dual-code');
+  assert.match(await page.inputValue('#dual-code'),/^local\.[A-F0-9]{24}$/);
+  await action('dual-revoke');
+  await page.click('dialog[open] [value=yes]');
+  await page.waitForSelector('#dual-code',{state:'detached'});
+  assert.deepEqual(state.secret.duals,{});
+  assert.deepEqual(errors,[]);
+  console.log('Dashboard: import, privérapport, map, held, voorraad, groepsplan, dual, ledenrechten en drie schermbreedtes geslaagd.');
+} finally {
+  await browser.close();
+  server.close();
+}

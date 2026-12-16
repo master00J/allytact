@@ -1,6 +1,6 @@
 # Allytact-promovideo
 
-Een filmische video van 78 seconden (1920×1080, 30 fps) die laat zien wat Allytact doet: het overzicht, de verdediging, de aanvallen, de kaart, troepen en grondstoffen, en de Discord-bot. Er is een Engelse en een Nederlandse versie.
+Een filmische video van 90 seconden (1920×1080, 30 fps) die laat zien wat Allytact doet: het overzicht, verdediging, aanvallen, de kaart, farmlijsten, groepsplannen, bevoorrading, inlichtingen, duals en de Discord-bot. Er is een Engelse en een Nederlandse versie.
 
 ## Maken
 
@@ -17,7 +17,7 @@ Draai deze stappen vanuit deze map, na `npm install`:
 - **Tekst:** alle tekst staat per taal in `src/text.js`. Namen, tijden en bedragen komen uit de demo en uit de echte botteksten (`discord/text.mjs`).
 - **Scènes:**
   - `src/scenes-a.jsx`: intro, haak, overzicht, verdediging en aanvallen;
-  - `src/scenes-b.jsx`: kaart, montage, beloftes en afsluiter;
+  - `src/scenes-b.jsx`: kaart, commandotools, duals, beloftes en afsluiter;
   - `src/discord.jsx`: de Discord-scène.
 
 ## Licentie van Remotion

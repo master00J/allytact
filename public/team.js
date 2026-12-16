@@ -208,6 +208,11 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
       put('aanvallen',o.id,o.landing,o.name,t('agenda.landing',{xy:xy(o.tx,o.ty)}),waves.length>0);
       for (const p of waves.filter(p => !p.sent)) put('aanvallen','golf-'+p.id,partTimes(o,p).send,t('agenda.depart',{name:o.name}),(storedUnit(p.unit, p.memberId) || t('form.wave'))+' · '+xy(p.fx,p.fy),true);
     }
+    for (const p of list('plans')) {
+      const d = p.departures.find(r => r.who === S.me);
+      put('groepen',p.id,p.landing,p.name,t('agenda.landing',{xy:xy(p.x,p.y)}),!!d);
+      if (d && !d.sent) put('groepen','trip-'+p.id,p.landing-d.exact*1000,t('agenda.depart',{name:p.name}),xy(d.fx,d.fy)+' → '+xy(p.x,p.y),true);
+    }
     for (const r of openReqs()) if (r.deadline) put('grondstoffen',r.id,r.deadline,t('agenda.resFor',{name:mname(r.memberId || r.by)}),r.reason || t('agenda.deadline'),(r.memberId || r.by) === S.me || list('respledge').some(p => p.reqId===r.id && (p.memberId || p.by)===S.me));
     for (const p of list('respledge').filter(p=>!p.received)) {
       const r=doc('resreq',p.reqId),sender=p.memberId || p.by;

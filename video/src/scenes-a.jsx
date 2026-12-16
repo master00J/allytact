@@ -75,7 +75,7 @@ export function Overview({ lang, dur }) {
   const { fps } = useVideoConfig();
   const T = TEXT[lang];
   const k = spring({ frame: frame - 2, fps, config: { damping: 200 }, durationInFrames: 55 });
-  const chips = [['Users', C.gold], ['House', C.green], ['Shield', C.redSoft]];
+  const chips = [['Users', C.gold], ['Target', C.green], ['Shield', C.redSoft]];
   return (
     <Scene dur={dur}>
       <Backdrop glow={[80, 20]}>

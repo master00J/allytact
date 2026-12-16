@@ -7,7 +7,7 @@ import { TOPICS } from '../public/discord-options.js';
 import { viewOf } from '../discord/cards.mjs';
 import { fresh,pinCode } from '../discord/respond.mjs';
 import { saveRoutes,review,outgoing } from '../discord/settings.mjs';
-import { member } from './workspace.mjs';
+import { accountMember } from './workspace.mjs';
 import { requireAccess } from './db.mjs';
 import { discordStore } from './discord-store.mjs';
 
@@ -66,7 +66,8 @@ export async function discordApi(db,team,userId,body,env,{store=discordStore(db)
   requireAccess(team);
   requireThat(env.DISCORD_APP_ID,'De Allytact-bot is nog niet beschikbaar.',503);
   const state=team.state;
-  const me=member(state,state.auth[userId]?.memberId);
+  const me=accountMember(state,userId);
+  requireThat(!me.dualId,'Je mag alleen je eigen account beheren.',403);
   requireThat(me.approved,'Alleen voor goedgekeurde leden.',403);
   const c=state.discord || (({receipts,...settings})=>settings)(fresh());
   let row=await store.guild(team.id);

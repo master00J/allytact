@@ -3,6 +3,10 @@
 // server kan sturen hier staat. Volgorde: nl, en, de, it, es. {x} is een variabel deel.
 const ORDER = ['nl', 'en', 'de', 'it', 'es'];
 export const SERVER_TEXT = [
+  ['Alle vijf dualplekken zijn bezet.', 'All five dual slots are taken.', 'Alle fünf Dualplätze sind belegt.', 'Tutti e cinque i posti dual sono occupati.', 'Las cinco plazas de dual están ocupadas.'],
+  ['Je hebt al een profiel in deze alliantie.', 'You already have a profile in this alliance.', 'Du hast bereits ein Profil in dieser Allianz.', 'Hai già un profilo in questa alleanza.', 'Ya tienes un perfil en esta alianza.'],
+  ['Kies maximaal 60 andere toegelaten leden.', 'Choose up to 60 other approved members.', 'Wähle bis zu 60 andere zugelassene Mitglieder.', 'Scegli fino a 60 altri membri approvati.', 'Elige hasta 60 miembros más ya admitidos.'],
+  ['Er is al een vertrek gepland. Maak een nieuw plan.', 'A departure is already scheduled. Create a new plan.', 'Ein Abmarsch ist bereits geplant. Erstelle einen neuen Plan.', 'Una partenza è già prevista. Crea un nuovo piano.', 'Ya hay una salida prevista. Crea otro plan.'],
   // domain.mjs
   ['Je rol mag dit niet wijzigen.', 'Your role cannot change this.', 'Deine Rolle darf das nicht ändern.', 'Il tuo ruolo non può modificarlo.', 'Tu rol no puede cambiar esto.'],
   ['Kies een speler of alliantie om te volgen.', 'Choose a player or alliance to follow.', 'Wähle einen Spieler oder eine Allianz zum Beobachten.', 'Scegli un giocatore o un’alleanza da seguire.', 'Elige un jugador o una alianza para seguir.'],
