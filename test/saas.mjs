@@ -400,3 +400,231 @@ test('Launch check exercises actual HTTP routes and raw webhook signatures witho
     assert.equal(noTax.find(t=>t.label.startsWith('Stripe Tax')).ok,false);
   } finally {server.close();}
 });
+
+// ---------- coalities ----------
+test('Coalitions are closed to browsers and leave with a deleted alliance', async()=>{
+  const pg = new PGlite();
+  try {
+    await pg.exec('create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated; create role service_role bypassrls;');
+    for (const file of ['20261214104243_allytact.sql','20261215120000_discord.sql','20261216100000_coalitions.sql']) {
+      await pg.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
+    }
+    const ids = [];
+    for (const code of ['a','b']) {
+      const user = randomUUID();
+      await pg.exec('reset role');
+      await pg.query('insert into auth.users values($1)',[user]);
+      await pg.exec('set role service_role');
+      const {rows:[team]} = await pg.query(`insert into public.alliances(owner_id,accounts,world,name,tag,state,invite_code)
+        values($1,array[$1]::uuid[],'example','Legio','LEG','{"docs":{}}',$2) returning id`,[user,code]);
+      ids.push(team.id);
+    }
+    const state = JSON.stringify({docs:{},members:{[ids[0]]:{tag:'A'},[ids[1]]:{tag:'B'}}});
+    const insert = (alliances,code=null)=>pg.query(`insert into public.coalitions(world,alliances,state,invite_code) values('example',$1::uuid[],$2,$3) returning id`,[alliances,state,code]);
+    const {rows:[both]} = await insert(ids);
+    const {rows:[alone]} = await insert([ids[0]]);
+    await assert.rejects(insert([]),{code:'23514'},'at least one alliance');
+    await assert.rejects(insert(ids,'not-a-code'),{code:'23514'},'invitation codes are 24 hex characters');
+    await assert.rejects(pg.query(`insert into public.coalitions(world,alliances,state) values('example',$1::uuid[],'{"docs":[]}')`,[ids]),{code:'23514'});
+    await pg.query('delete from public.alliances where id=$1',[ids[0]]);
+    const {rows} = await pg.query('select id,alliances,state,revision from public.coalitions');
+    assert.deepEqual(rows.map(r=>r.id),[both.id],'an empty coalition disappears');
+    assert.deepEqual(rows[0].alliances,[ids[1]]);
+    assert.deepEqual(Object.keys(rows[0].state.members),[ids[1]]);
+    assert.equal(Number(rows[0].revision),1,'open clients reload the coalition');
+    assert.ok(alone.id);
+    for (const role of ['anon','authenticated']) {
+      await pg.exec('set role '+role);
+      await assert.rejects(pg.query('select * from public.coalitions'),{code:'42501'});
+      await assert.rejects(pg.query('select public.leave_coalitions()'),{code:'42501'});
+    }
+  } finally { await pg.close(); }
+});
+
+// Een kleine database in het geheugen met de Supabase-aanroepen die cloud/coalitions.mjs gebruikt.
+function memory() {
+  const tables = {coalitions:[]};
+  return {tables, from(name) {
+    const rows = tables[name];
+    const filters = [];
+    let op = 'select', payload;
+    const run = () => {
+      if (op==='insert') {
+        const row = {id:randomUUID(),revision:0,invite_code:null,invite_until:null,refs:{},created_at:new Date().toISOString(),...structuredClone(payload)};
+        rows.push(row);
+        return [structuredClone(row)];
+      }
+      const hit = rows.filter(r=>filters.every(f=>f(r)));
+      if (op==='update') for (const r of hit) Object.assign(r,structuredClone(payload));
+      if (op==='delete') for (const r of hit) rows.splice(rows.indexOf(r),1);
+      return hit.map(r=>structuredClone(r));
+    };
+    const q = {
+      select(){return q;}, insert(p){op='insert';payload=p;return q;}, update(p){op='update';payload=p;return q;}, delete(){op='delete';return q;},
+      eq(k,v){filters.push(r=>r[k]===v);return q;},
+      contains(k,v){filters.push(r=>v.every(x=>r[k].includes(x)));return q;},
+      maybeSingle(){return Promise.resolve({data:run()[0] ?? null});},
+      single(){return Promise.resolve({data:run()[0]});},
+      then(ok,fail){return Promise.resolve({data:run()}).then(ok,fail);}
+    };
+    return q;
+  }};
+}
+function alliance(tag,world='ts5.x1.europe.travian.com') {
+  const state = emptyState();
+  const users = {lead:tag+'-lead'};
+  const leadId = addPlayer(state,users.lead,'Leider '+tag,true);
+  put(state,'settings','alliance',{name:'Alliantie '+tag,tag,aid:tag.length*7,tzOffset:0,embassy:0,checklist:{},worldSpeed:1,by:leadId,at:Date.now()});
+  for (const role of ['lid','verdedigingsleider','diplomaat','aanvalsleider']) {
+    const id = addPlayer(state,tag+'-'+role,role+' '+tag);
+    state.docs.members[id].data = {...state.docs.members[id].data,approved:true,role,tribe:1};
+    users[role] = tag+'-'+role;
+  }
+  return {team:{id:randomUUID(),world,state,trial_until:tomorrow,owner_id:users.lead},users};
+}
+
+test('Coalitions: one-time invitations, same world, roles and leaders-only access', async()=>{
+  const { coalitionApi } = await import('../cloud/coalitions.mjs');
+  const db = memory();
+  const A = alliance('LEG'), B = alliance('NOVA'), C = alliance('FAR','ts9.x3.asia.travian.com'), D = alliance('SOL');
+  const call = (side,who,body,params) => coalitionApi(db,side.team,side.users[who],body,params);
+  await assert.rejects(call(A,'lid',{action:'create',name:'Noordfront'}),{status:403});
+  await assert.rejects(call(A,'lead',{action:'create',name:'N'}),{status:400});
+  const {coalition} = await call(A,'lead',{action:'create',name:'Noordfront'});
+  assert.equal(coalition.isHost,true);
+  assert.equal(db.tables.coalitions[0].world,A.team.world);
+  await assert.rejects(call(A,'lid',{id:coalition.id,action:'invite'}),{status:403},'members do not invite');
+  const {code} = await call(A,'lead',{id:coalition.id,action:'invite'});
+  assert.match(code,/^[A-F0-9]{24}$/);
+  await assert.rejects(call(B,'lid',{action:'join',code}),{status:403});
+  const joined = await call(B,'diplomaat',{action:'join',code:code.toLowerCase()});
+  assert.deepEqual(joined.coalition.members.map(m=>m.tag),['LEG','NOVA']);
+  await assert.rejects(call(B,'lead',{id:coalition.id,action:'invite'}),{status:403},'only the host alliance invites');
+  await assert.rejects(call(D,'lead',{action:'join',code}),{status:400},'a code works once');
+  const far = await call(A,'lead',{id:coalition.id,action:'invite'});
+  await assert.rejects(call(C,'lead',{action:'join',code:far.code}),{status:409},'another game world');
+  db.tables.coalitions[0].invite_until = new Date(Date.now()-1000).toISOString();
+  await assert.rejects(call(D,'lead',{action:'join',code:far.code}),{status:400},'an expired code');
+
+  // Chat: iedereen of alleen de leiding.
+  await call(B,'lid',{id:coalition.id,action:'post',channel:'all',body:'  Hallo LEG!  '});
+  await assert.rejects(call(B,'lid',{id:coalition.id,action:'post',channel:'leads',body:'Geheim'}),{status:403});
+  await call(A,'diplomaat',{id:coalition.id,action:'post',channel:'leads',body:'NAP met SOL verlengen?'});
+  let view = (await call(A,'lid')).coalitions[0];
+  assert.deepEqual(view.messages.map(m=>[m.tag,m.body]),[['NOVA','Hallo LEG!']],'members see the shared channel only');
+  assert.equal(view.log.length,0);
+  view = (await call(B,'aanvalsleider')).coalitions[0];
+  assert.equal(view.messages.length,2);
+  assert.equal(view.invite,null,'only the host sees invitation codes');
+  const mine = view.messages.find(m=>m.tag==='NOVA');
+  await assert.rejects(call(A,'lead',{id:coalition.id,action:'unpost',target:mine.id}),{status:403},'partners cannot delete each other');
+  await call(B,'lead',{id:coalition.id,action:'unpost',target:mine.id});
+
+  // NOVA houdt de coalitie voor de leiding: hun leden zien dan alleen de namen.
+  await assert.rejects(call(B,'lid',{id:coalition.id,action:'access',access:'leads'}),{status:403});
+  await call(B,'diplomaat',{id:coalition.id,action:'access',access:'leads'});
+  const hidden = (await call(B,'lid')).coalitions[0];
+  assert.equal(hidden.sees,false);
+  assert.equal(hidden.messages,undefined);
+  await assert.rejects(call(B,'lid',{id:coalition.id,action:'post',channel:'all',body:'Hoi'}),{status:403});
+  assert.equal((await call(A,'lid')).coalitions[0].sees,true,'each alliance decides for itself');
+
+  // Een synchronisatie zonder wijziging stuurt niets mee.
+  const fresh = await call(A,'lead');
+  const again = await call(A,'lead',null,new URLSearchParams({have:fresh.ids[0]+':'+fresh.coalitions[0].rev}));
+  assert.deepEqual(again.coalitions,[]);
+  assert.deepEqual(again.ids,[coalition.id]);
+  assert.equal(await call(A,'lead',{action:'create',name:'Zuidfront'}).then(r=>r.coalition.members.length),1);
+});
+
+test('Shared defense calls and operations follow the owner alliance and carry partner help', async()=>{
+  const { coalitionApi } = await import('../cloud/coalitions.mjs');
+  const db = memory();
+  const A = alliance('LEG'), B = alliance('NOVA');
+  const call = (side,who,body,params) => coalitionApi(db,side.team,side.users[who],body,params);
+  const {coalition:{id}} = await call(A,'lead',{action:'create',name:'Noordfront'});
+  const {code} = await call(A,'lead',{id,action:'invite'});
+  await call(B,'lead',{action:'join',code});
+  const owner = member(A.team.state,A.team.state.auth[A.users.lid].memberId);
+  const arrival = Date.now()+3600000;
+  const [{id:ref}] = writeState(A.team.state,owner,[{op:'set',col:'defense',data:{memberId:owner.id,vName:'Veldzicht',x:8,y:-2,arrival,attacker:'Raven',kind:'kata',need:'def',needDef:90000,vs:'inf',status:'open'}}]).results;
+  await assert.rejects(call(A,'aanvalsleider',{id,action:'share',kind:'defense',ref}),{status:403});
+  const shared = await call(A,'lid',{id,action:'share',kind:'defense',ref});
+  assert.equal((await call(A,'lid',{id,action:'share',kind:'defense',ref})).id,shared.id,'sharing twice keeps one copy');
+  let alert = (await call(B,'lid')).coalitions[0].alerts[0];
+  assert.deepEqual([alert.kind,alert.type,alert.vName,alert.owner,alert.tag,alert.needDef],['defense','kata','Veldzicht','lid LEG','LEG',90000]);
+  assert.equal(alert.rv,undefined);
+  await assert.rejects(call(A,'lead',{id,action:'pledge',alert:shared.id,data:{}}),{status:400},'own alliance helps in its own call');
+  const help = {fromName:'Nova Prima',fx:12,fy:-4,unit:'Praetoriaan',speed:5,u2:900,units:900,defInf:58500,defCav:31500,sendAt:Date.now(),eta:arrival-600000,sent:true,memberId:'ignored'};
+  await assert.rejects(call(B,'lid',{id,action:'pledge',alert:shared.id,data:{...help,fx:999}}),{status:400});
+  await assert.rejects(call(B,'lid',{id,action:'pledge',alert:shared.id,data:{...help,units:0,u2:0}}),{status:400});
+  const pledge = await call(B,'lid',{id,action:'pledge',alert:shared.id,data:help});
+  let view = (await call(A,'verdedigingsleider')).coalitions[0];
+  const seen = view.pledges.find(p=>p.id===pledge.id);
+  assert.deepEqual([seen.tag,seen.who,seen.defInf,seen.tribe,seen.memberId],['NOVA','lid NOVA',58500,1,undefined]);
+  await assert.rejects(call(B,'verdedigingsleider',{id,action:'sent',target:pledge.id}),{status:403},'only the helper marks it sent');
+
+  // De eigen alliantie past de oproep aan; partners zien bij de volgende synchronisatie de nieuwe tijd.
+  const row = A.team.state.docs.defense[ref];
+  writeState(A.team.state,owner,[{op:'merge',col:'defense',id:ref,ifV:row.v,data:{arrival:arrival+120000,note:'Derde golf om 22:00'}}]);
+  await call(A,'lid');
+  alert = (await call(B,'lid')).coalitions[0].alerts[0];
+  assert.deepEqual([alert.arrival,alert.note,alert.type],[arrival+120000,'Derde golf om 22:00','kata']);
+  // Een naamswijziging van de alliantie werkt ook door.
+  const settings = A.team.state.docs.settings.alliance;
+  writeState(A.team.state,member(A.team.state,A.team.state.auth[A.users.lead].memberId),[{op:'merge',col:'settings',id:'alliance',ifV:settings.v,data:{tag:'LEGI'}}]);
+  await call(A,'lid');
+  assert.deepEqual((await call(B,'lid')).coalitions[0].members.map(m=>m.tag),['LEGI','NOVA']);
+
+  // Operatie: partners plannen een golf op dezelfde landingstijd.
+  const lead = member(A.team.state,A.team.state.auth[A.users.aanvalsleider].memberId);
+  const [{id:op}] = writeState(A.team.state,lead,[{op:'set',col:'ops',data:{name:'Dageraad',tx:18,ty:-6,landing:Date.now()+7200000,kind:'mix',status:'gepland'}}]).results;
+  await assert.rejects(call(A,'verdedigingsleider',{id,action:'share',kind:'op',ref:op}),{status:403});
+  const opAlert = await call(A,'aanvalsleider',{id,action:'share',kind:'op',ref:op});
+  await assert.rejects(call(B,'lid',{id,action:'pledge',alert:opAlert.id,data:{fx:1,fy:1,speed:14,offset:9999}}),{status:400});
+  const wave = await call(B,'lid',{id,action:'pledge',alert:opAlert.id,data:{fromName:'Nova Prima',fx:12,fy:-4,unit:'Equites Imperatoris',speed:14,wave:'opruimen',offset:2,u5:600}});
+  await call(B,'lid',{id,action:'sent',target:wave.id});
+  assert.equal((await call(A,'lid')).coalitions[0].pledges.find(p=>p.id===wave.id).sent,true);
+  await call(A,'aanvalsleider',{id,action:'unpledge',target:wave.id});
+
+  // Verwijdert de eigen alliantie de oproep, dan verdwijnt ook de kopie met de hulp van partners.
+  const current = A.team.state.docs.defense[ref];
+  writeState(A.team.state,owner,[{op:'delete',col:'defense',id:ref,ifV:current.v}]);
+  view = (await call(A,'lead')).coalitions[0];
+  assert.deepEqual(view.alerts.map(a=>a.kind),['op']);
+  assert.equal(view.pledges.length,0);
+  // Een gesloten oproep kan niet meer gedeeld worden.
+  const [{id:closed}] = writeState(A.team.state,owner,[{op:'set',col:'defense',data:{memberId:owner.id,x:8,y:-2,arrival,status:'gesloten'}}]).results;
+  await assert.rejects(call(A,'lead',{id,action:'share',kind:'defense',ref:closed}),{status:400});
+});
+
+test('Leaving hands the coalition to the oldest partner and an empty coalition disappears', async()=>{
+  const { coalitionApi } = await import('../cloud/coalitions.mjs');
+  const db = memory();
+  const A = alliance('LEG'), B = alliance('NOVA'), C = alliance('SOL');
+  const call = (side,who,body,params) => coalitionApi(db,side.team,side.users[who],body,params);
+  const {coalition:{id}} = await call(A,'lead',{action:'create',name:'Noordfront'});
+  for (const side of [B,C]) {
+    const {code} = await call(A,'lead',{id,action:'invite'});
+    await call(side,'diplomaat',{action:'join',code});
+  }
+  const owner = member(B.team.state,B.team.state.auth[B.users.lid].memberId);
+  const [{id:ref}] = writeState(B.team.state,owner,[{op:'set',col:'defense',data:{memberId:owner.id,x:1,y:1,arrival:Date.now()+3600000,status:'open'}}]).results;
+  const shared = await call(B,'lid',{id,action:'share',kind:'defense',ref});
+  await call(C,'lid',{id,action:'pledge',alert:shared.id,data:{fx:2,fy:2,speed:5,units:10,sendAt:Date.now(),eta:Date.now()+600000}});
+  await assert.rejects(call(B,'lead',{id,action:'remove',target:C.team.id}),{status:403},'only the host removes');
+  const left = await call(A,'diplomaat',{id,action:'leave'});
+  assert.equal(left.gone,true);
+  let view = (await call(B,'lead')).coalitions[0];
+  assert.equal(view.host,B.team.id);
+  assert.equal(view.isHost,true);
+  await call(B,'lead',{id,action:'remove',target:C.team.id});
+  view = (await call(B,'lead')).coalitions[0];
+  assert.deepEqual(view.members.map(m=>m.tag),['NOVA']);
+  assert.equal(view.pledges.length,0,'pledges of a removed alliance disappear');
+  assert.equal(view.alerts.length,1);
+  assert.deepEqual((await call(C,'lead')).ids,[]);
+  await assert.rejects(call(C,'lead',{id,action:'post',channel:'all',body:'Hoi'}),{status:403});
+  await call(B,'lead',{id,action:'leave'});
+  assert.equal(db.tables.coalitions.length,0);
+});

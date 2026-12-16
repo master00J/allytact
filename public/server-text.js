@@ -262,6 +262,24 @@ export const SERVER_TEXT = [
   ['Koppel eerst je Discord-server.', 'Link your Discord server first.', 'Verknüpfe zuerst deinen Discord-Server.', 'Collega prima il tuo server Discord.', 'Vincula primero tu servidor de Discord.'],
   ['Deze alliantie heeft al een Discord-server. Wis eerst die koppeling.', 'This alliance already has a Discord server. Clear that link first.', 'Diese Allianz hat bereits einen Discord-Server. Lösche zuerst diese Verknüpfung.', 'Questa alleanza ha già un server Discord. Cancella prima quel collegamento.', 'Esta alianza ya tiene un servidor de Discord. Borra primero ese vínculo.'],
   ['Er staan al veel berichten klaar. Probeer het zo opnieuw.', 'Many messages are already queued. Try again shortly.', 'Es warten schon viele Nachrichten. Versuche es gleich noch einmal.', 'Ci sono già molti messaggi in coda. Riprova tra poco.', 'Ya hay muchos mensajes en cola. Inténtalo de nuevo en un momento.'],
+  // cloud/coalition.mjs en cloud/coalitions.mjs (coalities)
+  ['Kies een naam van 2 tot 40 tekens.', 'Choose a name of 2 to 40 characters.', 'Wähle einen Namen mit 2 bis 40 Zeichen.', 'Scegli un nome da 2 a 40 caratteri.', 'Elige un nombre de 2 a 40 caracteres.'],
+  ['Alleen de leider of diplomaat beheert coalities.', 'Only the leader or diplomat manages coalitions.', 'Nur Leiter oder Diplomat verwalten Koalitionen.', 'Solo il capo o il diplomatico gestisce le coalizioni.', 'Solo el líder o el diplomático gestiona las coaliciones.'],
+  ['Deze coalitie speelt op een andere spelwereld.', 'This coalition plays on a different game world.', 'Diese Koalition spielt auf einer anderen Spielwelt.', 'Questa coalizione gioca su un altro mondo.', 'Esta coalición juega en otro mundo.'],
+  ['Je alliantie zit al in deze coalitie.', 'Your alliance is already in this coalition.', 'Deine Allianz ist schon in dieser Koalition.', 'La tua alleanza è già in questa coalizione.', 'Tu alianza ya está en esta coalición.'],
+  ['Deze coalitie is vol.', 'This coalition is full.', 'Diese Koalition ist voll.', 'Questa coalizione è piena.', 'Esta coalición está llena.'],
+  ['Je alliantie zit al in vijf coalities.', 'Your alliance is already in five coalitions.', 'Deine Allianz ist schon in fünf Koalitionen.', 'La tua alleanza è già in cinque coalizioni.', 'Tu alianza ya está en cinco coaliciones.'],
+  ['Kies een coalitie.', 'Choose a coalition.', 'Wähle eine Koalition.', 'Scegli una coalizione.', 'Elige una coalición.'],
+  ['Geen toegang tot deze coalitie.', 'No access to this coalition.', 'Kein Zugriff auf diese Koalition.', 'Nessun accesso a questa coalizione.', 'Sin acceso a esta coalición.'],
+  ['Alleen de hoofdalliantie nodigt nieuwe partners uit.', 'Only the host alliance invites new partners.', 'Nur die Hauptallianz lädt neue Partner ein.', 'Solo l’alleanza principale invita nuovi partner.', 'Solo la alianza principal invita a nuevos socios.'],
+  ['Alleen de hoofdalliantie beheert de coalitie.', 'Only the host alliance manages the coalition.', 'Nur die Hauptallianz verwaltet die Koalition.', 'Solo l’alleanza principale gestisce la coalizione.', 'Solo la alianza principal gestiona la coalición.'],
+  ['Kies een andere alliantie uit de coalitie.', 'Choose another alliance from the coalition.', 'Wähle eine andere Allianz aus der Koalition.', 'Scegli un’altra alleanza della coalizione.', 'Elige otra alianza de la coalición.'],
+  ['Je leiding houdt deze coalitie voor de leiding.', 'Your leadership keeps this coalition for leaders only.', 'Deine Führung hält diese Koalition für die Führung.', 'La tua dirigenza riserva questa coalizione ai capi.', 'Tu dirección reserva esta coalición a los líderes.'],
+  ['Alleen de leiding schrijft in dit kanaal.', 'Only leaders write in this channel.', 'Nur die Führung schreibt in diesem Kanal.', 'Solo i capi scrivono in questo canale.', 'Solo los líderes escriben en este canal.'],
+  ['Je rol mag dit niet delen.', 'Your role cannot share this.', 'Deine Rolle darf das nicht teilen.', 'Il tuo ruolo non può condividerlo.', 'Tu rol no puede compartir esto.'],
+  ['Deel alleen een oproep of operatie die nog loopt.', 'Only share a call or operation that is still running.', 'Teile nur einen Aufruf oder eine Operation, die noch läuft.', 'Condividi solo una chiamata o un’operazione ancora in corso.', 'Comparte solo un aviso u operación que siga en curso.'],
+  ['Help je eigen alliantie via de gewone oproep.', 'Help your own alliance through the regular call.', 'Hilf deiner eigenen Allianz über den normalen Aufruf.', 'Aiuta la tua alleanza tramite la chiamata normale.', 'Ayuda a tu propia alianza con el aviso normal.'],
+  ['Vul in wat je stuurt.', 'Enter what you are sending.', 'Gib an, was du schickst.', 'Indica cosa invii.', 'Indica lo que envías.'],
 ];
 
 let exact = null, patterns = null;

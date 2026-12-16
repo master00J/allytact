@@ -2,6 +2,7 @@ import * as C from './calc.js';
 import { ROLES, LEADS, ROUTE_EVERY, allowed, editable } from './policy.js';
 import { parseReport } from './reports.js';
 import { installTeam } from './team.js';
+import { installCoalition } from './coalition.js';
 import { unitArt } from './unit-art.js';
 import { findTargets, TARGET_KINDS } from './insights.js';
 import { MAP_MODES, ACTIVITY, MAP_TRIBES, allyColors, villageClass, villageSize, shown as mapShown, matches, viewStats, placeChanges, forceKind, TROOP_STALE_MS } from './mapview.js';
@@ -22,7 +23,8 @@ const store = {
 };
 
 const IC = {
-  rapport: '<path d="M3 20h18M5 16v-4m6 4V8m6 8V5M4 8l6-5 5 1 5-2"/>',
+  coalitie: '<path d="M8.5 3l5.5 2.2v4.6c0 3.4-2.3 6-5.5 7-3.2-1-5.5-3.6-5.5-7V5.2z"/><path d="M16.5 8.2l4.5 1.8v4.4c0 3.4-2.3 6-5.5 7-1.5-.5-2.8-1.3-3.7-2.4"/>',
+  rapport:'<path d="M3 20h18M5 16v-4m6 4V8m6 8V5M4 8l6-5 5 1 5-2"/>',
   agenda: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18M7 15h2m4 0h3"/>',
   troepen: '<path d="M4 13V9a8 8 0 0116 0v4M2 13h20m-17 1v5l5 3v-6m9-2v5l-5 3v-6M12 2v7"/>',
   overleg: '<path d="M3 4h15v11H9l-5 4v-4H3zM8 8h6m-6 3h4m9-3v11h-2v3l-5-3h-4"/>',
@@ -183,6 +185,7 @@ async function write(ops, quiet, joinCode) {
     const r = await api('/api/write', { ops, joinCode });
     if (syncing) await syncing;
     await sync();
+    CO.touched(ops);
     return r;
   } catch (e) {
     if (!quiet) toast(e.message, 'err');
@@ -236,6 +239,7 @@ function sync() {
         S.booted = true;
         if (r.reset) render(); else rerender();
         if (CLOUD && r.reset && me().approved && !S.world) loadWorld(false);
+        if (CLOUD && r.reset && me().approved) CO.load(true);
         T.notify(Date.now(),true);
       }
     } catch (e) {
@@ -334,11 +338,13 @@ function relations() {
   for (const d of list('diplo')) { if (d.aid) byAid.set(Number(d.aid), d.status); if (d.tag) byTag.set(String(d.tag).toLowerCase(), d.status); }
   const ownAid = Number(settings().aid) || 0;
   const myUid = Number(me().uid) || 0;
+  // Coalitiepartners zijn bondgenoten, tenzij de diplomatie iets anders vastlegt.
+  const partners = CO.partnerAids();
   return v => {
     if (uids.has(v.uid)) return v.uid === myUid ? 'me' : 'ours';
     if (ownAid && v.aid === ownAid) return 'ours';
     if (v.tid === 5) return 'natar';
-    const st = (v.aid && byAid.get(v.aid)) || (v.tag && byTag.get(String(v.tag).toLowerCase()));
+    const st = (v.aid && byAid.get(v.aid)) || (v.tag && byTag.get(String(v.tag).toLowerCase())) || (v.aid && partners.has(v.aid) && 'bondgenoot');
     return st === 'bondgenoot' ? 'ally' : st === 'nap' ? 'nap' : st === 'vijand' ? 'enemy' : 'other';
   };
 }
@@ -367,7 +373,8 @@ function badges() {
     leden: role() === 'leider' ? pending().length : 0,
     discord:role()==='leider'?S.discordPending || 0:0,
     grondstoffen: openReqs().length,
-    prikbord: myTasks().length + T.unread().length, overleg: T.newMessages()
+    prikbord: myTasks().length + T.unread().length, overleg: T.newMessages(),
+    coalitie: CO.badge()
   };
 }
 
@@ -375,10 +382,11 @@ function badges() {
 const VIEW_KEYS = [
   ['overzicht','nav.overview'],['agenda','nav.agenda'],['prikbord','nav.board'],['overleg','nav.chat'],
   ['verdediging','nav.defense'],['aanvallen','nav.attacks'],['troepen','nav.troops'],['kaart','nav.map'],
-  ['leden','nav.members'],['grondstoffen','nav.resources'],['diplomatie','nav.diplo'],['doelen','nav.goals'],['rapport','nav.report'],['discord','nav.discord'],['beheer','nav.log']
+  ['leden','nav.members'],['grondstoffen','nav.resources'],['diplomatie','nav.diplo'],['coalitie','nav.coalition'],['doelen','nav.goals'],['rapport','nav.report'],['discord','nav.discord'],['beheer','nav.log']
 ];
 const VIEWS = () => VIEW_KEYS.map(([k, key]) => [k, t(key)]);
-const availableViews = () => VIEWS().filter(([k]) => (!CLOUD || CLOUD.discord || k!=='discord') && (k !== 'beheer' || role() === 'leider'));
+// Coalities verbinden allianties online; de lokale Windows-versie kent er maar één.
+const availableViews = () => VIEWS().filter(([k]) => (!CLOUD || CLOUD.discord || k!=='discord') && (CLOUD || k!=='coalitie') && (k !== 'beheer' || role() === 'leider'));
 const BOTTOM = ['overzicht','agenda','verdediging','overleg'];
 const V = {};
 
@@ -436,6 +444,7 @@ function render() {
     }
   }
   T.mounted();
+  CO.mounted();
   mountMaps();
   tick();
 }
@@ -443,6 +452,7 @@ function render() {
 function rerender() {
   const a = document.activeElement;
   if (a?.id === 'chat-text' && S.view === 'overleg') { T.refreshChat(); renderNav(); return; }
+  if (a?.id === 'coal-text' && S.view === 'coalitie') { CO.refreshChat(); renderNav(); return; }
   if ((a && $('#main').contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) || S.dragging) {
     S.dirty = true; renderHeader(); renderNav(); return;
   }
@@ -469,7 +479,7 @@ function tick() {
 function feedItems() {
   const out = [], now = Date.now(), resp = list('defense_resp');
   for (const d of openDefense()) {
-    const helpers = resp.filter(r => r.callId === d.id).length;
+    const helpers = resp.filter(r => r.callId === d.id).length + CO.externalHelp(d.id).length;
     out.push({ cls: 'alarm', ic: 'verdediging', href: '#verdediging', t: d.arrival, title: t('dash.feedAttack', { name: d.vName || t('common.village'), xy: xy(d.x, d.y) }), sub: `${mname(d.memberId)} · ${KINDS[d.kind] || t('common.unknown')} · ${helpers ? tn(helpers, 'count.helper', 'count.helpers') : t('count.noHelp')}`, small: when(d.arrival), past: t('common.now') });
   }
   const parts = list('ops_part');
@@ -494,6 +504,7 @@ function feedItems() {
   if (mineStale.length && me().status === 'actief') out.push({ ic: 'troepen', href: '#troepen', t: null, title: t('feed.updateTroops'), sub: mineStale.length === 1 ? t('feed.staleOne', { name: mineStale[0].vName || t('feed.oneVillage') }) : t('feed.staleMany', { n: mineStale.length }), small: t('nav.troops') });
   for (const task of myTasks()) out.push({ ic: 'taak', href: '#prikbord', t: null, title: task.title, sub: task.assignee === 'iedereen' ? t('task.everyone') : t('task.yours'), small: task.due ? t('form.before') + dateLabel(task.due) : '' });
   if (role() === 'leider' && pending().length) out.push({ ic: 'leden', href: '#leden', t: null, title: tn(pending().length, 'feed.waitOne', 'feed.waitMany'), sub: t('feed.seeMembers'), small: '' });
+  out.push(...CO.feed());
   return out;
 }
 
@@ -506,18 +517,22 @@ V.verdediging = () => {
     <p>${t('def.lead')}</p></div>
     <div class="grid2">${open.length ? open.map(callHTML).join('') : `<div class="empty"><b>${t('def.emptyH')}</b>${t('def.emptyP')}</div>`}</div>
     ${closed.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('def.pastCalls', { n: closed.length })}</summary><div class="grid2" style="margin-top:12px">${closed.map(callHTML).join('')}</div></details>` : ''}
+    ${CO.partnerSection('defense')}
   </div></section>`;
 };
 
 function callHTML(d) {
   const now = Date.now(), resp = list('defense_resp').filter(r => r.callId === d.id).sort((a, b) => a.eta - b.eta);
+  // Hulp van coalitiepartners op de gedeelde kopie telt mee in de tijdlijn en de dekking.
+  const ext = CO.externalHelp(d.id);
   const done = d.status === 'gesloten' || d.arrival < now - 30 * 60000;
-  const end = Math.max(d.arrival, ...resp.map(r => r.eta || 0)) + 1;
+  const end = Math.max(d.arrival, ...resp.map(r => r.eta || 0), ...ext.map(r => r.eta || 0)) + 1;
   const span = Math.max(60000, end - now);
   const pos = at => Math.min(97, Math.max(3, ((at - now) / span) * 94 + 3));
   const tl = done ? '' : `<div class="tl" aria-hidden="true"><div class="axis"></div><span class="mk now">${t('common.now')}</span>
     <span class="mk hit" style="left:${pos(d.arrival)}%"><i></i></span>
-    ${resp.map(r => `<span class="mk ${r.eta > d.arrival ? 'late' : ''}" style="left:${pos(r.eta)}%" title="${esc(mname(r.memberId || r.by))}">${esc(initials(mname(r.memberId || r.by)))}<i></i></span>`).join('')}</div>`;
+    ${resp.map(r => `<span class="mk ${r.eta > d.arrival ? 'late' : ''}" style="left:${pos(r.eta)}%" title="${esc(mname(r.memberId || r.by))}">${esc(initials(mname(r.memberId || r.by)))}<i></i></span>`).join('')}
+    ${ext.map(r => `<span class="mk coal ${r.eta > d.arrival ? 'late' : ''}" style="left:${pos(r.eta)}%" title="${esc(r.who + ' [' + (r.tag || '') + ']')}">${esc(initials(r.who))}<i></i></span>`).join('')}</div>`;
   const rows = resp.map(r => {
     const diff = (d.arrival - r.eta) / 1000;
     const ok = diff >= 0;
@@ -527,7 +542,7 @@ function callHTML(d) {
       <td>${r.sent ? t('def.eta', { clock: esc(C.fmtClock(r.eta, tz())) }) : t('def.sendsAt', { clock: esc(C.fmtClock(r.sendAt, tz())) })}<br>${st}</td>
       <td class="r">${(r.memberId || r.by) === S.me && !r.sent && !done ? sendBtn(r, d.x, d.y, 'reinforce') : ''}${mine && !r.sent ? `<button class="btn small" type="button" data-act="resp-sent" data-id="${r.id}">${t('action.sent')}</button>` : r.sent ? `<span class="tag dim">${t('common.sent')}</span>` : ''}${canEdit('defense_resp', r) ? ` <button class="btn small quiet" type="button" data-act="resp-del" data-id="${r.id}">${t('action.remove')}</button>` : ''}</td></tr>`;
   }).join('');
-  const vs = d.vs || 'mix', timely = resp.filter(r => r.eta <= d.arrival && (r.sent || r.sendAt >= now));
+  const vs = d.vs || 'mix', timely = [...resp, ...ext].filter(r => r.eta <= d.arrival && (r.sent || r.sendAt >= now));
   const targets = [d.needDef > 0 ? [defLabel(vs),d.needDef,r => helpValue(r,vs)] : d.needUnits > 0 ? [t('common.defenders'),d.needUnits,r => r.units || 0] : null,
     d.needCrop > 0 ? [t('need.graan'),d.needCrop,r => r.crop || 0] : null].filter(Boolean);
   const coverage = targets.map(([label,target,value]) => {
@@ -541,11 +556,12 @@ function callHTML(d) {
     <div class="big">${done ? t('common.past') : cd(d.arrival, t('common.now'))}<small>${esc(when(d.arrival))}</small></div></div>
     <div class="call-body">
       <div class="facts"><span>${t('def.attacker', { name: `<b>${esc(d.attacker || t('form.unknown'))}</b>` })}${d.ax != null && d.ay != null && d.ax !== '' ? ' ' + mapGo(d.ax, d.ay) : ''}</span><span>${t('def.need', { need: `<b>${esc(NEEDS[d.need] || t('need.def'))}</b>` })}</span>${d.vs && d.vs !== 'mix' ? `<span>${t('def.with', { vs: `<b>${t(d.vs === 'inf' ? 'vs.infWord' : 'vs.cavWord')}</b>` })}</span>` : ''}</div>
+      ${CO.sharedNote('defense', d)}
       ${d.note ? `<div class="note">${esc(d.note)}</div>` : ''}
       ${coverage}${done?'':T.helpPanel(d)}${tl}
-      ${resp.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.helper')}</th><th>${t('form.sends')}</th><th>${t('common.time')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : done ? '' : `<p class="muted">${t('def.noHelp')}</p>`}
+      ${resp.length || ext.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.helper')}</th><th>${t('form.sends')}</th><th>${t('common.time')}</th><th></th></tr></thead><tbody>${rows}${CO.defenseRows(d)}</tbody></table></div>` : done ? '' : `<p class="muted">${t('def.noHelp')}</p>`}
       <div class="row" style="margin-top:12px">${done ? '' : `<button class="btn primary" type="button" data-act="def-help" data-id="${d.id}">${t('action.iHelp')}</button>`}
-      ${done?'':`<button class="btn small" type="button" data-act="copy-call" data-id="${d.id}">${icon('kopie')}${t('def.helpMsg')}</button>`}
+      ${done?'':`<button class="btn small" type="button" data-act="copy-call" data-id="${d.id}">${icon('kopie')}${t('def.helpMsg')}</button>`}${done ? '' : CO.shareButton('defense', d)}
       ${game('tile',d.x,d.y)}${done ? '' : game('rally',d.x,d.y)}${!done && d.need !== 'def' ? game('market',d.x,d.y) : ''}
       ${!done && ['leider','verdedigingsleider'].includes(role()) ? delegateButton('defense',d.id,t('action.noteHelp')) : ''}
       ${mayEdit ? `<button class="btn" type="button" data-act="def-edit" data-id="${d.id}">${t('action.edit')}</button>${done ? '' : `<button class="btn quiet" type="button" data-act="def-close" data-id="${d.id}">${t('action.finish')}</button>`}<button class="btn quiet" type="button" data-act="def-del" data-id="${d.id}">${t('action.delete')}</button>` : ''}</div>
@@ -561,6 +577,7 @@ V.aanvallen = () => {
     <p>${t('op.lead')}</p></div>
     <div class="stack-sm">${open.length ? open.map(opHTML).join('') : `<div class="empty"><b>${t('op.emptyH')}</b>${canCreate('ops') ? t('op.emptyLead') : t('op.emptyWait')}</div>`}</div>
     ${past.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('op.past', { n: past.length })}</summary><div class="stack-sm" style="margin-top:12px">${past.map(opHTML).join('')}</div></details>` : ''}
+    ${CO.partnerSection('op')}
     <div class="panel intel" style="margin-top:22px">${intelHTML()}</div>
     <div class="panel targets" style="margin-top:22px">${targetsHTML()}</div>
   </div></section>`;
@@ -729,12 +746,13 @@ function opHTML(o) {
     <div class="call-head ${done ? 'calm' : 'op'}"><div><h3>${esc(o.name)}</h3><p>${t('op.targetLine', { target: esc(o.target || ''), xy: mapGo(o.tx, o.ty), kind: t('op.kind.' + (o.kind === 'nep' || o.kind === 'mix' ? o.kind : 'echt')) })}</p></div>
     <div class="big">${done ? t('common.finished') : cd(o.landing, t('common.landed'))}<small>${t('op.landing', { when: esc(when(o.landing)) })}</small></div></div>
     <div class="call-body">
+      ${CO.sharedNote('op', o)}
       ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
       ${(() => { const i = latestIntel(o.tx, o.ty); return i ? `<p class="muted small">${t('intel.opLine', { when: esc(when(i.seen)), what: esc(intelSummary(i) || t('intel.kind.' + i.kind)) })}</p>` : ''; })()}
       ${mine && !done ? `<div class="calc ${mine.send < Date.now() && !mine.sent ? 'late' : ''}">${t('op.yourDepart', { when: `<b>${esc(when(mine.send))}</b>`, status: mine.sent ? t('common.sent') : t('op.overCd', { cd: cd(mine.send, t('common.late')) }), unit: esc(unitName(mine.unit, mine.memberId)), place: esc(mine.fromName || xy(mine.fx, mine.fy)) })}</div>` : ''}
-      ${parts.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th>${t('common.from')}</th><th>${t('def.slowest')}</th><th>${t('form.wave')}</th><th class="r">${t('common.travel')}</th><th class="r">${t('common.depart')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="muted">${t('op.noParts')}</p>`}
+      ${(ext => parts.length || ext ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th>${t('common.from')}</th><th>${t('def.slowest')}</th><th>${t('form.wave')}</th><th class="r">${t('common.travel')}</th><th class="r">${t('common.depart')}</th><th></th></tr></thead><tbody>${rows}${ext}</tbody></table></div>` : `<p class="muted">${t('op.noParts')}</p>`)(CO.waveRows(o))}
       <div class="row" style="margin-top:12px">${!done ? `<button class="btn primary" type="button" data-act="op-join" data-id="${o.id}">${parts.some(p => p.memberId===S.me) ? t('action.extraWave') : t('action.iJoin')}</button>` : ''}
-      ${parts.length ? `<button class="btn" type="button" data-act="op-copy" data-id="${o.id}">${icon('kopie')}${t('action.copySched')}</button>` : ''}
+      ${parts.length ? `<button class="btn" type="button" data-act="op-copy" data-id="${o.id}">${icon('kopie')}${t('action.copySched')}</button>` : ''}${done ? '' : CO.shareButton('op', o)}
       ${game('tile',o.tx,o.ty)}${done?'':game('rally',o.tx,o.ty)}
       ${!done && canEdit('ops',o) ? delegateButton('ops',o.id,t('action.assignWave')) : ''}
       ${canEdit('ops', o) ? `<button class="btn" type="button" data-act="op-edit" data-id="${o.id}">${t('action.edit')}</button>${done ? '' : `<button class="btn quiet" type="button" data-act="op-done" data-id="${o.id}">${t('action.done')}</button>`}<button class="btn quiet" type="button" data-act="op-del" data-id="${o.id}">${t('action.delete')}</button>` : ''}</div>
@@ -1806,7 +1824,7 @@ function arrivalOf(fd, enteredAt) {
 
 // Hulp per eenheid: de tool kiest de traagste eenheid en rekent de verdedigingspunten uit.
 const tribeOfMember = id => Number(members().find(m => m.id === id)?.tribe) || 0;
-const helpValue = (r, vs) => C.defenseValue(C.helpPoints(r, tribeOfMember(r.memberId || r.by)), vs);
+const helpValue = (r, vs) => C.defenseValue(C.helpPoints(r, r._a ? Number(r.tribe) || 0 : tribeOfMember(r.memberId || r.by)), vs);
 const defLabel = vs => vs && vs !== 'mix' ? t('def.vs.'+vs) : t('need.def');
 function helpUnitField(tribe, i, value) {
   const name = C.unitSpec(tribe, i).name;
@@ -1827,7 +1845,8 @@ function withUnit(fd, pick, tribe) {
   if (pick.unit) return { ...fd, unit: pick.unit };
   return { ...fd, unit: 'Handelaren|' + (C.merchants(tribe, 1)?.speed || 6), ts: 0 };
 }
-function helpForm(d, memberId=S.me, suggestion) {
+// Zonder save gaat de hulp naar de eigen oproep; de coalitie geeft een eigen save mee.
+function helpForm(d, memberId=S.me, suggestion, save) {
   const mi = minfo(doc('members',memberId));
   const tribe = C.PLAYABLE.includes(Number(mi.tribe)) ? Number(mi.tribe) : 0;
   const report = suggestion?.r;
@@ -1877,7 +1896,8 @@ function helpForm(d, memberId=S.me, suggestion) {
       const troops = fd.troops.trim() || (pick?.units ? C.describeTroops(tribe, pick.counts) : '');
       if (!(units>0 || Number(fd.crop)>0 || troops)) throw new Error(t('err.needCounts'));
       const pts = pick || C.helpPoints({ unit: r.unit, units }, tribe);
-      await add('defense_resp', { ...(pick ? unitFields(pick.counts, 0) : {}), units, crop:Number(fd.crop)||0, defInf:pts.defInf, defCav:pts.defCav, callId: d.id, memberId, fromName: r.from.name || '', fx: r.from.x, fy: r.from.y, unit: r.unit, speed:r.speed, exact:r.exact, boots:r.boots, standard:r.standard, artefact:r.artefact, ts: Number(fx.ts) || 0, troops, sendAt: r.sendAt, eta: r.eta, sent: fd.mode === 'now' }, null, true);
+      const data = { ...(pick ? unitFields(pick.counts, 0) : {}), units, crop:Number(fd.crop)||0, defInf:pts.defInf, defCav:pts.defCav, fromName: r.from.name || '', fx: r.from.x, fy: r.from.y, unit: r.unit, speed:r.speed, exact:r.exact, boots:r.boots, standard:r.standard, artefact:r.artefact, ts: Number(fx.ts) || 0, troops, sendAt: r.sendAt, eta: r.eta, sent: fd.mode === 'now' };
+      if (save) await save(data); else await add('defense_resp', { ...data, callId: d.id, memberId }, null, true);
       toast(r.eta > d.arrival ? t('toast.lateHelp') : t('toast.helpOk'));
     }
   });
@@ -1932,7 +1952,7 @@ function wavePick(fd, tribe) {
   counts.forEach((n, i) => { if (n > 0 && (!slow || list[i][1] < slow[1])) slow = list[i]; });
   return { counts, hero, unit: slow ? slow[0] + '|' + slow[1] : '' };
 }
-function joinForm(o, memberId=S.me) {
+function joinForm(o, memberId=S.me, save) {
   const mi = minfo(doc('members',memberId));
   const vills = mi.vills;
   const tribe = C.PLAYABLE.includes(Number(mi.tribe)) ? Number(mi.tribe) : 0;
@@ -1965,7 +1985,8 @@ function joinForm(o, memberId=S.me) {
       const from = pickVillage(fd, 'from'), u = unitOf(fd);
       if (!from || !(u.speed > 0)) throw new Error(t('err.villageSpeedExact'));
       const troops = fd.troops.trim() || (pick ? C.describeTroops(tribe, pick.counts, pick.hero) : '');
-      await add('ops_part', { opId: o.id, memberId, fromName: from.name || '', fx: from.x, fy: from.y, ...u, ts: Number(fd.ts) || 0, wave: fd.wave, offset:Number(fd.offset), troops, sent: false, ...(pick ? unitFields(pick.counts, pick.hero) : {}) }, null, true);
+      const data = { fromName: from.name || '', fx: from.x, fy: from.y, ...u, ts: Number(fd.ts) || 0, wave: fd.wave, offset:Number(fd.offset), troops, sent: false, ...(pick ? unitFields(pick.counts, pick.hero) : {}) };
+      if (save) await save(data); else await add('ops_part', { opId: o.id, memberId, ...data }, null, true);
       toast(t('toast.waveFor', { name: mi.name }));
     }
   });
@@ -2448,11 +2469,14 @@ function route() {
   render();
   window.scrollTo(0, 0);
   if (CLOUD && !DEMO && S.booted) sync();
+  if (S.booted && ['coalitie','verdediging','aanvallen'].includes(S.view)) CO.load();
 }
 window.addEventListener('hashchange', route);
 
 const T = installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,unitName,troopText,
   add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm});
+const CO = installCoalition({S,V,A,CHG,$,esc,icon,N,avatar,api,store,toast,render,rerender,openForm,fld,opt,confirmBox,copyText,
+  when,cd,xy,mapGo,game,sendBtn,tz,role,me,isLead,dateLabel,ago,list,helpForm,joinForm,partTimes,enabled:!!CLOUD});
 A['world-choice'] = () => {
   openForm({title:t('world.choose'),submit:t('world.load'),body:
     fld('f-world',t('world.host'),`<input name="host" id="f-world" value="${esc($('#g-world').value)}" required maxlength="160" autocomplete="off" spellcheck="false">`,

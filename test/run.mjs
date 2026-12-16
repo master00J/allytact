@@ -453,7 +453,7 @@ await t('elke servermelding heeft een vertaling', async () => {
   const { SERVER_TEXT, translateServer } = await import('../public/server-text.js');
   const known = SERVER_TEXT.map(r => r[0]);
   for (const row of SERVER_TEXT) assert.equal(row.length, 5, row[0]);
-  const files = ['domain.mjs', 'server.mjs', 'cloud/teams.mjs', 'cloud/workspace.mjs', 'cloud/billing.mjs', 'cloud/db.mjs', 'cloud/maps.mjs', 'api/[action].js', 'discord/service.mjs', 'discord/commands.mjs', 'discord/gateway.mjs', 'discord/respond.mjs', 'discord/settings.mjs', 'discord/bot.mjs', 'cloud/discord.mjs', 'cloud/discord-store.mjs'];
+  const files = ['domain.mjs', 'server.mjs', 'cloud/teams.mjs', 'cloud/workspace.mjs', 'cloud/billing.mjs', 'cloud/db.mjs', 'cloud/maps.mjs', 'api/[action].js', 'discord/service.mjs', 'discord/commands.mjs', 'discord/gateway.mjs', 'discord/respond.mjs', 'discord/settings.mjs', 'discord/bot.mjs', 'cloud/discord.mjs', 'cloud/discord-store.mjs', 'cloud/coalition.mjs', 'cloud/coalitions.mjs'];
   const missing = [];
   for (const file of files) {
     for (const line of (await fs.readFile(new URL('../' + file, import.meta.url), 'utf8')).split(/\r?\n/)) {

@@ -1,5 +1,6 @@
 // Een losse, vluchtige oefenwereld. Geen kaartdownload, geen database of accounts van de echte alliantie.
-import { troopFields, UNIT_CLASS } from './public/calc.js';
+import { troopFields, UNIT_CLASS, dist, estimateTrip, defensePoints } from './public/calc.js';
+import { viewer, createCoalition, joinCoalition, act } from './cloud/coalition.mjs';
 function sampleUnits(tribe, i) {
   const u = Array(10).fill(0), cls = UNIT_CLASS[tribe] || [];
   const find = role => cls.findIndex(c => c === role);
@@ -133,4 +134,62 @@ export function seedDemo(put, lang = 'nl') {
   const changes = [change('new',at(305)),change('new',at(317)),change('owner',at(324),at(900)),change('alliance',at(330),at(331))];
   for (let x=-30;x<=30;x++) if (!villages.some(v => v[0]===x && v[1]===-20)) { changes.push({type:'gone',x,y:-20,village:T.village+' 999',uid:1999,name:T.player+' 999',aid:0,tag:''}); break; }
   return {fetchedAt:now,source:T.source,villages,growth,historyDays:4,changes};
+}
+
+// Coalitie in de oefenwereld: Legio Aurea werkt samen met Nova Ordo [NOVA]. Opgebouwd met
+// dezelfde regels als online, zodat de demo precies laat zien wat partners zien en kunnen.
+const COAL = {
+  nl: {name:'Noordfront',prima:'Nova Prima',hill:'Cassiaheuvel',m1:'Goedemorgen allemaal! We hebben 40.000 verdediging klaar voor het westfront. Roep ons als Raven weer aanvalt.',
+    m2:'Top, dank jullie! Ida deelt de aanval op Veldzicht zo meteen.',m3:'Zullen we de NAP met SOL samen verlengen tot het einde van de ronde?',m4:'Goed plan. Ik stuur hun leider vanavond een bericht.',
+    note:'Raven stuurt katapulten. De muur staat op niveau 18.',opNote:'Wij ruimen mee op, golf landt gelijk met jullie katapulten.'},
+  en: {name:'Northern Front',prima:'Nova Prima',hill:'Cassia Hill',m1:'Morning all! We have 40,000 defense ready for the western front. Call us if Raven attacks again.',
+    m2:'Great, thank you! Iduna is sharing the attack on Fieldview right now.',m3:'Shall we extend the NAP with SOL together until the end of the round?',m4:'Good plan. I’ll message their leader tonight.',
+    note:'Raven is sending catapults. The wall is at level 18.',opNote:'We’ll help clear, our wave lands together with your catapults.'},
+  de: {name:'Nordfront',prima:'Nova Prima',hill:'Cassiahügel',m1:'Guten Morgen zusammen! Wir haben 40.000 Verteidigung für die Westfront bereit. Ruft uns, wenn Raven wieder angreift.',
+    m2:'Super, danke euch! Iduna teilt den Angriff auf Feldblick gleich.',m3:'Verlängern wir den NAP mit SOL gemeinsam bis zum Rundenende?',m4:'Guter Plan. Ich schreibe ihrem Leiter heute Abend.',
+    note:'Raven schickt Katapulte. Die Mauer ist auf Stufe 18.',opNote:'Wir räumen mit, unsere Welle landet zusammen mit euren Katapulten.'},
+  it: {name:'Fronte Nord',prima:'Nova Prima',hill:'Colle di Cassia',m1:'Buongiorno a tutti! Abbiamo 40.000 di difesa pronti per il fronte ovest. Chiamateci se Raven attacca di nuovo.',
+    m2:'Ottimo, grazie! Iduna condivide subito l’attacco su Vistacampo.',m3:'Estendiamo insieme il PNA con SOL fino alla fine del round?',m4:'Buona idea. Stasera scrivo al loro capo.',
+    note:'Raven manda catapulte. Le mura sono al livello 18.',opNote:'Aiutiamo a sgomberare, la nostra ondata arriva insieme alle vostre catapulte.'},
+  es: {name:'Frente Norte',prima:'Nova Prima',hill:'Colina de Cassia',m1:'¡Buenos días a todos! Tenemos 40.000 de defensa listos para el frente oeste. Avisadnos si Raven vuelve a atacar.',
+    m2:'¡Genial, gracias! Iduna comparte ahora mismo el ataque a Vistacampo.',m3:'¿Prorrogamos juntos el PNA con SOL hasta el final de la ronda?',m4:'Buen plan. Esta noche escribo a su líder.',
+    note:'Raven envía catapultas. La muralla está en nivel 18.',opNote:'Ayudamos a limpiar, nuestra oleada llega junto con vuestras catapultas.'}
+};
+export function seedCoalition(state, world, lang = 'nl') {
+  const T = COAL[lang] || COAL.nl;
+  const now = Date.now(), min = 60000, hour = 60 * min, day = 24 * hour;
+  const leg = { id: 'demo-leg', world: 'demo', state };
+  // Twee dorpen van NOVA dicht bij de alliantie krijgen herkenbare namen op de kaart.
+  const near = world.villages.filter(v => v[8] === 'NOVA').sort((a, b) => dist({ x: a[0], y: a[1] }, { x: 12, y: -7 }) - dist({ x: b[0], y: b[1] }, { x: 12, y: -7 }));
+  const [prima, hill] = near;
+  prima[4] = T.prima; prima[6] = 'Felix'; prima[9] = 812;
+  hill[4] = T.hill; hill[6] = 'Cassia'; hill[9] = 640;
+  const novaState = { rev: 1, auth: {}, secret: {}, docs: {
+    settings: { alliance: { v: 1, data: { name: 'Nova Ordo', tag: 'NOVA', aid: 12 } } },
+    members: { felix: { v: 1, data: { name: 'Felix', role: 'leider', approved: true, tribe: 1 } }, cassia: { v: 1, data: { name: 'Cassia', role: 'lid', approved: true, tribe: 1 } } },
+    defense: { wall: { v: 1, data: { memberId: 'felix', vName: T.prima, x: prima[0], y: prima[1], attacker: 'Raven', ax: 18, ay: -6, arrival: now + 130 * min, kind: 'kata', waves: 2, need: 'def', needDef: 80000, vs: 'cav', status: 'open', note: T.note } } },
+    ops: {}
+  } };
+  const nova = { id: 'demo-nova', world: 'demo', state: novaState };
+  const as = (team, id) => viewer(team, { ...team.state.docs.members[id].data, id });
+  const c = { id: 'demo-coalition', revision: 7, ...createCoalition(as(leg, 'lea'), T.name, now - 12 * day) };
+  act(c, as(leg, 'lea'), { action: 'invite' }, now - 9 * day - hour);
+  joinCoalition(c, as(nova, 'felix'), now - 9 * day);
+  act(c, as(leg, 'max'), { action: 'share', kind: 'op', ref: 'zon' }, now - 70 * min);
+  act(c, as(nova, 'felix'), { action: 'post', channel: 'all', body: T.m1 }, now - 52 * min);
+  act(c, as(nova, 'felix'), { action: 'share', kind: 'defense', ref: 'wall' }, now - 26 * min);
+  act(c, as(leg, 'finn'), { action: 'post', channel: 'leads', body: T.m3 }, now - 24 * min);
+  act(c, as(nova, 'felix'), { action: 'post', channel: 'leads', body: T.m4 }, now - 19 * min);
+  const call = act(c, as(leg, 'ida'), { action: 'share', kind: 'defense', ref: 'alarm' }, now - 16 * min).id;
+  act(c, as(leg, 'lea'), { action: 'post', channel: 'all', body: T.m2 }, now - 15 * min);
+  // Cassia stuurt verdediging naar Veldzicht; ze komt ruim op tijd aan.
+  const target = state.docs.defense.alarm.data, from = { x: hill[0], y: hill[1] };
+  const counts = [0, 900, 0, 0, 0, 120, 0, 0, 0, 0];
+  const travel = estimateTrip(dist(from, target), { speed: 5, ts: 0 }, 1) * 1000;
+  const eta = target.arrival - 12 * min;
+  act(c, as(nova, 'cassia'), { action: 'pledge', alert: call, data: { fromName: T.hill, fx: from.x, fy: from.y, unit: 'Praetoriaan', speed: 5, ts: 0,
+    u2: 900, u6: 120, units: 1020, crop: 0, ...defensePoints(1, counts), sendAt: eta - travel, eta, sent: eta - travel <= now } }, now - 9 * min);
+  const op = Object.entries(c.state.docs.alerts).find(([, a]) => a.kind === 'op')[0];
+  act(c, as(nova, 'felix'), { action: 'pledge', alert: op, data: { fromName: T.prima, fx: prima[0], fy: prima[1], unit: 'Equites Imperatoris', speed: 14, ts: 2, wave: 'opruimen', offset: 0, u5: 640, troops: T.opNote, sent: false } }, now - 40 * min);
+  return c;
 }
