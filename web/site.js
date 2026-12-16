@@ -1,26 +1,15 @@
 // De verkoopsite staat per taal vooraf vertaald (web/build.mjs); dit script laadt geen vertalingen.
+import './page.js';
+
+const page = document.documentElement.lang;
 // Een inloglink van Supabase komt op de hoofdpagina binnen; het account handelt hem af.
 if (/[#&]access_token=/.test(location.hash)) location.replace('/account/' + location.hash);
-
-const LANGS = ['nl', 'en', 'de', 'it', 'es'];
-const page = document.documentElement.lang;
-function remember(lang) {
-  try { localStorage.setItem('allytact.lang', lang); } catch { /* privémodus */ }
-  document.cookie = 'allytact-lang=' + lang + '; path=/; max-age=31536000; samesite=lax';
-}
-function visit(lang, target = lang === 'en' ? '/' : '/' + lang + '/') {
-  if (target !== location.pathname) location.assign(target + location.hash);
-}
-// Een taalkeuze opent dezelfde pagina in die taal (data-href), anders de hoofdpagina.
-document.querySelector('[data-site-lang]')?.addEventListener('change', e => {
-  remember(e.target.value);
-  visit(e.target.value, e.target.selectedOptions[0]?.dataset.href || undefined);
-});
 // Eerste bezoek is Engels op /. Een eerdere keuze (cookie/localStorage) gaat terug naar die taal.
-if (location.pathname === '/' && page === 'en' && !/bot|crawl|spider|slurp/i.test(navigator.userAgent)) {
+else if (location.pathname === '/' && page === 'en') {
   let saved = '';
   try { saved = localStorage.getItem('allytact.lang') || ''; } catch { }
-  if (LANGS.includes(saved) && saved !== 'en') visit(saved);
+  const option = [...document.querySelectorAll('[data-site-lang] option')].find(o => o.value === saved);
+  if (option && saved !== page) location.assign(option.dataset.href + location.hash);
 }
 
 const menu = document.getElementById('toggle');

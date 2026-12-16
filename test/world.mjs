@@ -5,7 +5,8 @@ import { parseMapSql, worldTotals, recordHistory, worldHistory } from '../world.
 import { worldNow, worldTrend, delta, allyRows, conquestList, conquestTotals, allyProfile, watchEvents, regionRows } from '../public/worldstats.js';
 import { levelCost, upgradeCost, resSum, cpNeeded, cpPlan, cropPlan, cropProduction, counterPlan, FIELD_PROD } from '../public/tools.js';
 import { parseArtefacts } from '../public/artefacts.js';
-import { hutSize, hutMarkup, rulerTicks } from '../public/mapart.js';
+import { hutSize, hutMarkup, mapDefs, rulerTicks, villageIcon } from '../public/mapart.js';
+import { MAP_TRIBES, matches } from '../public/mapview.js';
 import { emptyState, addPlayer, put, member, writeState } from '../cloud/workspace.mjs';
 
 // Dagkaartrij: [x, y, volk, dorp-id, dorp, uid, speler, aid, tag, inwoners, hoofddorp, (regio, punten)]
@@ -148,14 +149,28 @@ test('Artefactplanner: regels met coördinaten uit een geplakte lijst', () => {
 
 test('Kaart: huizen alleen voor dorpen in beeld, linialen met leesbare stappen', () => {
   assert.deepEqual([0, 49, 50, 149, 150, 399, 400, 899, 900].map(hutSize), [0, 0, 1, 1, 2, 2, 3, 3, 4]);
-  const svg = hutMarkup([{ x: 0, y: 0, pop: 1000, cls: 'ours' }, { x: 50, y: 0, pop: 10, cls: 'other' }, { x: 1, y: 1, pop: 10, cls: 'natar', nat: true }], { x0: -5, x1: 5, y0: -5, y1: 5 }, 'full');
-  assert.match(svg, /href="#vh4-full"/);
-  assert.match(svg, /href="#vn-full"/);
+  const svg = hutMarkup([{ x: 0, y: 0, pop: 1000, cls: 'ours' }, { x: 50, y: 0, pop: 10, cls: 'other' }, { x: 1, y: 1, pop: 10, cls: 'natar', tid: 5 }], { x0: -5, x1: 5, y0: -5, y1: 5 }, 'full');
+  assert.match(svg, /href="#yard-4-0-full"/);
+  assert.match(svg, /href="#yard-0-5-full"/);
   assert.doesNotMatch(svg, /x="49\.5"/);
   const near = rulerTicks({ cx: 0, cy: 0, span: 20 }, 800, 400);
   assert.equal(near.step, 1);
   const far = rulerTicks({ cx: 0, cy: 0, span: 401 }, 800, 600);
   assert.ok(far.step >= 20 && far.xs.every(t => t.v >= -200 && t.v <= 200));
+});
+
+test('Kaart: eigen gevel en vijf dorpsgroottes per volk, ook bij markering en op de kleine kaart', () => {
+  const rows = MAP_TRIBES.flatMap(tid => [1, 50, 150, 400, 900].map((pop, x) => ({ tid, pop, x, y: tid, cls: 'ally hi' })));
+  const box = { x0: 0, x1: 4, y0: 0, y1: 9 };
+  for (const id of ['mini', 'full']) {
+    const defs = mapDefs(id), svg = hutMarkup(rows, box, id);
+    const ids = [...defs.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
+    assert.equal(ids.length, new Set(ids).size);
+    for (const [, ref] of (defs + svg).matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(ref), ref);
+    for (const { tid, x } of rows) assert.ok(svg.includes(`class="hut ally hi" href="#yard-${x}-${tid}-${id}"`));
+  }
+  assert.equal(new Set(MAP_TRIBES.map(villageIcon)).size, MAP_TRIBES.length);
+  assert.deepEqual(rows.filter(v => matches(v, { type: 'tribe', tid: 9 })), rows.filter(v => v.tid === 9));
 });
 
 test('Volglijst en artefacten: wie mag wat, één keer per speler of dorp', () => {

@@ -53,7 +53,11 @@ export function shown(v, r, { layers = {}, minPop = 0, idleOnly = false, growth 
   return !idleOnly || activity(growth[v.uid]) === 'idle';
 }
 
-export const matches = (v, focus) => !focus || (focus.type === 'ally' ? v.aid === focus.aid : v.uid === focus.uid);
+export function matches(v, focus) {
+  if (!focus) return true;
+  if (focus.type === 'tribe') return v.tid === focus.tid;
+  return focus.type === 'ally' ? v.aid === focus.aid : v.uid === focus.uid;
+}
 
 // Overzicht van wat binnen het kader valt: aantallen per relatie, inactieven en de grootste allianties.
 export function viewStats(villages, { rel, box, growth = {}, filter = () => true, top = 5 }) {

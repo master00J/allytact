@@ -549,7 +549,9 @@ await t('onderwerppagina\'s: volledig in elke taal, korte titels en eigen adress
       const description = X.description.replaceAll('{days}', '14');
       assert.ok(description.length >= 90 && description.length <= 165, where + ' beschrijving ' + description.length);
       for (const key of ['h1', 'lead']) assert.ok(X[key]?.trim(), where + ' ' + key);
-      assert.equal(X.sections.length, 3, where);
+      assert.equal(X.sections.length, id === 'map' ? 4 : 3, where);
+      assert.equal(X.sections.filter(x => x.tribes).length, id === 'map' ? 1 : 0, where);
+      assert.match(T.demo, /^(?:\/demo\/#[a-z]+|#voorbeeld)$/, where);
       for (const x of X.sections) assert.ok(x.h && x.p.length > 80, where);
       assert.equal(X.points.length, 4, where);
       assert.equal(X.faq.length, 3, where);

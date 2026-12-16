@@ -9,7 +9,7 @@ import { installArtefacts } from './artefacts.js';
 import { unitArt } from './unit-art.js';
 import { findTargets, TARGET_KINDS } from './insights.js';
 import { MAP_MODES, ACTIVITY, MAP_TRIBES, allyColors, villageClass, villageSize, shown as mapShown, matches, viewStats, placeChanges, forceKind, TROOP_STALE_MS } from './mapview.js';
-import { mapDefs, hutMarkup, rulerTicks, NEAR_PX } from './mapart.js';
+import { mapDefs, hutMarkup, villageIcon, rulerTicks, NEAR_PX } from './mapart.js';
 import { t, tn, onLang, setLang, langPicker, labeled, tribeLabel, roleLabel, applyDom, serverText, numberLocale } from './i18n.js';
 const CLOUD = globalThis.allytact;
 const DEMO = /^\/demo(\/|$)/.test(location.pathname);
@@ -82,7 +82,7 @@ const VS_CHOICE = { get mix() { return t('vs.mix'); }, get inf() { return t('vs.
 const S = {
   token: CLOUD ? (DEMO ? null : 'account') : store.get('token'), me: null, rev: 0, docs: {}, booted: false, online: true,
   world: null, idx: null, view: 'overzicht', dirty: false,
-  map: { cx: 0, cy: 0, span: 60, sel: null, centered: false, mode: 'rel', minPop: 0, idleOnly: false, focus: null, anchor: null, reach: { unit: -1, hours: 2, ox: null, oy: null },
+  map: { cx: 0, cy: 0, span: 26, sel: null, centered: false, mode: 'rel', minPop: 0, idleOnly: false, focus: null, anchor: null, reach: { unit: -1, hours: 2, ox: null, oy: null },
     layers: { ours: 1, ally: 1, nap: 1, enemy: 1, other: 1, natar: 1, claims: 1, marks: 1, coal: 1, changes: 1, intel: 1, troops: 1 } },
   mini: { cx: 0, cy: 0, span: 46 },
   radius: Number(store.get('radius')) || 25,
@@ -773,6 +773,8 @@ function opHTML(o) {
 }
 
 // ---------- kaart ----------
+const zoomSpan = span => Math.min(401, Math.max(7, span));
+const detailSpan = () => zoomSpan(Math.min(26, Math.floor(($('#map-full')?.clientWidth || 624) / 24)));
 function mapBox(kind) {
   const full = kind === 'full';
   return `<div class="mapwrap${full ? ' full' : ''}"><svg class="map${full ? '' : ' static'}" id="map-${kind}" role="img" aria-label="${t('map.aria')}"${full ? ` tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - Escape c"` : ''}></svg>
@@ -832,12 +834,23 @@ function mapLegend() {
     const top = [...mapColors()].map(([aid, i]) => [S.idx.byAid.get(aid), i]).filter(([a]) => a);
     html = `<div class="mapleg">${item('ours', esc(settings().tag ? '[' + settings().tag + ']' : t('map.ours')), own && S.idx.byAid.get(own) ? { aid: own, on: f?.aid === own } : '')}${top.map(([a, i]) => item('p' + i, esc('[' + a.tag + ']'), { aid: a.aid, on: f?.aid === a.aid })).join('')}${item('rest', t('map.restAllies'))}${item('solo', t('map.noAlly'))}${item('natar', t('map.natars'))}</div>`;
   } else if (mode === 'act') html = `<div class="mapleg">${ACTIVITY.map(k => item('act-' + k, t('map.act.' + k))).join('')}</div>`;
-  else if (mode === 'tribe') html = `<div class="mapleg">${MAP_TRIBES.map(id => item('t' + id, esc(tribeLabel(id)))).join('')}</div>`;
+  else if (mode === 'tribe') html = `<div class="mapleg tribes" role="group" aria-label="${t('map.tribe')}">${MAP_TRIBES.map(id =>
+    `<button type="button" class="leg" data-act="map-tribe" data-tid="${id}" aria-pressed="${f?.tid === id}">${villageIcon(id)}<i class="sw t${id}"></i>${esc(tribeLabel(id))}</button>`).join('')}</div>`;
   if (S.map.layers.troops && list('troops').length) html += `<div class="mapleg">${['off', 'def', 'mix', 'stale'].map(k => item('force-' + k, t('map.force.' + k))).join('')}</div>`;
   return html;
 }
 function focusCount(f) {
-  if (!f || !S.idx) return 0;
+  if (!f) return 0;
+  if (f.type === 'tribe') {
+    let count = 0;
+    for (const v of S.idx?.byXY.values() || []) if (matches(v, f)) count++;
+    for (const m of list('members')) {
+      if (!m.approved || Number(m.tribe) !== f.tid) continue;
+      for (const v of m.villages || []) if (!S.idx?.byXY.has(v.x + '|' + v.y)) count++;
+    }
+    return count;
+  }
+  if (!S.idx) return 0;
   return f.type === 'ally' ? S.idx.byAid.get(f.aid)?.villages.length || 0 : S.idx.byUid.get(f.uid)?.villages.length || 0;
 }
 // Wat er in het zichtbare deel van de kaart staat. Wordt na schuiven of zoomen bijgewerkt.
@@ -958,7 +971,7 @@ function tipHTML(tile) {
   const from = S.map.anchor || nearestMine(tile)?.v;
   const d = from && (from.x !== tile.x || from.y !== tile.y) ? C.dist(from, tile) : null;
   const line = xy(tile.x, tile.y) + (d != null ? ' · ' + t('map.tipDist', { d: C.fmtDec(d) }) : '');
-  return v ? `<b>${esc(v.name)}</b><span>${esc(v.player)}${v.tag ? ' [' + esc(v.tag) + ']' : ''} · ${N(v.pop)} ${t('map.popShort')}</span><span>${line}</span>`
+  return v ? `<b>${esc(v.name)}</b><span>${esc(v.player)}${v.tag ? ' [' + esc(v.tag) + ']' : ''}</span><span>${esc(tribeLabel(v.tid))} · ${N(v.pop)} ${t('map.popShort')}</span><span>${line}</span>`
     : `<b>${t('map.tipEmpty')}</b><span>${line}</span>`;
 }
 function growthDD(uid) {
@@ -1021,8 +1034,8 @@ function hoodHTML(x, y) {
     const vx = x + dx, vy = y + dy, here = !dx && !dy;
     const v = S.idx?.byXY.get(vx + '|' + vy);
     const cls = v ? villageClass(v, rel(v), look) : 'void';
-    const label = xy(vx, vy) + (v ? ' · ' + v.player : '');
-    cells.push(`<button type="button" class="hood-cell ${esc(cls)}${here ? ' on' : ''}" data-act="goto" data-x="${vx}" data-y="${vy}" aria-label="${esc(label)}"${here ? ' aria-current="true"' : ''}></button>`);
+    const label = xy(vx, vy) + (v ? ' · ' + v.player + ' · ' + tribeLabel(v.tid) : '');
+    cells.push(`<button type="button" class="hood-cell ${esc(cls)}${here ? ' on' : ''}" data-act="goto" data-x="${vx}" data-y="${vy}" aria-label="${esc(label)}"${here ? ' aria-current="true"' : ''}>${v ? villageIcon(v.tid) : ''}</button>`);
   }
   return `<div class="hood" role="group" aria-label="${t('map.hood')}">${cells.join('')}</div>`;
 }
@@ -1045,17 +1058,21 @@ function mapContent(rel, kind) {
       const hit = focus && matches(v, focus);
       const cls = (look ? villageClass(v, r, look) : r) + (focus ? hit ? ' hi' : ' fade' : '');
       out.push(villageMark(v, cls, s, full ? '' : `${esc(v.player)}${v.tag ? ' [' + esc(v.tag) + ']' : ''} · ${esc(v.name)} ${xy(v.x,v.y)} · ${N(v.pop)}`));
-      huts.push({ x: v.x, y: v.y, pop: v.pop, nat: v.tid === 5, cls });
+      huts.push({ x: v.x, y: v.y, pop: v.pop, tid: v.tid, cls });
       if (r === 'me' || r === 'ours') labels.push(`<text class="lbl ours" data-owner="${esc(v.uid)}" data-order="${(r==='me'?0:3)+(v.cap?0:1)}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(v.player)}</text>`);
-      else if (hit) labels.push(`<text class="lbl" data-owner="${esc(v.uid)}" data-order="${v.cap ? 3 : 4}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(v.player)}</text>`);
+      else if (hit && focus.type !== 'tribe') labels.push(`<text class="lbl" data-owner="${esc(v.uid)}" data-order="${v.cap ? 3 : 4}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(v.player)}</text>`);
     }
   }
   for (const m of list('members')) {
     if (!m.approved || full && !L.ours) continue;
     for (const v of (m.villages || [])) {
       if (S.idx && S.idx.byXY.has(v.x + '|' + v.y)) continue;
-      out.push(villageMark(v, m.id === S.me ? 'me' : 'ours', 0.8));
-      huts.push({ x: v.x, y: v.y, pop: 0, cls: m.id === S.me ? 'me' : 'ours' });
+      const tid = Number(m.tribe) || 0;
+      const r = m.id === S.me ? 'me' : 'ours';
+      let cls = look ? villageClass({ tid, uid: m.uid }, r, look) : r;
+      if (focus?.type === 'tribe') cls += tid === focus.tid ? ' hi' : ' fade';
+      out.push(villageMark(v, cls, 0.8));
+      huts.push({ x: v.x, y: v.y, pop: 0, tid, cls });
       labels.push(`<text class="lbl ours" data-owner="${esc(m.uid || m.id)}" data-order="${m.id===S.me?0:3}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(m.name)}</text>`);
     }
   }
@@ -1124,6 +1141,7 @@ function mapContent(rel, kind) {
 // Plaats één naam per speler bij het belangrijkste zichtbare dorp.
 // Reken in schermpixels zodat labels ook bij zoomen en op mobiel leesbaar blijven.
 function mapLabels(svg) {
+  const full=svg.id==='map-full';
   const labels=$$('.lbl',svg).map(el=>({el,owner:el.dataset.owner,priority:Number(el.dataset.order),x:Number(el.getAttribute('x')),y:Number(el.getAttribute('y'))}))
     .sort((a,b)=>a.priority-b.priority);
   const measure=document.createElement('canvas').getContext('2d');
@@ -1138,17 +1156,28 @@ function mapLabels(svg) {
     const px=w/st.span;
     const boxes=[],owners=new Set();
     const points=labels.map(l=>({x:(l.x-st.cx)*px+w/2,y:(l.y+st.cy)*px+h/2}));
-    const radius=Math.max(5,Math.min(28,px*.62));
+    const radius=Math.max(5,px*.56);
+    // Kijk ook naar dorpen zonder naamlabel, via de bestaande index per veld.
+    const coversVillage=(cx,cy,half)=>{
+      if (px<NEAR_PX || !S.idx) return false;
+      const x=st.cx+(cx-w/2)/px,y=st.cy-(cy-h/2)/px;
+      const dx=half/px+.45,dy=7/px+.45;
+      for(let col=Math.ceil(x-dx);col<=x+dx;col++) {
+        for(let row=Math.ceil(y-dy);row<=y+dy;row++) if(S.idx.byXY.has(col+'|'+row)) return true;
+      }
+      return false;
+    };
     svg.style.setProperty('--label-size',11/px+'px');
     svg.style.setProperty('--label-stroke',2.8/px+'px');
     for (const [i,l] of labels.entries()) {
       const {x,y}=points[i],half=l.width/2;
-      if (far && !l.tag || x<0 || y<0 || x>w || y>h || l.owner && owners.has(l.owner)) {l.el.style.display='none';continue;}
+      if (far && !l.tag || l.tag && px >= NEAR_PX || x<0 || y<0 || x>w || y>h || l.owner && owners.has(l.owner)) {l.el.style.display='none';continue;}
       const gap=radius+8;
       const candidates=l.tag?[[0,0],[0,-16],[0,16]]:[[0,-gap],[0,gap],[-half-radius,0],[half+radius,0],[half*.65,-gap],[-half*.65,-gap],[half*.65,gap],[-half*.65,gap]];
       const found=candidates.find(([dx,dy])=>{
         const cx=x+dx,cy=y+dy;
-        return cx-half>1 && cx+half<w-1 && cy>8 && cy<h-8 &&
+        return cx-half>(full?36:1) && cx+half<w-1 && cy>8 && cy<h-(full?29:8) &&
+          !(full && cx+half>w-58 && cy<266) && !coversVillage(cx,cy,half) &&
           !boxes.some(b=>Math.abs(cx-b.cx)<half+b.half && Math.abs(cy-b.cy)<(l.tag?18:15)) &&
           (l.tag || !points.some((p,j)=>j!==i && !labels[j].tag && Math.abs(p.x-cx)<half+radius*.55 && Math.abs(p.y-cy)<6+radius*.6));
       });
@@ -1170,12 +1199,13 @@ async function exportMap() {
   const w = svg.clientWidth || 800, h = svg.clientHeight || 600;
   const clone = svg.cloneNode(true), cache = new Map();
   const from = [...svg.querySelectorAll('*')], to = [...clone.querySelectorAll('*')];
-  const props = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin', 'opacity', 'paint-order', 'font-size', 'font-weight', 'font-family', 'display'];
+  const props = ['color', 'fill', 'fill-opacity', 'stroke', 'stroke-opacity', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin', 'vector-effect', 'opacity', 'paint-order', 'font-size', 'font-weight', 'font-family', 'display'];
   const keep = new Set(['defs', 'radialGradient', 'linearGradient', 'pattern', 'stop', 'symbol']);
   from.forEach((el, i) => {
     if (el.tagName === 'title') return to[i].remove();
     if (el.classList.contains('hov')) return to[i].remove();
-    if (keep.has(el.tagName) || el.classList.contains('basin') || el.classList.contains('origin')) return;
+    // Laat presentatieregels in de symbolen intact: de vlag erft currentColor van elk afzonderlijk dorp.
+    if (keep.has(el.tagName) || el.closest('symbol')) return;
     const key = [el.tagName, el.getAttribute('class'), el.getAttribute('style'), el.getAttribute('fill'), el.getAttribute('stroke'), el.getAttribute('opacity'), el.getAttribute('fill-opacity')].join('|');
     let style = cache.get(key);
     if (!style) {
@@ -1214,6 +1244,11 @@ function mountMaps() {
     const svg = $('#map-' + kind);
     if (!svg) continue;
     const st = kind === 'full' ? S.map : S.mini;
+    if (kind === 'full' && !st.opened) {
+      // Begin ook op mobiel met herkenbare dorpen. Respecteer een eerdere zoekopdracht.
+      if (!st.focus) st.span = Math.min(st.span, detailSpan());
+      st.opened = true;
+    }
     if (!S.map.centered && !S.map.sel && (S.idx || meInfo().vills.length)) {
       const c = meInfo().vills[0] || center();
       S.map.cx = S.mini.cx = c.x; S.map.cy = S.mini.cy = c.y;
@@ -1281,8 +1316,8 @@ function mountMaps() {
           view.setAttribute('height', sy);
         }
         const px = w / sx;
-        const nice = [5, 10, 20, 25, 50, 100].find(n => n * px >= 52) || 100;
-        if (scale) scale.textContent = t('map.scale', { n: nice });
+        const nice = [1, 2, 5, 10, 20, 25, 50, 100].find(n => n * px >= 52) || 100;
+        if (scale) scale.textContent = nice === 1 ? t('map.scaleOne') : t('map.scale', { n: nice });
         if (bar) bar.style.width = Math.round(nice * px) + 'px';
       }
       if (info) {
@@ -1320,7 +1355,7 @@ function mountMaps() {
       const k = st.span / (svg.clientWidth || 600);
       if (pts.size >= 2 && pinch) {
         const [a, b] = [...pts.values()];
-        st.span = Math.min(401, Math.max(12, pinch.span * pinch.d / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))));
+        st.span = zoomSpan(pinch.span * pinch.d / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)));
         moved = true;
       } else if (start) {
         const dx = e.clientX - start.x, dy = e.clientY - start.y;
@@ -1369,7 +1404,7 @@ function mountMaps() {
       e.preventDefault();
       const before = toTile(e);
       const f = e.deltaY > 0 ? 1.15 : 1 / 1.15;
-      const ns = Math.min(401, Math.max(12, st.span * f));
+      const ns = zoomSpan(st.span * f);
       st.cx = before.x + (st.cx - before.x) * ns / st.span;
       st.cy = before.y + (st.cy - before.y) * ns / st.span;
       st.span = ns;
@@ -1400,7 +1435,7 @@ function mountMaps() {
       if (e.key !== '+' && e.key !== '=' && e.key !== '-' && e.key !== '_') return;
       e.preventDefault();
       const f = e.key === '-' || e.key === '_' ? 1.15 : 1 / 1.15;
-      st.span = Math.min(401, Math.max(12, st.span * f));
+      st.span = zoomSpan(st.span * f);
       setVB();
     });
     if (nav) nav.addEventListener('click', e => {
@@ -2457,8 +2492,8 @@ const A = {
     add('recruits', { uid: p.uid, name: p.player, x: v.x, y: v.y, status: 'benaderen' }).then(() => toast(t('toast.onRecruit', { name: p.player }))).catch(() => { });
   },
   'rec-del': el => remove('recruits', doc('recruits', el.dataset.id)),
-  zoom: el => { S.map.span = Math.min(401, Math.max(12, S.map.span * (Number(el.dataset.d) > 0 ? 1.4 : 1 / 1.4))); render(); },
-  'map-me': () => { const c = meInfo().vills[0] || center(); S.map.cx = c.x; S.map.cy = c.y; S.map.span = 40; pinReach(c); render(); },
+  zoom: el => { S.map.span = zoomSpan(S.map.span * (Number(el.dataset.d) > 0 ? 1.4 : 1 / 1.4)); render(); },
+  'map-me': () => { const c = meInfo().vills[0] || center(); S.map.cx = c.x; S.map.cy = c.y; S.map.span = detailSpan(); pinReach(c); render(); },
   'copy-xy': el => copyText(xy(Number(el.dataset.x), Number(el.dataset.y))),
   'map-focus': el => {
     const aid = Number(el.dataset.aid), uid = Number(el.dataset.uid);
@@ -2467,12 +2502,19 @@ const A = {
     S.map.focus = same ? null : next;
     render();
   },
+  'map-tribe': el => {
+    const tid = Number(el.dataset.tid);
+    if (!MAP_TRIBES.includes(tid)) return;
+    S.map.focus = S.map.focus?.tid === tid ? null : { type: 'tribe', tid, label: tribeLabel(tid) };
+    render();
+    $(`[data-act="map-tribe"][data-tid="${tid}"]`)?.focus({ preventScroll: true });
+  },
   'map-unfocus': () => { S.map.focus = null; render(); },
   'map-anchor': () => { if (S.map.sel) S.map.anchor = { ...S.map.sel }; render(); },
   'map-unanchor': () => { S.map.anchor = null; render(); },
   'map-full': () => { S.map.big = !S.map.big; render(); requestAnimationFrame(() => $('#map-full')?.focus({ preventScroll: true })); },
   'map-png': () => exportMap().then(() => toast(t('map.pngDone'))).catch(() => toast(t('map.pngFail'), 'err')),
-  goto: el => { dlg.open && dlg.close(); S.map.cx = Number(el.dataset.x); S.map.cy = Number(el.dataset.y); S.map.sel = { x: S.map.cx, y: S.map.cy }; pinReach(S.map.sel); S.map.span = Math.min(S.map.span, 40); if (location.hash !== '#kaart') location.hash = 'kaart'; else render(); },
+  goto: el => { dlg.open && dlg.close(); S.map.cx = Number(el.dataset.x); S.map.cy = Number(el.dataset.y); S.map.sel = { x: S.map.cx, y: S.map.cy }; pinReach(S.map.sel); S.map.span = Math.min(S.map.span, detailSpan()); if (location.hash !== '#kaart') location.hash = 'kaart'; else render(); },
   'claim-new': () => claimForm(S.map.sel),
   'claim-take': el => patch('claims', doc('claims', el.dataset.id), { for: S.me }).then(() => toast(t('toast.claimYours'))).catch(() => { }),
   'claim-del': el => remove('claims', doc('claims', el.dataset.id), t('del.claimFree')),
@@ -2533,13 +2575,13 @@ document.addEventListener('submit', e => {
   if (k === 'map-xy') {
     const x = Math.round(Number(f.x.value)), y = Math.round(Number(f.y.value));
     if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 200 || Math.abs(y) > 200) return toast(t('intel.needXY'), 'err');
-    S.map.cx = x; S.map.cy = y; S.map.sel = { x, y }; S.map.span = Math.min(S.map.span, 30);
+    S.map.cx = x; S.map.cy = y; S.map.sel = { x, y }; S.map.span = Math.min(S.map.span, detailSpan());
     pinReach(S.map.sel);
     return render();
   }
   if (k === 'map-go') {
     const q = $('#map-q').value.trim();
-    let loc = C.parseXY(q), span = Math.min(S.map.span, 40);
+    let loc = C.parseXY(q), span = Math.min(S.map.span, detailSpan());
     const tag = q.replace(/^\[|\]$/g, '').toLowerCase();
     const pl = !loc && !/^\[.*\]$/.test(q) && playerByName(q);
     const al = !loc && !pl && tag && S.idx && [...S.idx.byAid.values()].find(a => String(a.tag).toLowerCase() === tag);

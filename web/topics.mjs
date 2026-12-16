@@ -7,38 +7,39 @@ export const TOPIC_ORDER = ['calc', 'attack', 'defense', 'discord', 'map', 'coal
 
 export const TOPICS = {
   calc: {
-    icon: 'Timer', part: 'calc', calculator: true,
+    icon: 'Timer', part: 'calc', calculator: true, demo: '/demo/#rekenhulp',
     slug: { nl: 'travian-looptijd-berekenen/', en: 'travian-travel-time-calculator/', de: 'travian-laufzeit-rechner/', it: 'travian-calcolatore-tempo-viaggio/', es: 'travian-calculadora-tiempo-viaje/' },
     short: { nl: 'Looptijd berekenen', en: 'Travel time calculator', de: 'Laufzeit-Rechner', it: 'Calcolo del tempo di viaggio', es: 'Calculadora de tiempo de viaje' }
   },
   attack: {
-    icon: 'Swords', part: 'mock_atk',
+    icon: 'Swords', part: 'mock_atk', demo: '/demo/#aanvallen',
     slug: { nl: 'travian-aanval-plannen/', en: 'travian-attack-planner/', de: 'travian-angriffsplaner/', it: 'travian-pianificatore-attacchi/', es: 'travian-planificador-ataques/' },
     short: { nl: 'Aanvallen plannen', en: 'Attack planner', de: 'Angriffsplaner', it: 'Pianificatore di attacchi', es: 'Planificador de ataques' }
   },
   defense: {
-    icon: 'ShieldCheck', part: 'mock_def',
+    icon: 'ShieldCheck', part: 'mock_def', demo: '/demo/#verdediging',
     slug: { nl: 'travian-verdediging/', en: 'travian-defense-planner/', de: 'travian-verteidigung/', it: 'travian-difesa/', es: 'travian-defensa/' },
     short: { nl: 'Verdediging coördineren', en: 'Defense planner', de: 'Verteidigung koordinieren', it: 'Coordinare la difesa', es: 'Coordinar la defensa' }
   },
   discord: {
-    icon: 'MessageCircle', part: 'mock_dc',
+    // Het oefen-HQ heeft geen Discord-server. De gids demonstreert het commando zelf.
+    icon: 'MessageCircle', part: 'mock_dc', demo: '#voorbeeld',
     slug: { nl: 'travian-discord-bot/', en: 'travian-discord-bot/', de: 'travian-discord-bot/', it: 'travian-bot-discord/', es: 'travian-bot-discord/' },
     short: { nl: 'Discord-bot voor Travian', en: 'Travian Discord bot', de: 'Discord-Bot für Travian', it: 'Bot Discord per Travian', es: 'Bot de Discord para Travian' }
   },
   map: {
-    icon: 'Map', part: 'mock_map',
+    icon: 'Map', part: 'mock_map', demo: '/demo/#kaart',
     slug: { nl: 'travian-kaart-inactieven/', en: 'travian-map-inactive-finder/', de: 'travian-karte-inaktive/', it: 'travian-mappa-inattivi/', es: 'travian-mapa-inactivos/' },
     short: { nl: 'Kaart en inactieven', en: 'Map and inactive finder', de: 'Karte und Inaktive', it: 'Mappa e inattivi', es: 'Mapa e inactivos' }
   },
   coalition: {
-    icon: 'Handshake', part: 'mock_coal',
+    icon: 'Handshake', part: 'mock_coal', demo: '/demo/#coalitie',
     slug: { nl: 'travian-confederatie-coalitie/', en: 'travian-confederacy-coalition/', de: 'travian-buendnis-koalition/', it: 'travian-confederazione-coalizione/', es: 'travian-confederacion-coalicion/' },
     short: { nl: 'Samenwerken met je confederatie', en: 'Confederacy and coalition', de: 'Bündnis und Koalition', it: 'Confederazione e coalizione', es: 'Confederación y coalición' }
   }
 };
 
-// Per onderwerp en taal: title, description, h1, lead, drie secties (h, p), vier punten en drie vragen.
+// Per onderwerp en taal: title, description, h1, lead, secties (h, p), vier punten en drie vragen.
 export const TOPIC_TEXT = {
   calc: {
     nl: {
@@ -391,10 +392,11 @@ export const TOPIC_TEXT = {
   map: {
     nl: {
       title: 'Travian-kaart met inactieven en veroveringen | Allytact',
-      description: 'Bekijk de Travian-dagkaart met je leden, bondgenoten en vijanden. Vind inactieve spelers, zie de veroveringen van gisteren en meet hoe ver je troepen komen.',
+      description: 'Verken de wereldkaart van Travian Legends per volk of alliantie. Herken dorpen, vind mogelijk inactieve spelers en bekijk veroveringen op de dagkaart.',
       h1: 'De Travian-kaart voor je alliantie',
-      lead: 'Allytact leest elke dag de openbare kaart van je spelwereld. Je ziet in één oogopslag waar je leden, bondgenoten en vijanden zitten, wie inactief is en wat er sinds gisteren veranderde.',
+      lead: 'Wat is er sinds gisteren veranderd rond je hoofddorp? Op de dagelijkse wereldkaart zie je nieuwe dorpen, veroveringen en de groei van spelers in je buurt.',
       sections: [
+        { tribes: true, h: 'Zo herken je de acht volken op de wereldkaart', p: 'Zoom in op een dorp. De rode pannendaken horen bij de Romeinen, de ronde joerten bij de Hunnen. Kies bij de kleuren voor ‘Volk’ en klik in de legenda op een volk om zijn dorpen te markeren. De grootte van het dorp geeft een indicatie van het inwonertal.' },
         { h: 'Kleur op relatie, alliantie of activiteit', p: 'Kleur de kaart op jullie diplomatie, op de grootste allianties of op activiteit. Groeiende spelers zijn groen; wie al drie dagen niet groeit, valt rood op. Alliantienamen staan midden in hun gebied.' },
         { h: 'Inactieven en doelwitten vinden', p: 'Filter op inactieve spelers en een minimum aan inwoners, of zoek doelwitten vanaf het dichtstbijzijnde dorp van de alliantie. Zo vind je farms en veroveringsdoelen zonder eindeloos te zoeken.' },
         { h: 'Bereik meten en plekken reserveren', p: 'Toon hoe ver een eenheid komt binnen een aantal uur, meet de afstand tussen twee velden en reserveer plekken voor nieuwe dorpen, zodat leden elkaar niet in de weg zitten.' }
@@ -402,16 +404,17 @@ export const TOPIC_TEXT = {
       points: ['Dagwijzigingen: nieuwe dorpen, veroveringen en verdwenen dorpen', 'Inactieve spelers na drie dagen zonder groei', 'Bereikcirkel per eenheid en afstand meten', 'Kaartbeeld opslaan als afbeelding voor Discord'],
       faq: [
         { q: 'Waar komen de kaartgegevens vandaan?', a: 'Uit map.sql, de openbare dagkaart die Travian voor elke spelwereld publiceert. Allytact haalt die op en vergelijkt hem met de vorige dag. Er is geen spelaccount voor nodig.' },
-        { q: 'Hoe weet Allytact wie inactief is?', a: 'Door de inwoners per speler van dag tot dag te vergelijken. Wie minstens drie dagen niet groeit, geldt als inactief. Na de eerste dagkaarten wordt dat steeds betrouwbaarder.' },
+        { q: 'Hoe weet Allytact wie inactief is?', a: 'Allytact vergelijkt het inwonertal per speler op opeenvolgende dagkaarten. Na drie dagen zonder groei markeert de kaart een speler als mogelijk inactief. De kaart bevat geen inlogtijden.' },
         { q: 'Staan oases en vrije valleien op de kaart?', a: 'Nee, die staan niet in de openbare kaart. Leden kunnen vrije plekken wel zelf markeren en reserveren voor nieuwe dorpen.' }
       ]
     },
     en: {
       title: 'Travian map with inactive players and conquests | Allytact',
-      description: 'See the Travian daily map with your members, allies and enemies. Find inactive players, spot yesterday’s conquests and measure how far your troops can go.',
+      description: 'Explore the Travian Legends world map by tribe or alliance. Recognize villages, find potentially inactive players and track conquests on the daily map.',
       h1: 'The Travian map for your alliance',
-      lead: 'Allytact reads your game world’s public map every day. At a glance you see where your members, allies and enemies are, who is inactive and what changed since yesterday.',
+      lead: 'What changed around your capital overnight? The daily world map shows new villages, conquests and population growth for nearby players.',
       sections: [
+        { tribes: true, h: 'How to spot all eight tribes on the world map', p: 'Zoom in on a village. Look for red tile roofs for the Romans and round yurts for the Huns. Choose Tribe as the colour mode and select a tribe in the legend to highlight its villages. Larger settlements indicate a higher population.' },
         { h: 'Colour by relation, alliance or activity', p: 'Colour the map by your diplomacy, by the largest alliances or by activity. Growing players show green; anyone who has not grown for three days stands out in red. Alliance names sit in the middle of their territory.' },
         { h: 'Find inactive players and targets', p: 'Filter on inactive players and a minimum population, or search for targets from your alliance’s nearest village. That way you find farms and conquest targets without endless searching.' },
         { h: 'Measure reach and reserve spots', p: 'Show how far a unit gets within a number of hours, measure the distance between two tiles and reserve spots for new villages, so members do not get in each other’s way.' }
@@ -419,16 +422,17 @@ export const TOPIC_TEXT = {
       points: ['Daily changes: new villages, conquests and lost villages', 'Inactive players after three days without growth', 'Reach circle per unit and distance measurement', 'Save the map view as an image for Discord'],
       faq: [
         { q: 'Where does the map data come from?', a: 'From map.sql, the public daily map Travian publishes for every game world. Allytact fetches it and compares it with the previous day. No game account is needed.' },
-        { q: 'How does Allytact know who is inactive?', a: 'By comparing each player’s population from day to day. Anyone who has not grown for at least three days counts as inactive. This gets more reliable after the first daily maps.' },
+        { q: 'How does Allytact know who is inactive?', a: 'Allytact compares each player’s population across daily maps. Three days without growth flags a player as potentially inactive. The map does not contain login times.' },
         { q: 'Are oases and free valleys on the map?', a: 'No, they are not in the public map. Members can mark free spots themselves and reserve them for new villages.' }
       ]
     },
     de: {
       title: 'Travian-Karte mit Inaktiven und Eroberungen | Allytact',
-      description: 'Die Travian-Tageskarte mit Mitgliedern, Verbündeten und Feinden. Finde Inaktive, entdecke Eroberungen von gestern und miss die Reichweite deiner Truppen.',
+      description: 'Erkunde die Weltkarte von Travian Legends nach Volk oder Allianz. Erkenne Dörfer, finde möglicherweise Inaktive und verfolge Eroberungen auf der Tageskarte.',
       h1: 'Die Travian-Karte für deine Allianz',
-      lead: 'Allytact liest jeden Tag die öffentliche Karte deiner Spielwelt. Auf einen Blick siehst du, wo deine Mitglieder, Verbündeten und Feinde sitzen, wer inaktiv ist und was sich seit gestern geändert hat.',
+      lead: 'Was hat sich seit gestern rund um dein Hauptdorf verändert? Die tägliche Weltkarte zeigt neue Dörfer, Eroberungen und das Bevölkerungswachstum der Spieler in deiner Nähe.',
       sections: [
+        { tribes: true, h: 'So erkennst du die acht Völker auf der Weltkarte', p: 'Zoome auf ein Dorf. Die Römer erkennst du an roten Ziegeldächern, die Hunnen an runden Jurten. Wähle den Farbmodus „Volk“ und klicke auf ein Volk in der Legende, um seine Dörfer hervorzuheben. Größere Siedlungen haben mehr Einwohner.' },
         { h: 'Nach Beziehung, Allianz oder Aktivität färben', p: 'Färbe die Karte nach eurer Diplomatie, nach den größten Allianzen oder nach Aktivität. Wachsende Spieler sind grün; wer seit drei Tagen nicht wächst, fällt rot auf. Allianznamen stehen mitten in ihrem Gebiet.' },
         { h: 'Inaktive und Ziele finden', p: 'Filtere nach inaktiven Spielern und einer Mindestzahl an Einwohnern oder suche Ziele vom nächsten Dorf der Allianz aus. So findest du Farmen und Eroberungsziele ohne endloses Suchen.' },
         { h: 'Reichweite messen und Plätze reservieren', p: 'Zeige, wie weit eine Einheit in einigen Stunden kommt, miss die Entfernung zwischen zwei Feldern und reserviere Plätze für neue Dörfer, damit sich Mitglieder nicht in die Quere kommen.' }
@@ -436,16 +440,17 @@ export const TOPIC_TEXT = {
       points: ['Tagesänderungen: neue Dörfer, Eroberungen und verschwundene Dörfer', 'Inaktive nach drei Tagen ohne Wachstum', 'Reichweitenkreis pro Einheit und Entfernung messen', 'Kartenansicht als Bild für Discord speichern'],
       faq: [
         { q: 'Woher kommen die Kartendaten?', a: 'Aus map.sql, der öffentlichen Tageskarte, die Travian für jede Spielwelt veröffentlicht. Allytact holt sie ab und vergleicht sie mit dem Vortag. Ein Spielkonto ist nicht nötig.' },
-        { q: 'Woher weiß Allytact, wer inaktiv ist?', a: 'Durch den Vergleich der Einwohner jedes Spielers von Tag zu Tag. Wer mindestens drei Tage nicht wächst, gilt als inaktiv. Nach den ersten Tageskarten wird das immer verlässlicher.' },
+        { q: 'Woher weiß Allytact, wer inaktiv ist?', a: 'Allytact vergleicht die Einwohnerzahl jedes Spielers auf den Tageskarten. Nach drei Tagen ohne Wachstum gilt ein Spieler als möglicherweise inaktiv. Die Karte enthält keine Anmeldezeiten.' },
         { q: 'Stehen Oasen und freie Täler auf der Karte?', a: 'Nein, sie sind nicht in der öffentlichen Karte. Mitglieder können freie Plätze aber selbst markieren und für neue Dörfer reservieren.' }
       ]
     },
     it: {
       title: 'Mappa Travian con inattivi e conquiste | Allytact',
-      description: 'Guarda la mappa del giorno di Travian con membri, alleati e nemici. Trova gli inattivi, scopri le conquiste di ieri e misura fin dove arrivano le truppe.',
+      description: 'Esplora la mappa di Travian Legends per tribù o alleanza. Riconosci i villaggi, trova i giocatori potenzialmente inattivi e segui le conquiste del giorno.',
       h1: 'La mappa di Travian per la tua alleanza',
-      lead: 'Allytact legge ogni giorno la mappa pubblica del tuo mondo di gioco. A colpo d’occhio vedi dove sono membri, alleati e nemici, chi è inattivo e cosa è cambiato da ieri.',
+      lead: 'Cosa è cambiato da ieri intorno alla tua capitale? La mappa giornaliera del mondo mostra nuovi villaggi, conquiste e crescita della popolazione dei giocatori vicini.',
       sections: [
+        { tribes: true, h: 'Come riconoscere le otto tribù sulla mappa', p: 'Ingrandisci un villaggio. I tetti di tegole rosse indicano i Romani e le iurte rotonde gli Unni. Scegli la modalità di colore «Tribù» e seleziona una tribù nella legenda per evidenziarne i villaggi. Gli insediamenti più grandi indicano più abitanti.' },
         { h: 'Colora per relazione, alleanza o attività', p: 'Colora la mappa secondo la vostra diplomazia, le alleanze più grandi o l’attività. I giocatori in crescita sono verdi; chi non cresce da tre giorni spicca in rosso. I nomi delle alleanze stanno al centro del loro territorio.' },
         { h: 'Trovare inattivi e obiettivi', p: 'Filtra i giocatori inattivi e un minimo di abitanti, o cerca obiettivi a partire dal villaggio dell’alleanza più vicino. Così trovi farm e obiettivi di conquista senza cercare all’infinito.' },
         { h: 'Misurare la portata e riservare posti', p: 'Mostra fin dove arriva un’unità in alcune ore, misura la distanza tra due caselle e riserva posti per nuovi villaggi, così i membri non si ostacolano.' }
@@ -453,16 +458,17 @@ export const TOPIC_TEXT = {
       points: ['Cambiamenti del giorno: nuovi villaggi, conquiste e villaggi scomparsi', 'Giocatori inattivi dopo tre giorni senza crescita', 'Cerchio di portata per unità e misura della distanza', 'Salva la vista della mappa come immagine per Discord'],
       faq: [
         { q: 'Da dove vengono i dati della mappa?', a: 'Da map.sql, la mappa pubblica del giorno che Travian pubblica per ogni mondo. Allytact la scarica e la confronta con il giorno prima. Non serve un account di gioco.' },
-        { q: 'Come sa Allytact chi è inattivo?', a: 'Confrontando gli abitanti di ogni giocatore da un giorno all’altro. Chi non cresce per almeno tre giorni è considerato inattivo. Dopo le prime mappe diventa sempre più affidabile.' },
+        { q: 'Come sa Allytact chi è inattivo?', a: 'Allytact confronta la popolazione di ciascun giocatore sulle mappe giornaliere. Dopo tre giorni senza crescita segnala una possibile inattività. La mappa non contiene gli orari di accesso.' },
         { q: 'Oasi e valli libere sono sulla mappa?', a: 'No, non sono nella mappa pubblica. I membri possono però segnare i posti liberi e riservarli per nuovi villaggi.' }
       ]
     },
     es: {
       title: 'Mapa de Travian con inactivos y conquistas | Allytact',
-      description: 'Mira el mapa diario de Travian con tus miembros, aliados y enemigos. Encuentra inactivos, descubre las conquistas de ayer y mide el alcance de tus tropas.',
+      description: 'Explora el mapa de Travian Legends por tribu o alianza. Identifica aldeas, encuentra posibles jugadores inactivos y sigue las conquistas diarias.',
       h1: 'El mapa de Travian para tu alianza',
-      lead: 'Allytact lee cada día el mapa público de tu mundo de juego. De un vistazo ves dónde están tus miembros, aliados y enemigos, quién está inactivo y qué cambió desde ayer.',
+      lead: '¿Qué ha cambiado desde ayer alrededor de tu capital? El mapa diario del mundo muestra aldeas nuevas, conquistas y el crecimiento de la población de los jugadores cercanos.',
       sections: [
+        { tribes: true, h: 'Cómo reconocer las ocho tribus en el mapa', p: 'Acerca el mapa a una aldea. Los tejados de tejas rojas identifican a los romanos y las yurtas redondas a los hunos. Elige el modo de color «Tribu» y selecciona una tribu en la leyenda para destacar sus aldeas. Las aldeas más grandes indican una población mayor.' },
         { h: 'Colorea por relación, alianza o actividad', p: 'Colorea el mapa según vuestra diplomacia, las alianzas más grandes o la actividad. Los jugadores que crecen se ven en verde; quien lleva tres días sin crecer destaca en rojo. Los nombres de las alianzas aparecen en el centro de su territorio.' },
         { h: 'Encuentra inactivos y objetivos', p: 'Filtra jugadores inactivos y un mínimo de habitantes, o busca objetivos desde la aldea de la alianza más cercana. Así encuentras granjas y objetivos de conquista sin buscar sin fin.' },
         { h: 'Mide el alcance y reserva sitios', p: 'Muestra hasta dónde llega una unidad en unas horas, mide la distancia entre dos casillas y reserva sitios para nuevas aldeas, para que los miembros no se estorben.' }
@@ -470,7 +476,7 @@ export const TOPIC_TEXT = {
       points: ['Cambios del día: aldeas nuevas, conquistas y aldeas desaparecidas', 'Jugadores inactivos tras tres días sin crecer', 'Círculo de alcance por unidad y medición de distancia', 'Guarda la vista del mapa como imagen para Discord'],
       faq: [
         { q: '¿De dónde vienen los datos del mapa?', a: 'De map.sql, el mapa público diario que Travian publica para cada mundo. Allytact lo descarga y lo compara con el día anterior. No hace falta cuenta de juego.' },
-        { q: '¿Cómo sabe Allytact quién está inactivo?', a: 'Comparando los habitantes de cada jugador de un día a otro. Quien no crece durante al menos tres días se considera inactivo. Tras los primeros mapas diarios es cada vez más fiable.' },
+        { q: '¿Cómo sabe Allytact quién está inactivo?', a: 'Allytact compara la población de cada jugador en los mapas diarios. Tras tres días sin crecimiento, lo marca como posiblemente inactivo. El mapa no contiene horarios de inicio de sesión.' },
         { q: '¿Aparecen oasis y valles libres en el mapa?', a: 'No, no están en el mapa público. Los miembros pueden marcar sitios libres y reservarlos para nuevas aldeas.' }
       ]
     }

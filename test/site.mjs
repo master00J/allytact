@@ -69,12 +69,13 @@ try {
   }
   // Kaart: kleurmodus met legenda, alliantie markeren, bereik, meten, overzicht en afbeelding.
   await page.evaluate(()=>{location.hash='kaart';});
-  await page.waitForSelector('#map-full .v');
+  await page.waitForSelector('#map-full.near .hut');
   await page.selectOption('[data-chg=map-mode]','ally');
   assert.match(await page.innerText('.mapleg'),/\[RAV\]/);
   await page.fill('#map-q','[RAV]');
   await page.press('#map-q','Enter');
   await page.waitForSelector('.mapfocus');
+  await page.waitForSelector('#map-full:not(.near) .v');
   assert.ok(await page.locator('#map-full .v.fade').count()>0 && await page.locator('#map-full .v.hi').count()>0);
   await page.fill('#map-q','18|-6');
   await page.press('#map-q','Enter');
@@ -98,10 +99,29 @@ try {
   await page.waitForFunction(()=>/12\|-7/.test(document.getElementById('tile')?.textContent || ''));
   await page.waitForSelector('#map-full.near use.hut');
   assert.ok(await page.locator('#map-full use.hut').count()>3,'villages drawn as houses when zoomed in');
+  await page.selectOption('[data-chg=map-mode]','tribe');
+  assert.equal(await page.locator('.tribes .village-icon').count(),8);
+  assert.equal(await page.locator('.hood-cell.on use').getAttribute('href'),'#house-1-full');
+  const roman=page.locator('[data-act=map-tribe][data-tid="1"]');
+  await roman.click();
+  assert.equal(await roman.getAttribute('aria-pressed'),'true');
+  assert.ok(await page.locator('#map-full .hut.t1.hi').count()>0);
+  assert.equal(await page.locator('#map-full .hut.hi:not(.t1)').count(),0);
+  assert.ok(await page.locator('#map-full .hut.fade').count()>0);
+  await roman.press('Space');
+  assert.equal(await page.locator('#map-full .hut.fade').count(),0);
+  await page.setViewportSize({width:390,height:850});
+  await page.click('[data-act=map-me]');
+  await page.waitForSelector('#map-full.near .hut');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.setViewportSize({width:1280,height:900});
+  await page.selectOption('[data-chg=map-mode]','rel');
+  await page.locator('#map-full').scrollIntoViewIfNeeded();
   const box=await page.locator('#map-full').boundingBox();
   await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
   await page.waitForSelector('.maptip:not([hidden])');
   assert.match(await page.innerText('.maptip'),/\(12\|-7\)|Castrum/);
+  assert.match(await page.innerText('.maptip'),/Romeinen/);
   await page.click('[data-act=map-full]');
   await page.waitForSelector('.mapbox.big');
   await page.keyboard.press('Escape');
@@ -228,29 +248,66 @@ try {
   await visitor.goto(base+'/account/');
   await visitor.waitForFunction(()=>document.documentElement.lang==='de');
   assert.match(await visitor.title(),/Konto/);
+  assert.equal(await visitor.getAttribute('.foot [data-i18n="action.privacy"]','href'),'/de/privacy/');
+  await visitor.goto(base+'/nl/privacy/');
+  assert.equal(await visitor.getAttribute('html','lang'),'nl','de URL gaat voor op de bewaarde taal');
+  assert.equal(await visitor.locator('select').count(),1);
+  assert.equal(await visitor.innerText('h1'),'Privacy bij Allytact');
+  await visitor.selectOption('[data-site-lang]','it');
+  await visitor.waitForURL(/\/it\/privacy\/$/);
+  assert.equal(await visitor.getAttribute('.brand','href'),'/it/');
   await visitor.close();
+  const robots=await (await fetch(base+'/robots.txt')).text();
+  assert.match(robots,/Sitemap: https:\/\/www\.allytact\.com\/sitemap\.xml/);
+  assert.match(robots,/Disallow: \/api\//);
+  assert.doesNotMatch(robots,/Disallow: \/(account|app|demo)/);
+  for(const path of ['/account/','/app/','/demo/']){
+    assert.match(await (await fetch(base+path)).text(),/<meta name="robots" content="noindex">/,path);
+  }
   // Onderwerppagina's: elk adres uit de sitemap bestaat, met eigen canonieke link en geldige gestructureerde gegevens.
   const sitemap=await (await fetch(base+'/sitemap.xml')).text();
   const urls=[...sitemap.matchAll(/<loc>https:\/\/www\.allytact\.com(\/[^<]*)<\/loc>/g)].map(m=>m[1]);
   assert.equal(urls.length,40);
+  assert.equal(new Set(urls).size,urls.length);
+  const alternates=new Map(), titles=new Set();
   const topics=urls.filter(u=>/\/travian-/.test(u));
   assert.equal(topics.length,30);
   for(const path of urls){
     const res=await fetch(base+path);
     assert.equal(res.status,200,path);
     const html=await res.text();
-    assert.ok(html.includes('<link rel="canonical" href="https://www.allytact.com'+path+'">'),'canonical '+path);
-    for(const [,json] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(json);
+    const url='https://www.allytact.com'+path;
+    assert.ok(html.includes('<link rel="canonical" href="'+url+'">'),'canonical '+path);
+    assert.equal((html.match(/<h1\b/g)||[]).length,1,path);
+    assert.doesNotMatch(html,/noindex|#undefined/);
+    const alts=new Map([...html.matchAll(/rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map(m=>[m[1],m[2]]));
+    assert.equal(alts.size,6,path);
+    assert.equal(alts.get('x-default'),alts.get('en'));
+    alternates.set(url,alts);
+    const graph=JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+    const pages=graph.filter(node=>node['@type']==='WebPage');
+    assert.equal(pages.length,1,path);
+    assert.equal(pages[0].url,url);
+    assert.equal(alts.get(pages[0].inLanguage),url);
+    assert.equal(pages[0].name,html.match(/<title[^>]*>(.*?)<\/title>/)[1].replaceAll('&amp;','&'));
+    titles.add(pages[0].name);
+    const app=graph.find(node=>node['@type']==='SoftwareApplication');
+    if(path.endsWith('/privacy/')) assert.equal(app,undefined);
+    else assert.equal(app.offers.price,'2.99');
     if(topics.includes(path)){
       assert.match(html,/"@type":"FAQPage"/,path);
-      assert.equal((html.match(/<h1>/g)||[]).length,1,path);
+      if(html.includes('href="/demo/#kaart"')) assert.equal((html.match(/class="village-icon"/g)||[]).length,8,path);
     }
+  }
+  assert.equal(titles.size,urls.length);
+  for(const [url,alts] of alternates) for(const target of alts.values()){
+    assert.deepEqual(alternates.get(target),alts,url+' → '+target);
   }
   await page.goto(base+'/nl/',{waitUntil:'networkidle'});
   assert.equal(await page.locator('#gidsen a').count(),6);
   for(const width of [320,820,1440]){
     await page.setViewportSize({width,height:900});
-    for(const path of topics){
+    for(const path of urls){
       await page.goto(base+path,{waitUntil:'load'});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'layout '+path+' at '+width);
     }
@@ -266,9 +323,14 @@ try {
   await page.selectOption('[data-site-lang]','de');
   await page.waitForURL(/\/de\/travian-laufzeit-rechner\/$/);
   await page.goto(base+'/es/travian-bot-discord/',{waitUntil:'networkidle'});
-  await page.locator('.topic-mock').scrollIntoViewIfNeeded();
+  await page.click('.topic-hero .glass');
+  await page.waitForURL(/#voorbeeld$/);
   await page.waitForFunction(()=>document.querySelector('[data-reply]').classList.contains('on'),null,{timeout:8000});
   assert.match(await page.innerText('.crumbs'),/Bot de Discord para Travian/);
+  await page.goto(base+'/nl/travian-kaart-inactieven/');
+  assert.equal(await page.locator('.tribe-guide li').count(),8);
+  await page.click('.topic-hero .glass');
+  await page.waitForSelector('#map-full.near .hut');
   // Promovideo: Nederlands op de Nederlandse site, Engels elders met een melding, en vindbaar als video.
   for(const [path,film,note] of [['/nl/','nl',false],['/','en',false],['/de/','en',true]]){
     const html=await (await fetch(base+path)).text();

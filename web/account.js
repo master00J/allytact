@@ -1,6 +1,6 @@
 import {connect} from './client.js';
 import {plan,price} from '../cloud/plan.mjs';
-import {t, langPicker, bindLangPicker, applyDom, onLang, numberLocale} from '../public/i18n.js';
+import {t, getLang, langPicker, bindLangPicker, applyDom, onLang, numberLocale} from '../public/i18n.js';
 
 const root = document.querySelector('#body');
 const problem = document.querySelector('.error');
@@ -15,11 +15,16 @@ const back = () => `<button type="button" data-action="home" class="link">${t('a
 const note = () => t('account.signupLead',{days:plan.trialDays,price});
 let client, email, screen = 'login';
 
+const privacyUrl = () => getLang() === 'en' ? '/privacy/' : `/${getLang()}/privacy/`;
+function translateAccount() {
+  applyDom();
+  document.querySelector('.foot [data-i18n="action.privacy"]').href = privacyUrl();
+}
 document.querySelector('.account')?.insertAdjacentHTML('afterbegin', langPicker());
-applyDom();
+translateAccount();
 bindLangPicker();
 onLang(() => {
-  applyDom();
+  translateAccount();
   if (screen === 'home') home();
   else if (screen === 'create') create();
   else if (screen === 'join') invitation();
@@ -44,7 +49,7 @@ function login() {
   const form = client ? `<form data-action="email">
     ${field('email',t('account.email'),t('account.emailPh'),'type="email" autocomplete="email"')}
     ${submit(t('account.sendCode'))}
-    <small>${t('account.mailNote')} <a href="/privacy/">${t('action.privacy')}</a>.</small>
+    <small>${t('account.mailNote')} <a href="${privacyUrl()}">${t('action.privacy')}</a>.</small>
   </form>` : `<p class="info">${t('account.preview')}</p>
     <a class="btn gold" href="/demo/">${t('account.openDemo')}</a>`;
   show(title,`<p>${description}</p>${form}`,signup?t('account.tryTag'):t('account.loginTag'));

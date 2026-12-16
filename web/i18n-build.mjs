@@ -1,12 +1,7 @@
 // Bouwhulp voor talen: één los bestand per taal en vooraf vertaalde websitepagina's.
-import { extraHead, ORIGIN as SITE } from './seo.mjs';
-export const ORIGIN = SITE;
+import { extraHead, languagePages, ORIGIN } from './seo.mjs';
+export { languagePages, ORIGIN };
 export const COOKIE = 'allytact-lang';
-
-// Engels staat op de hoofdmap, de andere talen in een eigen map.
-export function languagePages(langs) {
-  return Object.keys(langs).map(lang => [lang, lang === 'en' ? '' : lang + '/']);
-}
 
 const text = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const attr = s => text(s).replaceAll('"', '&quot;');

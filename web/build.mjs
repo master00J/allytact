@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { icons } from 'lucide';
 import { plan, price } from '../cloud/plan.mjs';
 import { unitArtSVG, unitArtId, ART_TRIBES } from '../public/unit-art.js';
+import { villageIcon } from '../public/mapart.js';
+import { MAP_TRIBES } from '../public/mapview.js';
 import { catalogs } from '../public/locales.js';
 import { LANGS } from '../public/i18n.js';
 import { languagePages, translatePage, langPlugin } from './i18n-build.mjs';
@@ -102,17 +104,17 @@ for (const [lang, folder] of languagePages(LANGS)) {
 }
 // Onderwerppagina's: per taal een eigen adres, met voorbeeld, uitleg, vragen en gestructureerde gegevens.
 const topicPage = await read('web/topic.html');
+const tribeGuide = dict => '<ul class="tribe-guide">' + MAP_TRIBES.map(tid =>
+  '<li>' + villageIcon(tid, true) + esc(dict['tribe.' + tid]) + '</li>').join('') + '</ul>';
 const TOOLS = {
   calc: '<section class="calc-band topic-tool"><div class="wrap calc-solo">{{part_calc_form}}</div></section>',
-  mock: part => '<section class="wrap topic-tool"><div class="topic-mock">{{part_' + part + '}}</div></section>'
+  mock: part => '<section class="wrap topic-tool" id="voorbeeld"><div class="topic-mock">{{part_' + part + '}}</div></section>'
 };
 for (const [lang, folder] of languagePages(LANGS)) {
   for (const id of TOPIC_ORDER) {
     const T = TOPICS[id], X = TOPIC_TEXT[id][lang], url = ORIGIN + topicHref(id, lang), dict = catalogs[lang];
     const faq = X.faq.map(f => ({ q: f.q, a: days(f.a) }));
     const ld = [
-      { '@type': 'WebPage', '@id': url + '#webpage', url, name: X.title, description: days(X.description), inLanguage: lang,
-        isPartOf: { '@id': ORIGIN + '/#website' }, about: { '@id': ORIGIN + '/#app' }, breadcrumb: { '@id': url + '#breadcrumb' } },
       { '@type': 'BreadcrumbList', '@id': url + '#breadcrumb', itemListElement: [
         { '@type': 'ListItem', position: 1, name: dict['topic.home'], item: ORIGIN + homeOf(folder) },
         { '@type': 'ListItem', position: 2, name: T.short[lang], item: url }] },
@@ -123,8 +125,9 @@ for (const [lang, folder] of languagePages(LANGS)) {
     const ctx = {
       home: homeOf(folder), t_title: esc(X.title), t_description: esc(days(X.description)), t_short: esc(T.short[lang]),
       t_icon: '{{' + T.icon + '}}', t_h1: esc(X.h1), t_lead: esc(X.lead),
+      t_demo: T.demo,
       t_tool: T.part === 'calc' ? TOOLS.calc : TOOLS.mock(T.part),
-      t_sections: X.sections.map(x => '<h2>' + esc(x.h) + '</h2><p>' + esc(x.p) + '</p>').join(''),
+      t_sections: X.sections.map(x => '<h2>' + esc(x.h) + '</h2><p>' + esc(x.p) + '</p>' + (x.tribes ? tribeGuide(dict) : '')).join(''),
       t_points: X.points.map(p => '<li>{{Check}}<span>' + esc(p) + '</span></li>').join(''),
       t_faq: faq.map(f => '<details><summary><span>' + esc(f.q) + '</span> {{Plus}}</summary><p>' + esc(f.a) + '</p></details>').join(''),
       t_related: topicCards(lang, id)

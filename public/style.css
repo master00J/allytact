@@ -295,7 +295,11 @@ td.r,th.r{text-align:right}
 .minimap{position:absolute;right:10px;bottom:10px;width:118px;height:118px;padding:3px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 92%,transparent);z-index:2;box-shadow:0 2px 10px rgba(0,0,0,.22)}
 .minimap svg{display:block;width:100%;height:100%;cursor:pointer}
 .minimap .nav-land{fill:var(--map-grass)}
-.minimap .nav-view{fill:none;stroke:var(--ink);stroke-width:8;vector-effect:non-scaling-stroke}
+.minimap .v{fill:var(--map-other)}
+.minimap .v.me,.minimap .v.ours{fill:var(--lapis)}
+.minimap .v.ally{fill:var(--ally)}.minimap .v.enemy{fill:var(--alarm)}
+.minimap .v.nap{fill:var(--nap)}.minimap .v.natar{fill:var(--natar)}
+.minimap .nav-view{fill:none;stroke:var(--ink);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .mapinfo{position:absolute;left:10px;bottom:10px;font-size:13px;color:var(--muted);background:color-mix(in srgb,var(--panel) 85%,transparent);padding:4px 9px;border-radius:7px;z-index:2}
 .hood{display:grid;grid-template-columns:repeat(3,40px);gap:4px;margin:8px 0 12px}
 .hood-cell{width:40px;height:40px;padding:0;border-radius:6px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
@@ -405,20 +409,35 @@ details>summary::-webkit-details-marker{display:none}
 .field[hidden]{display:none}
 
 /* Kaart als grasland: gras, huisjes, linialen, coördinatenbalk en tooltip */
-:root{--map-grass:light-dark(#a9c57b,#6f9a46);--map-grass-dark:light-dark(#8eb25f,#618b3b);--map-grass-light:light-dark(#c1d999,#82ad56);--map-tuft:light-dark(#6c9641,#4b712b);
-  --map-halo:light-dark(#f7faee,#172610);--map-out:light-dark(#62824c,#22331a);--map-sel:light-dark(#1f45c9,#ffffff);
-  --hut-wall:#f0dbab;--hut-roof:#b5532d;--hut-line:#4f3219;--hut-door:#6b4423;--hut-stone:#aaa69d;--hut-dark:#625d57;--hut-fence:#7a5530;--hut-yard:#aaa69d38}
+:root{--map-grass:light-dark(#b4c984,#719650);--map-grass-dark:light-dark(#92b565,#537d3e);--map-grass-light:light-dark(#cedd98,#96b965);--map-tuft:light-dark(#6c9641,#476c34);
+  --map-halo:light-dark(#f7faee,#172610);--map-out:light-dark(#62824c,#22331a);--map-sel:light-dark(#1f45c9,#ffffff)}
 .map{--p2:light-dark(#1d6b2e,#8ff0a0);--p7:light-dark(#43700a,#d3f59a)}
 .mapwrap::after{background:radial-gradient(ellipse at center,transparent 62%,light-dark(#1c2a1026,#0008))}
-.map .gm{fill:var(--map-grass-light);opacity:.5}.map .gd{fill:var(--map-grass-dark);opacity:.4}.map .gs{fill:var(--map-grass-light);opacity:.55}
-.map .gt{fill:none;stroke:var(--map-tuft);stroke-width:.035;stroke-linecap:round;opacity:.7}
+.map .gm{fill:var(--map-grass-light);opacity:.3}.map .gd{fill:var(--map-grass-dark);opacity:.28}.map .gs{fill:var(--map-grass-light);opacity:.38}
+.map .gt{fill:none;stroke:var(--map-tuft);stroke-width:.03;stroke-linecap:round;opacity:.58}
 .map.far .soil{display:none}
-.map .plot{fill:var(--c);fill-opacity:.36;stroke:var(--c);stroke-opacity:.85;stroke-width:.045}
+.map .plot{fill:var(--c);fill-opacity:.22;stroke:var(--c);stroke-opacity:.9;stroke-width:.045}
 .map .plot.me,.map .plot.mine{stroke:var(--alarm);stroke-width:.08;stroke-opacity:1}.map .plot.hi{stroke:var(--ink);stroke-width:.07}
 .map .hut{color:var(--c)}
+.village-icon{display:block;flex:none;width:32px;height:32px;pointer-events:none}
+.hood-cell .village-icon{margin:auto}
+.mapleg.tribes .leg{padding:5px 10px 5px 6px;border-radius:10px;min-height:44px}
+.mapleg.tribes .leg[aria-pressed=true]{background:var(--lapis-soft);border-color:var(--lapis);color:var(--lapis)}
+@media (hover:hover){.mapleg.tribes .leg:hover{border-color:var(--lapis)}}
+.mapleg.tribes .leg:focus-visible{outline:2px solid var(--lapis);outline-offset:2px}
+@media (max-width:600px){.mapleg.tribes{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding:4px}.mapleg.tribes .leg{flex:none}}
 .map.near .v{display:none}
-.map.near .force{stroke-width:.08;opacity:.7}
-.map.near .cap{stroke:var(--gold,#e0b04a);stroke-width:.07;opacity:.9}
+.map.near :is(.force,.cap,.gl,.gl0,.basin,.ring,.atk,.mark,.chg,.coalmark,.intel,.reach,.measure,.anchor){
+  vector-effect:non-scaling-stroke;stroke-width:2px}
+.map.near :is(.gl,.gl0,.basin){stroke-width:1px}
+.map.near :is(.basin,.force.stale,.intel,.reach,.measure,.coalmark.plek){stroke-dasharray:7 5}
+.map.near :is(.atk,.ring){stroke-width:3px}
+.map.near .atk{stroke-dasharray:9 6}
+.map.near .force{opacity:.78}
+.map.near .cap{stroke:var(--gold,#e0b04a);opacity:.9}
+.map.near .origin{display:none}
+.mapwrap.full .map-scale{color:white;text-shadow:0 1px 3px #172610}
+.mapwrap.full .map-scale i{border-color:currentColor;box-shadow:0 1px 1px #17261066}
 .mapwrap.full .ruler{position:absolute;z-index:2;overflow:hidden;pointer-events:none;background:color-mix(in srgb,var(--panel) 92%,transparent);font:700 11px/1 var(--sans);color:var(--lapis)}
 .ruler.rx{left:0;right:0;bottom:0;height:20px;border-top:1px solid var(--line)}
 .ruler.ry{left:0;top:0;bottom:0;width:34px;border-right:1px solid var(--line)}
@@ -441,3 +460,4 @@ details>summary::-webkit-details-marker{display:none}
 body:has(.mapbox.big){overflow:hidden}
 @media (max-width:900px){.mapbox.big .map{height:calc(100dvh - 90px)}}
 @media (max-width:600px){.mapjump input{width:52px}.mapwrap.full .mapinfo{bottom:70px}.mapjump{bottom:26px}}
+@media (max-width:380px){.mapwrap.full .minimap{bottom:80px;width:68px;height:68px}}

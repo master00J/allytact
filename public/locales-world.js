@@ -4,8 +4,9 @@ export function registerWorld(add) {
   add('map.fullscreen', 'Grote kaart aan of uit', 'Large map on or off', 'Große Karte an oder aus', 'Mappa grande sì o no', 'Mapa grande sí o no');
   add('map.jump', 'Naar coördinaten', 'Go to coordinates', 'Zu Koordinaten', 'Vai alle coordinate', 'Ir a coordenadas');
   add('map.jumpGo', 'OK', 'OK', 'OK', 'OK', 'OK');
+  add('map.scaleOne', '1 veld', '1 field', '1 Feld', '1 campo', '1 casilla');
   add('map.tipDist', 'afstand {d}', 'distance {d}', 'Entfernung {d}', 'distanza {d}', 'distancia {d}');
-  add('map.tipEmpty', 'Vrij veld', 'Open field', 'Freies Feld', 'Campo libero', 'Casilla libre');
+  add('map.tipEmpty', 'Geen dorp op de dagkaart', 'No village on the daily map', 'Kein Dorf auf der Tageskarte', 'Nessun villaggio sulla mappa giornaliera', 'Sin aldea en el mapa diario');
   add('map.popShort', 'inw.', 'pop.', 'EW', 'ab.', 'hab.');
 }
 

@@ -1,5 +1,5 @@
 // Een losse, vluchtige oefenwereld. Geen kaartdownload, geen database of accounts van de echte alliantie.
-import { troopFields, UNIT_CLASS, dist, estimateTrip, defensePoints } from './public/calc.js';
+import { PLAYABLE, troopFields, UNIT_CLASS, dist, estimateTrip, defensePoints } from './public/calc.js';
 import { viewer, createCoalition, joinCoalition, act } from './cloud/coalition.mjs';
 import { worldTotals } from './world.mjs';
 function sampleUnits(tribe, i) {
@@ -95,7 +95,7 @@ export function seedDemo(put, lang = 'nl') {
     const x = Math.floor(random()*95)-35, y = Math.floor(random()*95)-54;
     if (villages.some(v => v[0]===x && v[1]===y) || (x===18 && y===-6)) continue;
     const tag = ['RAV','NOVA','SOL','','',''][i%6];
-    villages.push([x,y,1+i%3,300+i,T.village+' '+i,1000+i,T.player+' '+i,tag?11+i%6:0,tag,Math.floor(random()*790),1]);
+    villages.push([x,y,PLAYABLE[i%PLAYABLE.length],300+i,T.village+' '+i,1000+i,T.player+' '+i,tag?11+i%6:0,tag,Math.floor(random()*1050),1]);
     // Een deel van de spelers groeit, een deel ligt al dagen stil: zo heeft de doelwittenzoeker iets te tonen.
     if (i%4===0) growth[1000+i]={d1:0,still:3+i%5};
     else if (i%4===1) growth[1000+i]={d1:4+i%25,still:0};
