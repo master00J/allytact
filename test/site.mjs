@@ -131,15 +131,16 @@ try {
   await page.waitForSelector('.stats4 .stat');
   assert.equal(await page.locator('.stats4 .stat').count(),4);
   assert.match(await page.innerText('.stats4'),/sinds gisteren/);
-  await page.click('.wtabs [data-tab=conquests]');
+  await page.click('.wtabs a[href="#wereld/veroveringen"]');
+  await page.waitForFunction(()=>/Veldzicht II/.test(document.querySelector('main').innerText));
   assert.match(await page.innerText('main'),/Veldzicht II/);
-  await page.click('.wtabs [data-tab=allies]');
+  await page.click('.wtabs a[href="#wereld/allianties"]');
   await page.fill('[data-form=w-find] [name=q]','[SOL]');
   await page.press('[data-form=w-find] [name=q]','Enter');
   await page.waitForFunction(()=>/\[SOL\]/.test(document.querySelector('.section-title h2')?.textContent || ''));
   await page.click('[data-act=w-follow][data-kind=ally]');
   await page.waitForSelector('.tag.grow');
-  await page.click('.wtabs [data-tab=watch]');
+  await page.click('.wtabs a[href="#wereld/volglijst"]');
   await page.waitForFunction(()=>document.querySelectorAll('.wcard').length===3);
   assert.match(await page.innerText('main'),/Raven verloor/);
   // Rekenhulp: reistijd en tegenaanval vanuit de verdedigingsoproep.
@@ -176,6 +177,12 @@ try {
   await onlyTab('#leden/deelname','#perf-title','tr[data-act=member], [data-act=recruit-new]');
   await page.click('.wtabs a[href="#leden/werving"]');
   await onlyTab('#leden/werving','[data-act=recruit-new]','tr[data-act=member], #perf-title');
+  // Oude adressen van pagina's die een tabblad zijn geworden.
+  for (const [old,now] of [['groepen','#aanvallen/groepsplannen'],['rapport','#wereld/dagrapport']]) {
+    await page.evaluate(h=>{location.hash=h;},old);
+    await page.waitForFunction(h=>location.hash===h && document.querySelector('main .wtabs [aria-current]')?.getAttribute('href')===h,now);
+    assert.equal(await page.locator(`#tabs a[href="#${old}"]`).count(),0,old+' staat niet meer in het menu');
+  }
   await page.evaluate(()=>{location.hash='aanvallen/onbekend';});
   await page.waitForFunction(()=>document.querySelector('main .wtabs [aria-current]')?.getAttribute('href')==='#aanvallen');
   await page.click('.wtabs a[href="#aanvallen/artefacten"]');

@@ -18,6 +18,7 @@ import { findTargets, TARGET_KINDS } from './insights.js';
 import { MAP_MODES, ACTIVITY, MAP_TRIBES, allyColors, villageClass, villageSize, shown as mapShown, matches, viewStats, placeChanges, forceKind, TROOP_STALE_MS } from './mapview.js';
 import { mapDefs, hutMarkup, markMarkup, villageIcon, rulerTicks, NEAR_PX } from './mapart.js';
 import { indexWorld } from './worldstats.js';
+import { labelCells } from './tables.js';
 import { t, tn, onLang, setLang, langPicker, labeled, tribeLabel, roleLabel, applyDom, serverText, numberLocale } from './i18n.js';
 const CLOUD = globalThis.allytact;
 const DEMO = /^\/demo(\/|$)/.test(location.pathname);
@@ -96,7 +97,8 @@ const S = {
     layers: { ours: 1, ally: 1, nap: 1, enemy: 1, other: 1, natar: 1, claims: 1, marks: 1, coal: 1, changes: 1, intel: 1, troops: 1 } },
   mini: { cx: 0, cy: 0, span: 46 },
   radius: Number(store.get('radius')) || 25,
-  targets: { kind: 'inactive', dist: 25, pop: 'any' }
+  targets: { kind: 'inactive', dist: 25, pop: 'any' },
+  expanded: new Set()
 };
 try { Object.assign(S.map.layers, JSON.parse(store.get('layers') || '{}')); } catch { }
 // Kleurmodus, filters en bereik blijven per apparaat bewaard; markering en meting niet.
@@ -380,15 +382,23 @@ function badges() {
 const VIEW_KEYS = [
   ['overzicht','nav.overview'],['agenda','nav.agenda'],['prikbord','nav.board'],['overleg','nav.chat'],
   ['verdediging','nav.defense'],['aanvallen','nav.attacks'],['troepen','nav.troops'],['kaart','nav.map'],['wereld','nav.world'],['rekenhulp','nav.tools'],
-  ['groepen','nav.plans'],['farmlijsten','nav.farms'],
-  ['leden','nav.members'],['grondstoffen','nav.resources'],['diplomatie','nav.diplo'],['coalitie','nav.coalition'],['doelen','nav.goals'],['rapport','nav.report'],['discord','nav.discord'],['beheer','nav.log']
+  ['farmlijsten','nav.farms'],
+  ['leden','nav.members'],['grondstoffen','nav.resources'],['diplomatie','nav.diplo'],['coalitie','nav.coalition'],['doelen','nav.goals'],['discord','nav.discord'],['beheer','nav.log']
 ];
 // Tabbladen binnen een pagina, met een eigen adres zoals #aanvallen/doelwitten. Zonder
 // tabblad in het adres opent het eerste. Elke rij: [naam, label, aantal open zaken?].
 const PAGE_TABS = {
-  aanvallen: () => [['operaties', t('tab.ops'), openOps().length], ['inlichtingen', t('intel.title')], ['doelwitten', t('tab.targets')], ...(ART.shown() ? [['artefacten', t('art.title')]] : [])],
-  leden: () => [['lijst', t('tab.roster'), role() === 'leider' ? pending().length : 0], ['deelname', t('tab.part')], ['werving', t('mem.recruit')]]
+  aanvallen: () => [['operaties', t('tab.ops'), openOps().length], ['groepsplannen', t('nav.plans')], ['inlichtingen', t('intel.title')], ['doelwitten', t('tab.targets')], ...(ART.shown() ? [['artefacten', t('art.title')]] : [])],
+  leden: () => [['lijst', t('tab.roster'), role() === 'leider' ? pending().length : 0], ['deelname', t('tab.part')], ['werving', t('mem.recruit')]],
+  wereld: () => WV.tabs()
 };
+// Pagina's die een tabblad zijn geworden. Oude links en bladwijzers blijven werken.
+const MOVED = { groepen: 'aanvallen/groepsplannen', rapport: 'wereld/dagrapport' };
+const narrow = () => matchMedia('(max-width:600px)').matches;
+function firstRows(rows, key, wide, phone = 10) {
+  const n = S.expanded.has(key) ? Infinity : narrow() ? phone : wide;
+  return { rows: rows.slice(0, n), more: rows.length > n ? `<button class="btn quiet show-all" type="button" data-act="show-all" data-key="${key}">${t('common.showAll', { n: N(rows.length) })}</button>` : '' };
+}
 const pageTab = view => { const tabs = PAGE_TABS[view](); return (tabs.find(([k]) => k === S.tab) || tabs[0])[0]; };
 function tabNav(view, label) {
   const on = pageTab(view);
@@ -448,14 +458,7 @@ function render() {
   const opened = new Set($$('details[open]').map(d => d.dataset.key).filter(Boolean));
   $('#main').innerHTML = (S.legacy?olderServer():'') + fn();
   for (const d of $$('details[data-key]')) d.open = opened.has(d.dataset.key);
-  for (const tbl of $$('table.stack')) {
-    if (!tbl.tHead) continue;
-    const labels = [...tbl.tHead.rows[0].cells].map(th => th.textContent);
-    for (const row of $$('tbody tr',tbl)) {
-      let i=0;
-      for (const cell of row.cells) {cell.dataset.l=labels[i] || '';i+=cell.colSpan;}
-    }
-  }
+  labelCells($('#main'));
   T.mounted();
   CO.mounted();
   if (S.view === 'rekenhulp') TV.mounted();
@@ -595,6 +598,7 @@ const ATTACK_TABS = {
     ${past.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('op.past', { n: past.length })}</summary><div class="stack-sm" style="margin-top:12px">${past.map(opHTML).join('')}</div></details>` : ''}
     ${CO.partnerSection('op')}`;
   },
+  groepsplannen: () => PLANS.html(),
   inlichtingen: () => `<div class="panel intel">${intelHTML()}</div>`,
   doelwitten: () => `<div class="panel targets">${targetsHTML()}</div>`,
   artefacten: () => ART.html()
@@ -621,7 +625,8 @@ function targetsHTML() {
   if (!S.idx) return filters + `<p class="muted">${S.worldError ? esc(S.worldError) : t('common.loading')}</p>`;
   const ours = members().flatMap(m => m.vills.map(v => ({ ...v, owner: m.name })));
   const [minPop, maxPop] = POP_RANGES[f.pop] || POP_RANGES.any;
-  const { rows, total } = findTargets(S.idx.byXY.values(), { rel: relations(), ours, growth: S.world?.growth || {}, kind: f.kind, minPop, maxPop, maxDist: Number(f.dist) || 25, ...FARMS.options() });
+  const { rows: found, total } = findTargets(S.idx.byXY.values(), { rel: relations(), ours, growth: S.world?.growth || {}, kind: f.kind, minPop, maxPop, maxDist: Number(f.dist) || 25, ...FARMS.options() });
+  const { rows, more } = firstRows(found, 'targets', 25);
   if (!rows.length) return filters + `<p class="muted">${ours.length ? t('tgt.none') : t('tgt.noVillages')}</p>`;
   const km = d => d.toLocaleString(numberLocale(), { maximumFractionDigits: 1 });
   return filters + `<div class="tbl"><table class="stack"><thead><tr><th>${t('map.village')}</th><th class="r">${t('form.pop')}</th><th class="r">${t('mem.distance')}</th><th>${t('map.activity')}</th><th></th></tr></thead><tbody>${rows.map(({ v, d, home, g }) => `<tr>
@@ -633,7 +638,7 @@ function targetsHTML() {
       ${canCreate('farms') ? `<button class="btn small" type="button" data-act="farm-target" data-x="${v.x}" data-y="${v.y}">${t('farm.addTarget')}</button>` : ''}
       ${FARMS.ignoreButton(v)}
       ${canCreate('ops') ? ` <button class="btn small" type="button" data-act="op-new" data-x="${v.x}" data-y="${v.y}">${t('tgt.op')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
-    ${total > rows.length ? `<p class="muted small">${t('tgt.more', { n: rows.length, total: N(total) })}</p>` : ''}`;
+    ${more}${total > found.length ? `<p class="muted small">${t('tgt.more', { n: found.length, total: N(total) })}</p>` : ''}`;
 }
 
 // ---------- inlichtingen ----------
@@ -1495,13 +1500,14 @@ function recruitHTML() {
     near.sort((a, b) => ((b.g && b.g.d1 > 0) ? 1 : 0) - ((a.g && a.g.d1 > 0) ? 1 : 0) || b.p.pop - a.p.pop);
     near = near.slice(0, 30);
   }
+  const shown = firstRows(near, 'recruits', 30);
   const recs = list('recruits').sort((a, b) => b.at - a.at);
   const RS = { benaderen: t('rec.benaderen'), benaderd: t('rec.benaderd'), ja: t('rec.ja'), nee: t('rec.nee') };
   return `<div class="head"><h2>${t('mem.recruit')}</h2><button class="btn small" type="button" data-act="recruit-new">${t('mem.recruitNew')}</button>
     <label class="row" style="margin:0;font-weight:600">${t('mem.within')} <select data-chg="radius" style="width:auto">${[10, 15, 25, 40, 60].map(r => `<option${r === R ? ' selected' : ''}>${r}</option>`).join('')}</select> ${t('mem.fieldsOf', { xy: xy(c.x, c.y) })}</label>
     <p>${t('mem.recruitP')}</p></div>
   <div class="grid-wide">
-    <div class="panel"><h3>${t('mem.candidates')}</h3>${near.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th class="r">${t('form.pop')}</th><th class="r">${t('mem.distance')}</th><th>${t('map.activity')}</th><th></th></tr></thead><tbody>${near.map(n => `<tr><td><a href="#kaart" data-act="goto" data-x="${(n.p.cap || n.p.villages[0]).x}" data-y="${(n.p.cap || n.p.villages[0]).y}">${esc(n.p.player)}</a><br><span class="muted small">${esc(tribeLabel(n.p.tid))}</span></td><td class="r num">${N(n.p.pop)}</td><td class="r num">${C.fmtDec(n.d)}</td><td>${activityTag(n.g)}</td><td class="r">${listed.has(n.p.uid) ? `<span class="tag dim">${t('common.onList')}</span>` : `<button class="btn small" type="button" data-act="rec-add" data-uid="${n.p.uid}">${t('action.onList')}</button>`}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${S.idx ? t('mem.noNear') : S.worldError ? t('mem.addManual') : t('common.loading')}</p>`}</div>
+    <div class="panel"><h3>${t('mem.candidates')}</h3>${near.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th class="r">${t('form.pop')}</th><th class="r">${t('mem.distance')}</th><th>${t('map.activity')}</th><th></th></tr></thead><tbody>${shown.rows.map(n => `<tr><td><a href="#kaart" data-act="goto" data-x="${(n.p.cap || n.p.villages[0]).x}" data-y="${(n.p.cap || n.p.villages[0]).y}">${esc(n.p.player)}</a><br><span class="muted small">${esc(tribeLabel(n.p.tid))}</span></td><td class="r num">${N(n.p.pop)}</td><td class="r num">${C.fmtDec(n.d)}</td><td>${activityTag(n.g)}</td><td class="r">${listed.has(n.p.uid) ? `<span class="tag dim">${t('common.onList')}</span>` : `<button class="btn small" type="button" data-act="rec-add" data-uid="${n.p.uid}">${t('action.onList')}</button>`}</td></tr>`).join('')}</tbody></table></div>${shown.more}` : `<p class="muted">${S.idx ? t('mem.noNear') : S.worldError ? t('mem.addManual') : t('common.loading')}</p>`}</div>
     <div class="panel"><h3>${t('mem.recruitList')}</h3>${recs.length ? recs.map(r => `<div class="task"><span>${avatar(r.name)}</span><span><b>${esc(r.name)}</b><small>${r.x != null ? xy(r.x, r.y) + ' · ' : ''}${t('mem.by', { name: esc(mname(r.owner || r.by)) })}${r.followup ? t('mem.followOn', { date: esc(dateLabel(r.followup)) }) : ''}${r.note ? ' · ' + esc(r.note) : ''}</small></span>
       <span class="row">${canEdit('recruits', r) ? `<select data-chg="rec-status" data-id="${r.id}" aria-label="${t('mem.statusOf', { name: esc(r.name) })}" style="width:auto">${Object.entries(RS).map(([k, l]) => `<option value="${k}"${r.status === k ? ' selected' : ''}>${l}</option>`).join('')}</select><button class="btn small quiet" type="button" data-act="recruit-edit" data-id="${r.id}">${t('action.follow')}</button><button class="btn small quiet" type="button" data-act="rec-del" data-id="${r.id}">${t('action.remove')}</button>` : `<span class="tag">${esc(RS[r.status] || '')}</span>`}</span></div>`).join('') : `<p class="muted">${t('mem.listEmpty')}</p>`}</div>
   </div>`;
@@ -2542,6 +2548,7 @@ const A = {
   'map-unfocus': () => { S.map.focus = null; render(); },
   'map-anchor': () => { if (S.map.sel) S.map.anchor = { ...S.map.sel }; render(); },
   'map-unanchor': () => { S.map.anchor = null; render(); },
+  'show-all': el => { S.expanded.add(el.dataset.key); render(); },
   'map-full': () => { S.map.big = !S.map.big; render(); requestAnimationFrame(() => $('#map-full')?.focus({ preventScroll: true })); },
   'map-png': () => exportMap().then(() => toast(t('map.pngDone'))).catch(() => toast(t('map.pngFail'), 'err')),
   goto: el => { dlg.open && dlg.close(); S.map.cx = Number(el.dataset.x); S.map.cy = Number(el.dataset.y); S.map.sel = { x: S.map.cx, y: S.map.cy }; pinReach(S.map.sel); S.map.span = Math.min(S.map.span, detailSpan()); if (location.hash !== '#kaart') location.hash = 'kaart'; else render(); },
@@ -2638,6 +2645,8 @@ $('#main').addEventListener('focusout', () => setTimeout(() => {
 }, 0));
 
 function route() {
+  const old = location.hash.replace('#', '');
+  if (Object.hasOwn(MOVED, old)) history.replaceState(null, '', '#' + MOVED[old]);
   const [h, tab = ''] = location.hash.replace('#', '').split('/');
   const fromTab = !!document.activeElement?.closest?.('.wtabs');
   S.view = VIEW_KEYS.some(([k]) => k === h) ? h : 'overzicht';
@@ -2653,17 +2662,17 @@ function route() {
 window.addEventListener('hashchange', route);
 
 const T = installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,unitName,troopText,
-  add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm});
+  firstRows,add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm});
 const CO = installCoalition({S,V,A,CHG,$,esc,icon,N,avatar,api,store,toast,render,rerender,openForm,fld,opt,confirmBox,copyText,
   when,cd,xy,mapGo,game,sendBtn,tz,role,me,isLead,dateLabel,ago,list,helpForm,joinForm,partTimes,enabled:!!CLOUD});
-const WV = installWorld({S,V,A,CHG,$,esc,icon,N,list,add,remove,canCreate,canEdit,settings,relations,mapGo,xy,dateLabel,toast,render,meInfo,activityTag,when});
+const WV = installWorld({S,V,A,CHG,$,esc,icon,N,list,add,remove,canCreate,canEdit,settings,relations,mapGo,xy,dateLabel,toast,render,meInfo,activityTag,when,tabNav,pageTab,reportHTML:T.reportHTML});
 const TV = installTools({S,V,A,$,esc,N,settings,me,meInfo,tz,when,cd,xy,mapGo,unitArt,openDefense,opForm,canCreate,render});
 const ART = installArtefacts({S,A,CHG,esc,N,list,doc,add,patch,write,remove,canCreate,canEdit,members,mname,settings,relations,mapGo,xy,openForm,fld,opt,toast,opForm,game,avatar,render});
 const dashboard = {S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,write,add,patch,remove,canCreate,canEdit,settings,relations,mapGo,xy,when,tz,
   openForm,fld,opt,confirmBox,toast,render,meInfo,members,mname,activityTag,game,copyText,role,me,cd,CO,helpValue,openDefense,openOps};
 const DUALS = installDuals({...dashboard,api,enabled:!!CLOUD && !DEMO});
 const COORD = installCoordination({...dashboard,partTimes,todayStr});
-const PLANS = installPlans({...dashboard,opForm,villageSelect,pickVillage,unitSelect,unitOf,timingFields,tsInput,exportsButton:COORD.exportsButton});
+const PLANS = installPlans({...dashboard,opForm,villageSelect,pickVillage,unitSelect,unitOf,timingFields,tsInput});
 const FARMS = installFarms({...dashboard,exportsButton:COORD.exportsButton});
 const PROVISION = installProvision(dashboard);
 const PERF = installPerformance({...dashboard,partTimes,tribeOfMember,avatar});

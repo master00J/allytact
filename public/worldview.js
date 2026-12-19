@@ -5,8 +5,8 @@ import { t, tn, tribeLabel } from './i18n.js';
 import { worldNow, worldTrend, delta, allyRows, playerRows, conquestList, conquestTotals, allyProfile, watchEvents, regionRows } from './worldstats.js';
 
 export function installWorld(x) {
-  const { S, V, A, CHG, $, esc, icon, N, list, add, remove, canCreate, canEdit, settings, relations, mapGo, xy, dateLabel, toast, render, meInfo, activityTag, when } = x;
-  const W = S.worldv = { tab: 'stats', aid: null, period: 7, q: '' };
+  const { S, V, A, CHG, $, esc, icon, N, list, add, remove, canCreate, canEdit, settings, relations, mapGo, xy, dateLabel, toast, render, meInfo, activityTag, when, tabNav, pageTab, reportHTML } = x;
+  const W = S.worldv = { aid: null, period: 7, q: '' };
   const signed = n => n == null ? '–' : (n > 0 ? '+' : n < 0 ? '−' : '±') + N(Math.abs(n));
   const dtag = n => n == null ? '<span class="muted">–</span>' : `<span class="num ${n > 0 ? 'up' : n < 0 ? 'down' : 'muted'}">${signed(n)}</span>`;
   const today = () => S.world?.day || new Date().toISOString().slice(0, 10);
@@ -174,19 +174,25 @@ export function installWorld(x) {
   }
 
   // ---------- pagina ----------
-  const TABS = () => [['stats', t('world.tab.stats')], ['conquests', t('world.tab.conquests')], ['allies', t('world.tab.allies')], ['watch', t('world.tab.watch') + (watched().length ? ` (${watched().length})` : '')], ...(hasRegions() ? [['regions', t('world.tab.regions')]] : [])];
+  const tabs = () => [['statistieken', t('world.tab.stats')], ['dagrapport', t('nav.report')], ['veroveringen', t('world.tab.conquests')], ['allianties', t('world.tab.allies')], ['volglijst', t('world.tab.watch'), todayEvents().length], ...(hasRegions() ? [['regios', t('world.tab.regions')]] : [])];
+  const BODY = { statistieken: statsHTML, dagrapport: () => reportHTML(), veroveringen: conquestHTML, allianties: allyHTML, volglijst: watchHTML, regios: regionHTML };
   V.wereld = () => {
-    if (!S.idx) return `<section class="band"><div class="wrap"><div class="head"><h1>${t('nav.world')}</h1><p>${t('world.lead')}</p></div><div class="empty"><b>${S.worldError ? t('map.localManual') : t('map.loadingData')}</b></div></div></section>`;
-    if (W.tab === 'regions' && !hasRegions()) W.tab = 'stats';
-    const body = { stats: statsHTML, conquests: conquestHTML, allies: allyHTML, watch: watchHTML, regions: regionHTML }[W.tab] || statsHTML;
-    return `<section class="band"><div class="wrap"><div class="head"><h1>${t('nav.world')}</h1><p>${t('world.lead')} ${S.world?.fetchedAt ? t('world.fetched', { when: esc(when(S.world.fetchedAt)) }) : ''}</p></div>
-      <div class="wtabs" role="tablist" aria-label="${t('nav.world')}">${TABS().map(([k, l]) => `<button type="button" role="tab" aria-selected="${W.tab === k}" data-act="w-tab" data-tab="${k}">${l}</button>`).join('')}</div>
-      ${body()}</div></section>`;
+    const tab = pageTab('wereld');
+    // Het dagrapport werkt ook zonder kaart; de rest komt uit de dagkaart.
+    const body = S.idx || tab === 'dagrapport' ? BODY[tab]() : `<div class="empty"><b>${S.worldError ? t('map.localManual') : t('map.loadingData')}</b></div>`;
+    return `<section class="band"><div class="wrap"><div class="head"><h1>${t('nav.world')}</h1>${tab === 'statistieken' ? `<p>${t('world.lead')} ${S.world?.fetchedAt ? t('world.fetched', { when: esc(when(S.world.fetchedAt)) }) : ''}</p>` : ''}</div>
+      ${tabNav('wereld', t('nav.world'))}
+      ${body}</div></section>`;
   };
+  // Naar een tabblad; opnieuw tekenen als het al open staat.
+  function go(tab) {
+    const hash = '#wereld/' + tab;
+    if (location.hash !== hash) { location.hash = hash; return; }
+    render(); window.scrollTo(0, 0);
+  }
 
   // ---------- acties ----------
-  A['w-tab'] = el => { W.tab = el.dataset.tab; render(); };
-  A['w-ally'] = el => { W.aid = Number(el.dataset.aid); W.q = '[' + (S.idx?.byAid.get(W.aid)?.tag || '') + ']'; W.tab = 'allies'; location.hash = 'wereld'; render(); window.scrollTo(0, 0); };
+  A['w-ally'] = el => { W.aid = Number(el.dataset.aid); W.q = '[' + (S.idx?.byAid.get(W.aid)?.tag || '') + ']'; go('allianties'); };
   A['w-cqfocus'] = el => { W.aid = Number(el.dataset.aid); render(); };
   A['w-clear'] = () => { W.aid = null; W.q = ''; render(); };
   A['w-follow'] = el => follow(el.dataset.kind, el.dataset.id, el.dataset.label);
@@ -225,9 +231,8 @@ export function installWorld(x) {
     return watched().flatMap(w => eventsFor(w).filter(e => e.day === today()).map(e => ({ w, e })));
   }
   function feed() {
-    return todayEvents().slice(0, 6).map(({ w, e }) => ({ ic: 'wereld', href: '#wereld', t: null, title: eventText(e), sub: t('watch.feedSub', { name: w.label }), small: e.x != null ? xy(e.x, e.y) : '' }));
+    return todayEvents().slice(0, 6).map(({ w, e }) => ({ ic: 'wereld', href: '#wereld/volglijst', t: null, title: eventText(e), sub: t('watch.feedSub', { name: w.label }), small: e.x != null ? xy(e.x, e.y) : '' }));
   }
   const badge = () => todayEvents().length;
-  const open = tab => { W.tab = tab; };
-  return { forms, tileAction, feed, badge, open, isWatched };
+  return { forms, tileAction, feed, badge, tabs, isWatched };
 }

@@ -94,15 +94,15 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     if (c.type==='name') return t('auto.nameCh',{from:c.otherName,to:c.name});
     return t('auto.tagCh',{name:c.name,from:c.otherTag || t('auto.noAllyTag'),to:c.tag || t('auto.noAllyTag')});
   }
-  V.rapport = () => {
+  // Dagrapport van de eigen alliantie: tabblad onder Wereld.
+  function reportHTML() {
     const data = situation(), {ms,own,growth,rising} = data, follow = followUp(data);
     const day = S.world?.day || S.world?.fetchedAt && C.toLocalInput(S.world.fetchedAt,tz()).slice(0,10);
     const total = ms.reduce((n,m)=>n+m.pop,0);
     const mapInfo = day ? t('auto.dayOf',{date:dateLabel(day),source:S.world.source,cmp:S.world.compareDay?t('auto.cmpWith',{date:dateLabel(S.world.compareDay)}):t('auto.cmpNext')}) : t('auto.noPublic');
     const rank = [...rising].sort((a,b) => b.g.d1-a.g.d1);
     const metric = (name,val) => `<div><small>${esc(name)}</small><b>${val}</b></div>`;
-    return `<section class="band"><div class="wrap">${head(t('nav.report'),mapInfo,
-      (isLead()?button('world-refresh',t('action.refreshMap')):'')+button('digest',icon('kopie')+t('auto.digest'),'primary'))}
+    return `<div class="head"><h2>${t('nav.report')}</h2>${isLead()?button('world-refresh',t('action.refreshMap')):''}${button('digest',icon('kopie')+t('auto.digest'),'primary')}<p>${esc(mapInfo)}</p></div>
       ${S.worldError && S.world ? `<p class="note">${esc(S.worldError)}</p>` : ''}
       ${role()==='leider' && S.idx ? `<div class="panel first-steps"><div><b>${settings().aid ? t('auto.linkedAlly',{tag:esc(S.idx.byAid.get(settings().aid)?.tag || '#'+settings().aid)}) : t('auto.linkAlly')}</b><p class="muted small">${settings().autoRoster?t('auto.autoOn'):t('auto.autoOff')}</p></div>${button('import-roster',t('mem.import'),'small')}</div>`:''}
       <div class="scoreline report-summary">${metric(t('auto.metricPop'),N(total))}${metric(t('auto.metricGrow'),delta(growth))}${metric(t('auto.metricMeas'),rising.length+' / '+ms.length)}${metric(t('auto.metricMap'),own.length)}</div>
@@ -115,9 +115,8 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
           ${rank.length ? `<div class="tbl"><table><thead><tr><th>${t('roles.lid')}</th><th>${t('dash.scorePop')}</th><th>${t('auto.day1')}</th><th>${t('auto.day3')}</th></tr></thead><tbody>
             ${rank.map(m=>`<tr class="click" tabindex="0" data-act="member" data-id="${m.id}"><td>${esc(m.name)}</td><td>${N(m.pop)}</td><td>${marker(m.g.d1)}</td><td>${marker(m.g.d3)}</td></tr>`).join('')}</tbody></table></div>`:empty(t('auto.needTwoGrow'),t('auto.keepTwo'))}
           <p class="muted small">${t('auto.growNote')}</p></div>
-      </div>
-    </div></section>`;
-  };
+      </div>`;
+  }
   function copyBox(title,text) {
     openForm({title,body:`<p class="note small">${t('auto.copyCheck')}</p><textarea id="copy-text" aria-label="${t('auto.msgAria')}" rows="10">${esc(text)}</textarea>`,submit:t('action.copyText'),
       async onSubmit() {
@@ -385,5 +384,5 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
         toast(t('toast.reportsSaved',{n:batch.length}));
       }});
   };
-  return {helpPanel,notify,reminderForm,bonusTotal,bonusDetail,followUp:()=>followUp(situation())};
+  return {reportHTML,helpPanel,notify,reminderForm,bonusTotal,bonusDetail,followUp:()=>followUp(situation())};
 }

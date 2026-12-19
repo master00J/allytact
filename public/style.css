@@ -185,7 +185,34 @@ tr.mine td:first-child{box-shadow:inset 4px 0 0 var(--alarm)}
 td.r,th.r{text-align:right}
 .who{display:flex;align-items:center;gap:10px;font-weight:700}
 .av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff;flex:none}
-@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted);font-size:13px;font-weight:700}.stack td:empty{display:none}.stack td.r{text-align:start}}
+/* Smal scherm: elke rij een kaartje met de naam bovenaan en daaronder tot drie waarden naast
+   elkaar; een losse waarde vult de rest van de regel. tables.js zet de kolomnaam in data-l, en de
+   klassen wide (lange waarde) en solo (één knop, naast de naam). */
+@media(max-width:600px){
+  table{font-size:14px}
+  .stack thead{display:none}
+  .stack tr{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-start;padding-block:12px;border-bottom:1px solid var(--line)}
+  .stack td,.stack td.r{display:block;flex:1 1 calc((100% - 24px)/3);min-width:min-content;border:0;padding:0;text-align:start;white-space:normal;overflow-wrap:break-word}
+  .stack td:is(.wide,[data-l=""]),.stack td:first-child{min-width:0}
+  .stack .unit-inline .unit-art-xs{display:none}
+  .stack td::before{content:attr(data-l);display:block;margin-bottom:1px;color:var(--muted);font-size:12px;font-weight:650;line-height:1.35}
+  .stack td:first-child,.stack td.wide,.stack td[data-l=""],.stack td[data-l="#"]+td{flex-basis:100%}
+  .stack td:first-child::before,.stack td[data-l=""]::before,.stack td:not([data-l])::before,.stack td[data-l="#"]+td::before{display:none}
+  .stack td:empty{display:none}
+  .stack td .tag{white-space:normal}
+  .stack td[data-l=""]:not(:empty){display:flex;flex-wrap:wrap;gap:6px}
+  .stack td[data-l=""] .btn.small{margin:0;padding-inline:9px;font-size:13px}
+  .stack tr:has(>td[data-l="#"]){position:relative;padding-inline-start:28px}
+  .stack td[data-l="#"]{position:absolute;inset-block-start:12px;inset-inline-start:2px;color:var(--muted)}
+  .stack tr.solo>td{order:1}
+  .stack tr.solo>td:first-child:not([data-l="#"]),.stack tr.solo>td[data-l="#"]+td{order:0;flex:1 1 55%}
+  .stack tr.solo>td:last-child{order:0;flex:0 0 auto}
+  .stack tr:is(.mine,.coal-row){padding-inline:12px 6px;box-shadow:inset 4px 0 0 var(--alarm)}.stack tr.coal-row{box-shadow:inset 3px 0 0 var(--ally)}
+  .stack tr.mine{background:color-mix(in srgb,var(--alarm) 8%,transparent)}
+  .stack tr.mine:has(>td[data-l="#"]){padding-inline-start:36px}.stack tr.mine>td[data-l="#"]{inset-inline-start:11px}
+  .stack tr:is(.mine,.coal-row) td,.stack tr:is(.mine,.coal-row) td:first-child{box-shadow:none;background:none}
+}
+.show-all{width:100%;margin-top:10px}
 
 /* ---------- kaarten met oproepen ---------- */
 .call{background:var(--panel);border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(20,15,5,.06),0 4px 18px rgba(20,15,5,.05)}

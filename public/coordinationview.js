@@ -65,7 +65,7 @@ export function installCoordination({ S,A,esc,N,icon,list,doc,members,mname,sett
     }
   };
   const views = {
-    aanvallen:{ops:'nav.attacks'}, groepen:{plans:'nav.plans'}, farmlijsten:{farms:'nav.farms'},
+    aanvallen:{ops:'nav.attacks',plans:'nav.plans'}, farmlijsten:{farms:'nav.farms'},
     verdediging:{incoming:'th.title',defense:'labels.defense_resp'},
     grondstoffen:{shipments:'labels.respledge',merchants:'prov.incoming'}
   };

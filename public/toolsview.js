@@ -2,6 +2,7 @@
 // Rekent in de browser; niets wordt opgeslagen en niets gaat naar het spel.
 import * as C from './calc.js';
 import { t, tribeLabel } from './i18n.js';
+import { labelCells } from './tables.js';
 import { BUILDINGS, RES4, upgradeCost, resSum, cpPlan, cropPlan, counterPlan } from './tools.js';
 
 const TABS = ['travel', 'counter', 'cp', 'crop', 'build'];
@@ -141,10 +142,7 @@ export function installTools(x) {
     if (!out) return;
     out.innerHTML = OUT[tab](fd);
     // Op smalle schermen staan de kolomnamen naast elke waarde, net als in de andere tabellen.
-    for (const tbl of out.querySelectorAll('table.stack')) {
-      const labels = [...(tbl.tHead?.rows[0]?.cells || [])].map(th => th.textContent);
-      for (const row of tbl.tBodies[0]?.rows || []) [...row.cells].forEach((c, i) => { c.dataset.l = labels[i] || ''; });
-    }
+    labelCells(out);
   }
   document.addEventListener('input', e => { const f = e.target.closest?.('form[data-tool]'); if (f) update(f); });
   document.addEventListener('change', e => { const f = e.target.closest?.('form[data-tool]'); if (f) update(f); });

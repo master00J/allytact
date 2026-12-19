@@ -333,8 +333,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--lapis)}
   .entry-name{grid-template-columns:1.65fr 1fr}
   .gate-form{padding:17px}
   .switcher .btn{padding-inline:8px}
-  .stack td{padding-inline-start:7em}
-  .stack td::before{width:6.5em;margin-inline-start:-7em}
 }
 .unit-art{display:block;width:44px;height:44px;flex:none;border-radius:10px;filter:drop-shadow(0 1px 1.5px #0005);transition:transform .15s}
 .unit-art-plain{display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line);color:var(--muted);filter:none}
@@ -357,8 +355,8 @@ button.unit-chip{cursor:pointer;appearance:none;transition:background .15s,borde
 .troops-table td:last-child .btn{white-space:nowrap}
 .troops-table .unit-grid{margin:2px 0 4px}
 @media (max-width:600px){
-  .troops-table td:nth-child(2){min-width:0;padding-inline-start:0}
-  .troops-table td:nth-child(2)::before{float:none;display:block;width:auto;margin:0 0 6px}
+  .troops-table td:nth-child(2){min-width:0;flex-basis:100%}
+  .troops-table td:nth-child(2)::before{display:none}
 }
 .fgrid.unit-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
 .unit-field{display:flex;align-items:flex-end;gap:10px}
@@ -396,7 +394,7 @@ dialog.unit-guide{width:min(780px,calc(100vw - 24px))}
 .guide-unit b{display:block;font-size:15px;line-height:1.25}
 .guide-unit small{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;font-weight:600}
 .guide-unit small::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--role)}
-@media (max-width:600px){.guide-table td:first-child{padding-inline-start:0}.guide-table td:first-child::before{display:none}}
+
 .army{margin:0 0 18px}
 .army-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;margin-bottom:6px}
 .army-kpi{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}

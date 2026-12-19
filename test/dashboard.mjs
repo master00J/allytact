@@ -102,7 +102,7 @@ try {
   await submit();
   await page.click('[data-key=prov-supply-artefact] summary');
   assert.match(await page.innerText('[data-key=prov-supply-artefact]'),/Luna/);
-  await visit('groepen');
+  await visit('aanvallen/groepsplannen');
   await action('plan-new');
   await page.fill('#plan-name','Noordgroep');
   await page.fill('#plan-pos','19|5');
@@ -118,7 +118,7 @@ try {
   assert.match(await plan.innerText(),/0:30:00/);
   await visit('agenda');
   assert.match(await page.innerText('main'),/Noordgroep/);
-  await visit('groepen');
+  await visit('aanvallen/groepsplannen');
   await change('finn','Fenna');
   assert.doesNotMatch(await page.innerText('main'),/Noordgroep/);
   await visit('aanvallen/inlichtingen');
@@ -132,13 +132,19 @@ try {
   await change('lea','Aurelia');
   await page.click('#perf-tab-army');
   assert.ok(await page.locator('#perf-rows tr').count());
+  // Portretten zijn gedeelde afbeeldingen; lange troepenlijsten blijven zo snel.
+  await visit('troepen');
+  assert.match(await page.locator('.unit-chip .unit-art').first().evaluate(el=>getComputedStyle(el).backgroundImage),/^url\("data:image\/svg\+xml/);
+  assert.equal(await page.locator('main .unit-art use').count(),0);
   for (const width of [1280,390,320]) {
     await page.setViewportSize({width,height:850});
-    for (const view of ['farmlijsten','aanvallen','aanvallen/inlichtingen','aanvallen/doelwitten','aanvallen/artefacten','verdediging','groepen','grondstoffen','leden','leden/deelname','leden/werving']) {
+    for (const view of ['farmlijsten','aanvallen','aanvallen/inlichtingen','aanvallen/doelwitten','aanvallen/artefacten','aanvallen/groepsplannen','verdediging','troepen','grondstoffen','leden','leden/deelname','leden/werving','wereld','wereld/dagrapport','wereld/veroveringen','wereld/allianties','wereld/volglijst']) {
       await visit(view);
       assert.doesNotMatch(await page.innerText('main'),/\b(?:farm|th|prov|perf|plan|nav|labels|intel|tools|form|common)\.\w+|\{[a-zA-Z]+\}|NaN|undefined/);
       const overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       assert.ok(overflow <= 1,`${view} at ${width}px: ${overflow}px overflow`);
+      const cells = await page.evaluate(()=>[...document.querySelectorAll('.stack td')].filter(c=>c.offsetParent && c.scrollWidth>c.clientWidth+1).map(c=>c.dataset.l+': '+c.textContent.trim().slice(0,40)));
+      if (width<=600) assert.deepEqual(cells,[],`${view} at ${width}px: cell content does not fit`);
     }
   }
   // De publieke demo heeft geen accounts. Test de echte cloudweergave en

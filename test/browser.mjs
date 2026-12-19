@@ -289,7 +289,7 @@ try {
   await fill(a,'offset',8);
   await submit(a);
   assert.equal(await a.locator('.tbl tbody tr').count(),3);
-  await visit(a,'rapport');
+  await visit(a,'wereld/dagrapport');
   await click(a,'digest');
   assert.match(await a.inputValue('#copy-text'),/Het Noorden/);
   await a.click('.dh [data-close]');

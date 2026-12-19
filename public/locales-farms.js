@@ -6,7 +6,7 @@ export function registerFarms(add) {
   add('farm.private', 'Alleen de eigenaar van dit profiel kan de lijsten bekijken.', 'Only the profile owner can view these lists.', 'Nur der Profilinhaber kann diese Listen sehen.', 'Solo il titolare del profilo può vedere queste liste.', 'Solo el titular del perfil puede ver estas listas.');
   add('farm.new', 'Nieuwe lijst', 'New list', 'Neue Liste', 'Nuova lista', 'Nueva lista');
   add('farm.append', 'Lijst aanvullen', 'Add to list', 'Liste ergänzen', 'Aggiungi alla lista', 'Añadir a la lista');
-  add('farm.addTarget', 'Toevoegen aan farmlijst', 'Add to farm list', 'Zur Farmliste hinzufügen', 'Aggiungi alla lista farm', 'Añadir a la lista de saqueo');
+  add('farm.addTarget', 'Naar farmlijst', 'To farm list', 'Auf Farmliste', 'In lista farm', 'A la lista');
   add('farm.find', 'Zoek nieuwe inactieven', 'Find new inactive players', 'Neue Inaktive finden', 'Cerca nuovi inattivi', 'Buscar nuevos inactivos');
   add('farm.rename', 'Naam wijzigen', 'Rename', 'Umbenennen', 'Rinomina', 'Cambiar nombre');
   add('farm.delete', 'Lijst verwijderen', 'Delete list', 'Liste löschen', 'Elimina lista', 'Eliminar lista');

@@ -8,7 +8,7 @@ import { t, tn, unitLabel, tribeLabel, roleLabel, getLang } from './i18n.js';
 import { slash } from './discord-options.js';
 
 export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,unitName:storedUnit,troopText,
-  add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm}) {
+  firstRows,add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm}) {
   const button = (action, label, cls='', id='', data='') => `<button type="button" class="btn ${cls}" data-act="${action}" data-id="${esc(id)}" ${data}>${label}</button>`;
   const empty = (title,sub='') => `<div class="empty"><b>${esc(title)}</b>${esc(sub)}</div>`;
   const head = (title, sub, actions='') => `<div class="head"><h1>${esc(title)}</h1>${actions}<p>${esc(sub)}</p></div>`;
@@ -126,7 +126,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     const feed = feedItems();
     if (role()==='leider' && S.discordPending) feed.push({ic:'discord',href:'#discord',title:t('dash.discordReq',{n:S.discordPending}),sub:t('dash.discordSub'),small:t('dash.review')});
     const flags = auto.followUp();
-    if (flags.length) feed.push({ic:'rapport',href:'#rapport',title:t('dash.dailyFlags',{n:flags.length}),sub:flags.map(f=>f.title).join(' · '),small:t('dash.review')});
+    if (flags.length) feed.push({ic:'rapport',href:'#wereld/dagrapport',title:t('dash.dailyFlags',{n:flags.length}),sub:flags.map(f=>f.title).join(' · '),small:t('dash.review')});
     const unreadPosts = unread();
     for (const e of list('events').filter(e => !e.closed && e.start > Date.now() && !mine('events',e))) {
       feed.push({ic:'agenda',t:e.start,href:'#agenda',title:e.title,sub:t('dash.rsvp'),small:when(e.start)});
@@ -210,8 +210,8 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     }
     for (const p of list('plans')) {
       const d = p.departures.find(r => r.who === S.me);
-      put('groepen',p.id,p.landing,p.name,t('agenda.landing',{xy:xy(p.x,p.y)}),!!d);
-      if (d && !d.sent) put('groepen','trip-'+p.id,p.landing-d.exact*1000,t('agenda.depart',{name:p.name}),xy(d.fx,d.fy)+' → '+xy(p.x,p.y),true);
+      put('groepen',p.id,p.landing,p.name,t('agenda.landing',{xy:xy(p.x,p.y)}),!!d,{to:'aanvallen/groepsplannen'});
+      if (d && !d.sent) put('groepen','trip-'+p.id,p.landing-d.exact*1000,t('agenda.depart',{name:p.name}),xy(d.fx,d.fy)+' → '+xy(p.x,p.y),true,{to:'aanvallen/groepsplannen'});
     }
     for (const r of openReqs()) if (r.deadline) put('grondstoffen',r.id,r.deadline,t('agenda.resFor',{name:mname(r.memberId || r.by)}),r.reason || t('agenda.deadline'),(r.memberId || r.by) === S.me || list('respledge').some(p => p.reqId===r.id && (p.memberId || p.by)===S.me));
     for (const p of list('respledge').filter(p=>!p.received)) {
@@ -552,6 +552,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     const missing = members().filter(m => !rows.some(r => r.memberId===m.id));
     const total = k => active.reduce((s,r) => s+reg(r,k),0);
     const selected = rows.filter(r => S.troopFilter==='own' ? r.memberId===S.me : S.troopFilter==='ready'?ready(r):S.troopFilter==='stale'?stale(r):true);
+    const shown = firstRows(selected, 'troops', 20, 8);
     const combat = active.reduce((s,r) => {
       const c = C.hasTroopDetail(r) && C.troopCombat(memberTribe(r.memberId), C.troopUnits(r));
       if (!c) return s;
@@ -573,11 +574,11 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
       ${armyHTML(active)}
       <div class="panel">${section(t('troops.perVillage'),optionBar('troopFilter',{all:t('troops.filterAll'),...(commander()?{own:t('troops.filterOwn')}:{}),ready:t('troops.filterReady'),stale:t('troops.filterStale')},S.troopFilter || 'all'))}
         ${selected.length ? `<div class="tbl"><table class="stack troops-table"><thead><tr><th>${t('troops.colMember')}</th><th>${t('troops.colTroops')}</th><th>${t('troops.colCrop')}</th><th>${t('troops.colReport')}</th><th></th></tr></thead>
-          <tbody>${selected.map(r => `<tr><td data-l="${t('roles.lid')}"><b>${esc(mname(r.memberId))}</b><br><a href="#kaart" data-act="goto" data-x="${r.x}" data-y="${r.y}">${esc(r.vName)} ${xy(r.x,r.y)}</a>${r.note?`<p class="small muted">${esc(r.note)}</p>`:''}</td>
+          <tbody>${shown.rows.map(r => `<tr><td data-l="${t('roles.lid')}"><b>${esc(mname(r.memberId))}</b><br><a href="#kaart" data-act="goto" data-x="${r.x}" data-y="${r.y}">${esc(r.vName)} ${xy(r.x,r.y)}</a>${r.note?`<p class="small muted">${esc(r.note)}</p>`:''}</td>
             <td data-l="${t('nav.troops')}"><div class="unit-grid">${troopCells(r)}</div>${combatLine(r)}${C.hasTroopDetail(r)?'':`<p class="muted small">${t('troops.bucketsOnly')}</p>`}</td>
             <td class="num" data-l="${t('troops.colCrop')}">${N(reg(r,'crop'))}</td>
             <td data-l="${t('troops.colReport')}"><span class="tag ${ready(r)?'ally':stale(r)?'alarm':'dim'}">${reportStatus(r)}</span><br><span class="muted small">${esc(when(r.upd || r.at))}</span></td>
-            <td>${button('troop-edit',t('troops.update'),'small',r.id)}${button('troop-del',t('action.remove'),'small quiet',r.id)}</td></tr>`).join('')}</tbody></table></div>` : empty(t('troops.none'),t('troops.noneSub'))}
+            <td>${button('troop-edit',t('troops.update'),'small',r.id)}${button('troop-del',t('action.remove'),'small quiet',r.id)}</td></tr>`).join('')}</tbody></table></div>${shown.more}` : empty(t('troops.none'),t('troops.noneSub'))}
       </div>
     </div></section>`;
   };

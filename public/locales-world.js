@@ -5,6 +5,7 @@ export function registerWorld(add) {
   add('tab.targets', 'Doelwitten', 'Targets', 'Ziele', 'Obiettivi', 'Objetivos');
   add('tab.roster', 'Ledenlijst', 'Member list', 'Mitgliederliste', 'Elenco membri', 'Lista de miembros');
   add('tab.part', 'Deelname', 'Participation', 'Beteiligung', 'Partecipazione', 'Participación');
+  add('common.showAll', 'Toon alle {n}', 'Show all {n}', 'Alle {n} anzeigen', 'Mostra tutti ({n})', 'Mostrar los {n}');
   // Kaart
   add('map.fullscreen', 'Grote kaart aan of uit', 'Large map on or off', 'Große Karte an oder aus', 'Mappa grande sì o no', 'Mapa grande sí o no');
   add('map.jump', 'Naar coördinaten', 'Go to coordinates', 'Zu Koordinaten', 'Vai alle coordinate', 'Ir a coordenadas');

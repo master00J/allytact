@@ -3,9 +3,9 @@ import { parseXY, toLocalInput, fromLocalInput, fmtDuration, dist, estimateTrip 
 
 // Kleine plannen zijn geen alliantieoperaties: alleen de opgegeven profielen
 // synchroniseren het plan. Naar een openbare operatie kopiëren vergt een nieuw formulier.
-export function installPlans({ S, V, A, $, esc, icon, list, doc, add, patch, remove, members, mname,
+export function installPlans({ S, A, $, esc, icon, list, doc, add, patch, remove, members, mname,
   meInfo, settings, tz, when, cd, xy, mapGo, openForm, fld, canCreate, opForm, villageSelect,
-  pickVillage, unitSelect, unitOf, timingFields, tsInput, confirmBox, exportsButton }) {
+  pickVillage, unitSelect, unitOf, timingFields, tsInput, confirmBox }) {
   const plans = () => list('plans').sort((a,b) => a.landing - b.landing);
   const myTrip = p => p.departures.find(d => d.who === S.me);
   const start = (p,d) => p.landing - d.exact*1000;
@@ -38,16 +38,16 @@ export function installPlans({ S, V, A, $, esc, icon, list, doc, add, patch, rem
       </div></article>`;
   }
 
-  V.groepen = () => {
+  // Tabblad onder Aanvallen.
+  function html() {
     const rows = plans(), live = rows.filter(ahead), past = rows.filter(p => !ahead(p)).reverse();
-    return `<section class="band"><div class="wrap"><div class="head"><h1>${t('nav.plans')}</h1>
+    return `<div class="head"><h2>${t('nav.plans')}</h2>
       <button type="button" class="btn primary" data-act="plan-new">${icon('plus')}${t('plan.new')}</button>
-      ${exportsButton()}<p>${t('plan.lead')}</p></div>
+      <p>${t('plan.lead')}</p></div>
       <div class="stack-sm">${live.map(card).join('') || `<div class="empty"><b>${t('plan.empty')}</b>${t('plan.hint')}</div>`}</div>
       ${past.length ? `<details data-key="old-plans"><summary class="btn quiet">${t('op.past',{n:past.length})}</summary>
-        <div class="stack-sm">${past.map(card).join('')}</div></details>` : ''}
-      </div></section>`;
-  };
+        <div class="stack-sm">${past.map(card).join('')}</div></details>` : ''}`;
+  }
 
   function edit(p, repeat=false) {
     const chosen = p ? group(p) : [];
@@ -122,8 +122,8 @@ export function installPlans({ S, V, A, $, esc, icon, list, doc, add, patch, rem
   function feed() {
     return plans().filter(ahead).flatMap(p => {
       const d = myTrip(p);
-      return !d || d.sent ? [] : [{ic:'groepen',href:'#groepen',t:start(p,d),title:p.name,sub:xy(d.fx,d.fy)+' → '+xy(p.x,p.y),small:t('common.depart')}];
+      return !d || d.sent ? [] : [{ic:'groepen',href:'#aanvallen/groepsplannen',t:start(p,d),title:p.name,sub:xy(d.fx,d.fy)+' → '+xy(p.x,p.y),small:t('common.depart')}];
     });
   }
-  return {feed};
+  return {feed, html};
 }
