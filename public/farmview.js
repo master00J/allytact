@@ -103,7 +103,7 @@ export function installFarms(x) {
       $('.targets')?.scrollIntoView({ block: 'start' });
       $('#farm-search-origin')?.focus({ preventScroll: true });
     }, { once: true });
-    location.hash = 'aanvallen';
+    location.hash = 'aanvallen/doelwitten';
   };
 
   // Een rapport verwijderen laat het doel op de lijst. Een doel verwijderen wist ook zijn rapporten.

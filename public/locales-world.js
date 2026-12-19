@@ -1,5 +1,10 @@
 // Teksten van de wereldkaart, de wereldpagina en de rekenhulp.
 export function registerWorld(add) {
+  // Tabbladen binnen Aanvallen en Leden
+  add('tab.ops', 'Operaties', 'Operations', 'Operationen', 'Operazioni', 'Operaciones');
+  add('tab.targets', 'Doelwitten', 'Targets', 'Ziele', 'Obiettivi', 'Objetivos');
+  add('tab.roster', 'Ledenlijst', 'Member list', 'Mitgliederliste', 'Elenco membri', 'Lista de miembros');
+  add('tab.part', 'Deelname', 'Participation', 'Beteiligung', 'Partecipazione', 'Participación');
   // Kaart
   add('map.fullscreen', 'Grote kaart aan of uit', 'Large map on or off', 'Große Karte an oder aus', 'Mappa grande sì o no', 'Mapa grande sí o no');
   add('map.jump', 'Naar coördinaten', 'Go to coordinates', 'Zu Koordinaten', 'Vai alle coordinate', 'Ir a coordenadas');

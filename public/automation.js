@@ -82,7 +82,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     push('troepen',t('auto.noFresh'),gaps.map(m=>m.name));
     if (isLead()) {
       push('leden',t('auto.awayNoSit'),unstayed.map(m=>m.name));
-      push('leden',t('auto.recruitFollow'),list('recruits').filter(r=>r.followup && r.followup<=todayStr() && !['ja','nee'].includes(r.status)).map(r=>r.name));
+      push('leden/werving',t('auto.recruitFollow'),list('recruits').filter(r=>r.followup && r.followup<=todayStr() && !['ja','nee'].includes(r.status)).map(r=>r.name));
       push('diplomatie',t('auto.checkTreaties'),list('diplo').filter(r=>r.review && r.review<=todayStr()).map(r=>r.tag));
     }
     return rows;
@@ -267,7 +267,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     previous=new Set(calls.map(c=>c.id));
     for (const i of timeline()) {
       if (!i.personal || i.time<=now || i.time>now+minutes*60000) continue;
-      show(i.key+'-'+i.time,i.title+' · '+C.fmtClock(i.time,tz()),i.section);
+      show(i.key+'-'+i.time,i.title+' · '+C.fmtClock(i.time,tz()),i.to || i.section);
     }
     const keys=Object.keys(seen);
     if (keys.length>200) seen=Object.fromEntries(Object.entries(seen).sort((a,b)=>b[1]-a[1]).slice(0,160));

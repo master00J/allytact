@@ -153,8 +153,32 @@ try {
   assert.equal(await page.inputValue('form[data-tool] [name=enemy]'),'18|-6');
   await page.click('.wtabs [data-tab=build]');
   assert.match(await page.innerText('#tool-out'),/7\.340/,'main building 0→10 costs 7,340 in total');
-  // Artefacten in de aanvalspagina.
+  // Aanvallen en Leden in tabbladen: eigen adres, terugknop, en het menu opent weer het eerste.
+  const onlyTab = async (hash,here,gone) => {
+    await page.waitForFunction(h=>location.hash===h && document.querySelector('main .wtabs [aria-current]')?.getAttribute('href')===h,hash);
+    assert.ok(await page.locator(here).count()>0,hash+' toont '+here);
+    assert.equal(await page.locator(gone).count(),0,hash+' verbergt '+gone);
+  };
   await page.click('#tabs a[href="#aanvallen"]');
+  await onlyTab('#aanvallen','article.call','.targets, .intel, [data-act=art-edit]');
+  await page.click('.wtabs a[href="#aanvallen/doelwitten"]');
+  await onlyTab('#aanvallen/doelwitten','.targets tbody tr','article.call, .intel, [data-act=art-edit]');
+  assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('href')),'#aanvallen/doelwitten','toetsenbord blijft op het tabblad');
+  await page.click('.wtabs a[href="#aanvallen/inlichtingen"]');
+  await onlyTab('#aanvallen/inlichtingen','.intel tbody tr','article.call, .targets');
+  await page.goBack();
+  await onlyTab('#aanvallen/doelwitten','.targets','.intel');
+  await page.click('#tabs a[href="#aanvallen"]');
+  await onlyTab('#aanvallen','article.call','.targets');
+  await page.click('#tabs a[href="#leden"]');
+  await onlyTab('#leden','tr[data-act=member]','#perf-title, [data-act=recruit-new]');
+  await page.click('.wtabs a[href="#leden/deelname"]');
+  await onlyTab('#leden/deelname','#perf-title','tr[data-act=member], [data-act=recruit-new]');
+  await page.click('.wtabs a[href="#leden/werving"]');
+  await onlyTab('#leden/werving','[data-act=recruit-new]','tr[data-act=member], #perf-title');
+  await page.evaluate(()=>{location.hash='aanvallen/onbekend';});
+  await page.waitForFunction(()=>document.querySelector('main .wtabs [aria-current]')?.getAttribute('href')==='#aanvallen');
+  await page.click('.wtabs a[href="#aanvallen/artefacten"]');
   await page.waitForSelector('[data-act=art-edit]');
   assert.ok(await page.locator('[data-act=art-op]').count()>=2);
   // Coalitie: chat met de partner, gedeelde oproepen, hulp aan de partner en rechten per rol.

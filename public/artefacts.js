@@ -64,7 +64,7 @@ export function installArtefacts(x) {
     const rows = all.filter(a => !filter || (filter === 'mine' ? a.assignee === S.me : a.status === filter))
       .sort((a, b) => ARTEFACT_STATUS.indexOf(a.status) - ARTEFACT_STATUS.indexOf(b.status) || ARTEFACT_SIZES.indexOf(b.size) - ARTEFACT_SIZES.indexOf(a.size));
     const nat = canCreate('artefacts') ? natars() : [];
-    return `<div class="section-title" style="margin-top:34px"><h2>${t('art.title')}</h2>${canCreate('artefacts') ? `<div class="row"><button class="btn small primary" type="button" data-act="art-paste">${t('art.paste')}</button><button class="btn small" type="button" data-act="art-new">${t('art.new')}</button></div>` : ''}</div>
+    return `<div class="section-title"><h2>${t('art.title')}</h2>${canCreate('artefacts') ? `<div class="row"><button class="btn small primary" type="button" data-act="art-paste">${t('art.paste')}</button><button class="btn small" type="button" data-act="art-new">${t('art.new')}</button></div>` : ''}</div>
       <p class="muted">${t('art.lead')}</p>
       <div class="row"><label>${t('form.status')} <select id="art-filter" data-chg="art-filter">${opt('',t('th.all'),filter)}${opt('mine',t('agenda.mine'),filter)}${ARTEFACT_STATUS.map(k=>opt(k,STATUS[k],filter)).join('')}</select></label><small>${rows.length} / ${all.length}</small></div>
       ${rows.length ? `<div class="panel" style="margin-top:12px"><div class="tbl"><table class="stack"><thead><tr><th>${t('art.one')}</th><th>${t('art.village')}</th><th>${t('art.closest')}</th><th>${t('art.who')}</th><th></th></tr></thead><tbody>${rows.map(rowHTML).join('')}</tbody></table></div></div>` : all.length ? `<p>${t('th.noResults')}</p>`
@@ -135,5 +135,5 @@ export function installArtefacts(x) {
   A['art-edit'] = el => form(doc('artefacts', el.dataset.id));
   A['art-del'] = el => remove('artefacts', doc('artefacts', el.dataset.id));
   A['art-op'] = el => { const a = doc('artefacts', el.dataset.id); if (a) opForm(null, { x: a.x, y: a.y, name: (a.name || t('art.one')).slice(0, 40) }); };
-  return { html, own };
+  return { html, own, shown: () => canCreate('artefacts') || list('artefacts').length > 0 };
 }

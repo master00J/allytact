@@ -485,8 +485,9 @@ tr.coal-row td:first-child{box-shadow:inset 3px 0 0 var(--ally)}
 
 /* Wereld en rekenhulp */
 .wtabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
-.wtabs button{padding:8px 14px;min-height:40px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:650 14px var(--sans);cursor:pointer}
-.wtabs button[aria-selected=true]{background:var(--lapis-soft);border-color:color-mix(in srgb,var(--lapis) 45%,var(--line));color:var(--lapis)}
+.wtabs :is(button,a){display:inline-flex;align-items:center;gap:7px;text-decoration:none;padding:8px 14px;min-height:40px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:650 14px var(--sans);cursor:pointer}
+.wtabs .badge{background:color-mix(in srgb,var(--ink) 14%,var(--panel));color:var(--ink);border-radius:6px}
+.wtabs :is([aria-selected=true],[aria-current]){background:var(--lapis-soft);border-color:color-mix(in srgb,var(--lapis) 45%,var(--line));color:var(--lapis)}
 .stats4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px}
 .stat{display:flex;flex-direction:column;gap:3px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 .stat-l{font-size:13px;font-weight:650;color:var(--muted)}

@@ -18,7 +18,7 @@ try {
   await page.addInitScript(()=>localStorage.setItem('allytact.lang','nl'));
   const visit = async view => {
     await page.evaluate(v=>{ location.hash=v; },view);
-    await page.waitForSelector(`#tabs [href="#${view}"][aria-current]`,{state:'attached'});
+    await page.waitForSelector(`#tabs [href="#${view.split('/')[0]}"][aria-current]`,{state:'attached'});
     assert.deepEqual(errors,[]);
   };
   const action = async (act,extra='') => page.locator(`[data-act="${act}"]${extra}`).first().click();
@@ -51,12 +51,16 @@ try {
   assert.equal(await page.inputValue('#f-kind'),'mix');
   assert.equal(await page.inputValue('#f-landing'),'');
   await page.keyboard.press('Escape');
+  await visit('aanvallen/artefacten');
   await action('art-paste');
   await page.fill('#f-text','A (70|10)\nB (80|10)\nA (70|10)');
   await page.selectOption('#art-size','uniek');
   await submit();
   await page.selectOption('#art-filter','open');
   assert.equal(await page.locator('[data-act=art-edit]').count(),3);
+  await visit('farmlijsten');
+  await action('farm-find');
+  await page.waitForFunction(()=>location.hash==='#aanvallen/doelwitten');
   await page.selectOption('[data-chg=farm-search][data-k=farm]','out');
   await page.waitForSelector('[data-act=farm-target]');
   const first = await page.locator('[data-act=farm-hide]').first().getAttribute('data-key');
@@ -66,6 +70,7 @@ try {
   await action('farm-restore');
   await submit();
   await page.waitForSelector(`[data-act=farm-hide][data-key="${first}"]`);
+  await visit('aanvallen/inlichtingen');
   await action('th-move','[data-id=verkenning]');
   await page.fill('#th-new-folder','West');
   await submit();
@@ -116,18 +121,20 @@ try {
   await visit('groepen');
   await change('finn','Fenna');
   assert.doesNotMatch(await page.innerText('main'),/Noordgroep/);
-  await visit('aanvallen');
+  await visit('aanvallen/inlichtingen');
+  assert.match(await page.innerText('.intel'),/Raven/);
   assert.doesNotMatch(await page.innerText('main'),/Voor Aurelia/);
   await visit('farmlijsten');
   assert.doesNotMatch(await page.innerText('main'),/Farms Alpha/);
-  await visit('leden');
+  await visit('leden/deelname');
+  assert.ok(await page.locator('#perf-rows tr').count());
   assert.equal(await page.locator('#perf-tab-army').count(),0);
   await change('lea','Aurelia');
   await page.click('#perf-tab-army');
   assert.ok(await page.locator('#perf-rows tr').count());
   for (const width of [1280,390,320]) {
     await page.setViewportSize({width,height:850});
-    for (const view of ['farmlijsten','aanvallen','verdediging','groepen','grondstoffen','leden']) {
+    for (const view of ['farmlijsten','aanvallen','aanvallen/inlichtingen','aanvallen/doelwitten','aanvallen/artefacten','verdediging','groepen','grondstoffen','leden','leden/deelname','leden/werving']) {
       await visit(view);
       assert.doesNotMatch(await page.innerText('main'),/\b(?:farm|th|prov|perf|plan|nav|labels|intel|tools|form|common)\.\w+|\{[a-zA-Z]+\}|NaN|undefined/);
       const overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);

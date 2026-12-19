@@ -161,7 +161,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
           <div class="legend"><span>${t('map.own')}</span><span>${t('map.allyShort')}</span><span>${t('map.enemyShort')}</span></div>
         </div>
         <div class="panel">${section(t('nav.board'),link('prikbord',t('dash.viewAll')))}${posts().length ? posts().slice(0,2).map(a => post(a,true)).join('') : canCreate('announcements') ? button('ann-new',t('dash.firstAnn'),'small') : empty(t('dash.noPosts'))}</div>
-        <div class="panel">${section(t('dash.planning'),link('agenda',t('nav.agenda')))}${next.map(i => dashboardItem({ic:i.section,href:'#'+i.section,title:i.title,sub:i.detail,small:when(i.time)})).join('') || empty(t('dash.noEvents'), t('dash.noEventsSub'))}</div>
+        <div class="panel">${section(t('dash.planning'),link('agenda',t('nav.agenda')))}${next.map(i => dashboardItem({ic:i.section,href:'#'+(i.to || i.section),title:i.title,sub:i.detail,small:when(i.time)})).join('') || empty(t('dash.noEvents'), t('dash.noEventsSub'))}</div>
         <div class="panel">${section(t('dash.goals'),link('doelen',t('dash.allGoals')))}${goalsHTML(true)}</div>
         <div class="panel">${section(s.founded?t('dash.founded'):t('dash.founding'),link('doelen',t('dash.allSteps')))}${stepsHTML(true)}</div>
       </div>
@@ -226,7 +226,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     for (const task of list('tasks')) if (task.due && !task.done && participants('tasks',task).no.length) put('prikbord',task.id,byDate(task.due),task.title,task.assignee==='iedereen'?t('board.everyone'):mname(task.assignee),personalTasks.has(task.id));
     for (const p of list('polls')) if (p.deadline && !p.closed) put('overleg',p.id,p.deadline,t('agenda.voteCloses'),p.title,!mine('polls',p));
     for (const d of list('diplo')) if (d.review) put('diplomatie',d.id,byDate(d.review),t('agenda.reviewTreaty',{tag:d.tag}),d.contact || d.name,['leider','diplomaat'].includes(role()));
-    for (const r of list('recruits')) if (r.followup && !['ja','nee'].includes(r.status)) put('leden',r.id,byDate(r.followup),t('agenda.contact',{name:r.name}),t('agenda.recruit'),(r.owner || r.by)===S.me);
+    for (const r of list('recruits')) if (r.followup && !['ja','nee'].includes(r.status)) put('leden',r.id,byDate(r.followup),t('agenda.contact',{name:r.name}),t('agenda.recruit'),(r.owner || r.by)===S.me,{to:'leden/werving'});
     for (const g of list('goals')) if (g.deadline) put('doelen',g.id,byDate(g.deadline),g.title,t('agenda.growthGoal'),role()==='leider');
     return items.sort((a,b) => a.time-b.time);
   }
@@ -271,7 +271,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
         return date+`<div class="schedule-item">
           <div class="num"><b>${C.fmtClock(i.time,tz())}</b><small>${i.end ? t('until',{when:esc(when(i.end))}) : cd(i.time,t('agenda.over'))}</small></div>
           <div><div class="row">${icon(i.section)}<b>${esc(i.title)}</b></div><p class="muted small">${esc(i.detail)}</p>${i.event ? eventActions(i.event) : ''}</div>
-          ${!i.event ? link(i.section,t('agenda.open')) : ''}</div>`;
+          ${!i.event ? link(i.to || i.section,t('agenda.open')) : ''}</div>`;
       }).join('') || empty(t('agenda.empty'),t('agenda.emptySub'))}</div>
     </div></section>`;
   };
@@ -621,7 +621,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
         if (!v && fd.xy.trim()) throw new Error(t('err.coords'));
         const data = {name:fd.name.trim(),x:v?.x??null,y:v?.y??null,note:fd.note,owner:fd.owner,followup:fd.followup};
         if (d) await patch('recruits',d,data,true); else await add('recruits',{...data,status:'benaderen'},null,true);
-        location.hash='leden';
+        location.hash='leden/werving';
       }});
   }
   A['recruit-new'] = () => recruitForm();

@@ -37,7 +37,7 @@ const sync = async p => {
 };
 async function visit(p,section) {
   await p.goto(base+'/#'+section);
-  await p.waitForSelector('#tabs a[href="#'+section+'"][aria-current]',{state:'attached'});
+  await p.waitForSelector('#tabs a[href="#'+section.split('/')[0]+'"][aria-current]',{state:'attached'});
 }
 async function submit(p) {
   await p.click('#dlg-form [type="submit"]');
@@ -229,7 +229,7 @@ try {
   await click(b,'req-done');
   await b.getByText('Geen open verzoeken').waitFor();
   console.log('  ok  Grondstoffen van aanvraag tot ontvangst');
-  await visit(a,'leden');
+  await visit(a,'leden/werving');
   await click(a,'recruit-new');
   await fill(a,'name','Noor');
   await fill(a,'xy','17|-5');

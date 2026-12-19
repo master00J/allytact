@@ -383,6 +383,17 @@ const VIEW_KEYS = [
   ['groepen','nav.plans'],['farmlijsten','nav.farms'],
   ['leden','nav.members'],['grondstoffen','nav.resources'],['diplomatie','nav.diplo'],['coalitie','nav.coalition'],['doelen','nav.goals'],['rapport','nav.report'],['discord','nav.discord'],['beheer','nav.log']
 ];
+// Tabbladen binnen een pagina, met een eigen adres zoals #aanvallen/doelwitten. Zonder
+// tabblad in het adres opent het eerste. Elke rij: [naam, label, aantal open zaken?].
+const PAGE_TABS = {
+  aanvallen: () => [['operaties', t('tab.ops'), openOps().length], ['inlichtingen', t('intel.title')], ['doelwitten', t('tab.targets')], ...(ART.shown() ? [['artefacten', t('art.title')]] : [])],
+  leden: () => [['lijst', t('tab.roster'), role() === 'leider' ? pending().length : 0], ['deelname', t('tab.part')], ['werving', t('mem.recruit')]]
+};
+const pageTab = view => { const tabs = PAGE_TABS[view](); return (tabs.find(([k]) => k === S.tab) || tabs[0])[0]; };
+function tabNav(view, label) {
+  const on = pageTab(view);
+  return `<nav class="wtabs" aria-label="${label}">${PAGE_TABS[view]().map(([k, l, n], i) => `<a href="#${view}${i ? '/' + k : ''}"${k === on ? ' aria-current="page"' : ''}>${l}${n ? ` <span class="badge" aria-label="${t('count.openBadge', { n })}">${n}</span>` : ''}</a>`).join('')}</nav>`;
+}
 const VIEWS = () => VIEW_KEYS.map(([k, key]) => [k, t(key)]);
 // Kopjes in het menu: hoofdkwartier, operaties en alliantie beginnen bij deze pagina's.
 const NAV_GROUPS = { overzicht: 'nav.hqGroup', verdediging: 'nav.opsGroup', leden: 'nav.allyGroup' };
@@ -576,19 +587,26 @@ function callHTML(d) {
 }
 
 // ---------- aanvallen ----------
-V.aanvallen = () => {
-  const open = openOps();
-  const past = list('ops').filter(o => !open.some(x => x.id === o.id)).sort((a, b) => b.landing - a.landing).slice(0, 10);
-  return `<section class="band"><div class="wrap">
-    <div class="head"><h1>${t('nav.attacks')}</h1>${canCreate('ops') ? `<button class="btn primary" type="button" data-act="op-new">${icon('plus')}${t('quick.op')}</button>` : ''}
-    <button type="button" class="btn" data-act="ts-advice">${t('coord.ts')}</button>${COORD.exportsButton()}
-    <p>${t('op.lead')}</p></div>
-    <div class="stack-sm">${open.length ? open.map(opHTML).join('') : `<div class="empty"><b>${t('op.emptyH')}</b>${canCreate('ops') ? t('op.emptyLead') : t('op.emptyWait')}</div>`}</div>
+const ATTACK_TABS = {
+  operaties() {
+    const open = openOps();
+    const past = list('ops').filter(o => !open.some(x => x.id === o.id)).sort((a, b) => b.landing - a.landing).slice(0, 10);
+    return `<div class="stack-sm">${open.length ? open.map(opHTML).join('') : `<div class="empty"><b>${t('op.emptyH')}</b>${canCreate('ops') ? t('op.emptyLead') : t('op.emptyWait')}</div>`}</div>
     ${past.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('op.past', { n: past.length })}</summary><div class="stack-sm" style="margin-top:12px">${past.map(opHTML).join('')}</div></details>` : ''}
-    ${CO.partnerSection('op')}
-    <div class="panel intel" style="margin-top:22px">${intelHTML()}</div>
-    <div class="panel targets" style="margin-top:22px">${targetsHTML()}</div>
-    ${ART.html()}
+    ${CO.partnerSection('op')}`;
+  },
+  inlichtingen: () => `<div class="panel intel">${intelHTML()}</div>`,
+  doelwitten: () => `<div class="panel targets">${targetsHTML()}</div>`,
+  artefacten: () => ART.html()
+};
+V.aanvallen = () => {
+  const tab = pageTab('aanvallen'), ops = tab === 'operaties';
+  return `<section class="band"><div class="wrap">
+    <div class="head"><h1>${t('nav.attacks')}</h1>${ops && canCreate('ops') ? `<button class="btn primary" type="button" data-act="op-new">${icon('plus')}${t('quick.op')}</button>` : ''}
+    ${ops ? `<button type="button" class="btn" data-act="ts-advice">${t('coord.ts')}</button>` : ''}${COORD.exportsButton()}
+    ${ops ? `<p>${t('op.lead')}</p>` : ''}</div>
+    ${tabNav('aanvallen', t('nav.attacks'))}
+    ${ATTACK_TABS[tab]()}
   </div></section>`;
 };
 
@@ -1440,24 +1458,27 @@ function mountMaps() {
 
 // ---------- leden ----------
 V.leden = () => {
+  const tab = pageTab('leden');
+  return `<section class="band"><div class="wrap">
+    <div class="head"><h1>${t('nav.members')}</h1>${tab === 'lijst' ? `<p>${t('mem.lead')}</p>` : ''}</div>
+    ${tabNav('leden', t('nav.members'))}
+    ${tab === 'deelname' ? PERF.membersPanel() : tab === 'werving' ? recruitHTML() : rosterHTML()}
+  </div></section>`;
+};
+function rosterHTML() {
   const ms = members(), waiting = role() === 'leider' ? pending() : [];
   const s = settings();
   const inGame = s.aid && S.idx && S.idx.byAid.get(Number(s.aid));
   const missing = inGame ? [...inGame.players].filter(uid => !list('members').some(m => Number(m.uid) === uid)).map(uid => S.idx.byUid.get(uid)) : [];
-  return `<section class="band"><div class="wrap">
-    <div class="head"><h1>${t('nav.members')}</h1><p>${t('mem.lead')}</p></div>
-    ${PERF.membersPanel()}
-    ${T.memberTools()}
+  return `${T.memberTools()}
     ${waiting.length ? `<div class="panel" style="margin-bottom:18px"><h3>${t('mem.waitAdmit')}</h3>${waiting.map(m => { const p = m.uid && S.idx ? S.idx.byUid.get(Number(m.uid)) : null; return `<div class="task"><span>${avatar(m.name)}</span><span><b>${esc(m.name)}</b><small>${p ? t('mem.popLine', { tribe: tribeLabel(p.tid), pop: N(p.pop), n: p.villages.length, word: tn(p.villages.length, 'common.villageOne', 'common.villagesWord') }) + (p.tag ? t('mem.nowIn', { tag: esc(p.tag) }) : '') : t('mem.notOnMap')}</small></span><span class="row"><button class="btn primary small" type="button" data-act="approve" data-id="${m.id}">${t('action.admit')}</button><button class="btn small quiet" type="button" data-act="reject" data-id="${m.id}">${t('action.refuse')}</button></span></div>`; }).join('')}</div>` : ''}
     <div class="panel"><div class="tbl"><table class="stack"><thead><tr><th>${t('mem.csvPlayer')}</th><th>${t('form.role')}</th><th>${t('form.tribe')}</th><th class="r">${t('mem.csvVillages')}</th><th class="r">${t('form.pop')}</th><th>${t('mem.inGame')}</th><th>${t('form.inTool')}</th><th>${t('form.status')}</th></tr></thead>
     <tbody>${ms.map(m => `<tr class="click${m.id === S.me ? ' mine' : ''}" data-act="member" data-id="${m.id}" tabindex="0"><td><div class="who">${avatar(m.name)}<span>${esc(m.name)}${m.managed ? `<br><span class="tag dim">${t('common.managed')}</span>` : m.uid ? '' : `<br><span class="muted small">${t('common.noMapLink')}</span>`}</span></div></td>
       <td><span class="tag ${m.role === 'leider' ? 'role-leider' : ''}">${esc(roleLabel(m.role) || t('roles.lid'))}</span></td><td>${tribeBadge(m.tribe)}</td>
       <td class="r num">${m.vills.length || '–'}</td><td class="r num">${m.pop ? N(m.pop) : '–'}</td><td>${m.uid ? activityTag(m.g) : '–'}</td><td>${esc(ago(m.lastSeen))}</td>
       <td>${esc(STATUS[m.status] || t('status.actief'))}${m.activeHours ? `<br><span class="muted small">${esc(m.activeHours)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div></div>
-    ${missing.length ? `<div class="panel" style="margin-top:18px"><h3>${t('mem.inAllyNotTool')}</h3><p class="muted small">${t('mem.sendCode')}</p><p style="margin-top:8px">${missing.filter(Boolean).map(p => `<span class="tag" style="margin:3px">${esc(p.player)}</span>`).join('')}</p></div>` : ''}
-  </div></section>
-  <section class="band alt"><div class="wrap">${recruitHTML()}</div></section>`;
-};
+    ${missing.length ? `<div class="panel" style="margin-top:18px"><h3>${t('mem.inAllyNotTool')}</h3><p class="muted small">${t('mem.sendCode')}</p><p style="margin-top:8px">${missing.filter(Boolean).map(p => `<span class="tag" style="margin:3px">${esc(p.player)}</span>`).join('')}</p></div>` : ''}`;
+}
 
 function recruitHTML() {
   const c = center(), R = S.radius;
@@ -2617,11 +2638,14 @@ $('#main').addEventListener('focusout', () => setTimeout(() => {
 }, 0));
 
 function route() {
-  const h = location.hash.replace('#', '');
+  const [h, tab = ''] = location.hash.replace('#', '').split('/');
+  const fromTab = !!document.activeElement?.closest?.('.wtabs');
   S.view = VIEW_KEYS.some(([k]) => k === h) ? h : 'overzicht';
+  S.tab = tab;
   if (S.view !== 'kaart') S.map.big = false;
   $('#menu').hidden = true;
   render();
+  if (fromTab) $('.wtabs [aria-current]')?.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   if (CLOUD && !DEMO && S.booted) sync();
   if (S.booted && ['coalitie','verdediging','aanvallen'].includes(S.view)) CO.load();
