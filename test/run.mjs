@@ -122,7 +122,7 @@ await t('eigen portret voor elke eenheid van elk volk', () => {
   assert.deepEqual(C.findUnit('Ram', 3), { tribe: 3, i: 6 });
   assert.deepEqual(C.findUnit('druideruiter'), { tribe: 3, i: 4 });
   assert.equal(C.findUnit('Eigen snelheid', 1), null);
-  assert.match(Art.unitArt(2, 'hero'), /<use href="#ua2-h"\/>/);
+  assert.match(Art.unitArt(2, 'hero'), /class="unit-art ua2-h"/);
 });
 await t('eenheidskenmerken en eigen iconen', async () => {
   const I = await import('../public/i18n.js');

@@ -682,33 +682,25 @@ export function unitArtSVG(tribe, slot, size = 64) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}"><defs>${a.defs}</defs>${a.inner}</svg>`;
 }
 
-export function unitArtSymbol(tribe, slot) {
-  const a = built(tribe, slot);
-  return `<symbol id="${a.id}" viewBox="0 0 64 64"><defs>${a.defs}</defs>${a.inner}</symbol>`;
-}
-
-// In de browser staat elke tekening één keer in een verborgen sprite. Elk gebruik verwijst ernaar.
+// In de browser staat elke tekening één keer als achtergrondafbeelding in een stylesheet. De browser
+// tekent hem dan één keer, ook als een troepenlijst hetzelfde portret honderden keren toont.
 const placed = new Set();
 function place(tribe, slot) {
   const id = unitArtId(tribe, slot);
   if (placed.has(id) || typeof document === 'undefined') return id;
-  let sprite = document.getElementById('unit-sprite');
-  if (!sprite) {
-    sprite = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    sprite.id = 'unit-sprite';
-    sprite.setAttribute('aria-hidden', 'true');
-    sprite.setAttribute('focusable', 'false');
-    sprite.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
-    document.body.prepend(sprite);
+  let style = document.getElementById('unit-images');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'unit-images';
+    document.head.append(style);
   }
-  if (!sprite.querySelector('#' + id)) sprite.insertAdjacentHTML('beforeend', unitArtSymbol(tribe, slot));
+  style.sheet.insertRule(`.${id}{background:center/contain no-repeat url("data:image/svg+xml,${encodeURIComponent(unitArtSVG(tribe, slot))}")}`, style.sheet.cssRules.length);
   placed.add(id);
   return id;
 }
 
 export function unitArt(tribe, slot, cls = 'unit-art') {
-  const id = place(tribe, slot);
-  return `<svg class="${cls}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#${id}"/></svg>`;
+  return `<span class="${cls} ${place(tribe, slot)}" aria-hidden="true"></span>`;
 }
 
 export const ART_TRIBES = [1, 2, 3, 6, 7, 8, 9];
