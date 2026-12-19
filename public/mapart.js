@@ -147,6 +147,36 @@ export function hutMarkup(rows, box, id) {
   return out.join('');
 }
 
+// Dorpen op afstand: vlakjes, per kleur samengevoegd tot één pad. Een volle wereld telt ruim
+// vijftienduizend dorpen; losse elementen maken het overzicht en de kaart traag. Elke rij:
+// {x, y, cls, size, cap}. Kapitalen krijgen een ring. Eigen en gemarkeerde dorpen liggen bovenop.
+// plain tekent rechte hoeken: ver uitgezoomd zie je geen ronding, en slepen blijft vloeiend.
+const layer = cls => / hi\b/.test(cls) ? 3 : /\b(me|mine)\b/.test(cls) ? 2 : /^ours\b/.test(cls) ? 1 : 0;
+const shapes = new Map();
+function square(size, plain) {
+  const key = size + (plain ? 'p' : '');
+  if (!shapes.has(key)) {
+    const r = plain ? 0 : f2(Math.min(0.28, size * 0.32)), q = f2(size - 2 * r);
+    shapes.set(key, { dx: f2(r - size / 2), dy: size / 2, d: plain ? `h${q}v${q}h-${q}z` : `h${q}a${r} ${r} 0 0 1 ${r} ${r}v${q}a${r} ${r} 0 0 1-${r} ${r}h-${q}a${r} ${r} 0 0 1-${r}-${r}v-${q}a${r} ${r} 0 0 1 ${r}-${r}z` });
+  }
+  return shapes.get(key);
+}
+export function markMarkup(rows, box, { squares = true, rings = true, plain = false } = {}) {
+  const paths = new Map();
+  let caps = '';
+  for (const v of rows) {
+    if (v.x < box.x0 || v.x > box.x1 || v.y < box.y0 || v.y > box.y1) continue;
+    if (squares) {
+      const s = square(v.size, plain);
+      const list = paths.get(v.cls) || paths.set(v.cls, []).get(v.cls);
+      list.push(`M${f2(v.x + s.dx)} ${f2(-v.y - s.dy)}${s.d}`);
+    }
+    if (rings && v.cap) { const r = f2(v.size * 0.78); caps += `M${f2(v.x - r)} ${-v.y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0-${2 * r} 0`; }
+  }
+  return (caps ? `<path class="cap" d="${caps}"/>` : '') +
+    [...paths].sort((a, b) => layer(a[0]) - layer(b[0])).map(([cls, d]) => `<path class="v ${cls}" d="${d.join('')}"/>`).join('');
+}
+
 // Getallen langs de linialen: elke zoveel velden een getal, minstens ~32 pixels uit elkaar.
 export function rulerTicks({ cx, cy, span }, w, h) {
   const px = w / span, sy = span * h / w;

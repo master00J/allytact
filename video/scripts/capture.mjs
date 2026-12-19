@@ -36,7 +36,7 @@ try {
       await page.screenshot({ path: out + view + '.png' });
     }
     await page.evaluate(() => { location.hash = 'kaart'; });
-    await page.waitForSelector('#map-full .v', { state: 'attached' });
+    await page.waitForSelector('#map-full :is(.v,.hut)', { state: 'attached' });
     for (const mode of ['rel', 'ally', 'act', 'tribe']) {
       await page.selectOption('[data-chg=map-mode]', mode);
       await page.waitForTimeout(600);

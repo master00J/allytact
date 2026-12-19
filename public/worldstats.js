@@ -2,6 +2,29 @@
 // Rekent alleen; de weergave staat in worldview.js. Gedeeld door het dashboard en de tests.
 import { dist } from './calc.js';
 
+// Zoektabellen op vak, speler, alliantie en naam. Een rij van de dagkaart: [x, y, volk, dorp-id, dorp,
+// speler-id, speler, alliantie-id, tag, inwoners, hoofddorp, regio?, punten?]. Regio en punten staan
+// alleen op speciale werelden in de kaart.
+export function indexWorld(w) {
+  const byUid = new Map(), byXY = new Map(), byAid = new Map(), byName = new Map();
+  for (const [x, y, tid, vid, name, uid, player, aid, tag, pop, cap, region, vp] of w.villages) {
+    const v = { x, y, tid, vid, name, uid, player, aid, tag, pop, cap };
+    if (region) { v.region = region; v.vp = Number(vp) || 0; }
+    byXY.set(x + '|' + y, v);
+    let p = byUid.get(uid);
+    if (!p) { p = { uid, player, tid, aid, tag, pop: 0, villages: [] }; byUid.set(uid, p); byName.set(String(player).toLowerCase(), p); }
+    p.pop += pop;
+    p.villages.push(v);
+    if (cap) p.cap = v;
+    if (aid) {
+      let al = byAid.get(aid);
+      if (!al) { al = { aid, tag, pop: 0, players: new Set(), villages: [] }; byAid.set(aid, al); }
+      al.pop += pop; al.players.add(uid); al.villages.push(v);
+    }
+  }
+  return { byUid, byXY, byAid, byName };
+}
+
 const sum = (xs, f) => xs.reduce((n, x) => n + f(x), 0);
 
 // Wereldtotalen van vandaag (zonder Nataren) met het verschil tot gisteren en een week terug.

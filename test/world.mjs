@@ -2,27 +2,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseMapSql, worldTotals, recordHistory, worldHistory } from '../world.mjs';
-import { worldNow, worldTrend, delta, allyRows, conquestList, conquestTotals, allyProfile, watchEvents, regionRows } from '../public/worldstats.js';
+import { indexWorld, worldNow, worldTrend, delta, allyRows, conquestList, conquestTotals, allyProfile, watchEvents, regionRows } from '../public/worldstats.js';
 import { levelCost, upgradeCost, resSum, cpNeeded, cpPlan, cropPlan, cropProduction, counterPlan, FIELD_PROD } from '../public/tools.js';
 import { parseArtefacts } from '../public/artefacts.js';
-import { hutSize, hutMarkup, mapDefs, rulerTicks, villageIcon } from '../public/mapart.js';
+import { hutSize, hutMarkup, markMarkup, mapDefs, rulerTicks, villageIcon } from '../public/mapart.js';
 import { MAP_TRIBES, matches } from '../public/mapview.js';
 import { emptyState, addPlayer, put, member, writeState } from '../cloud/workspace.mjs';
 
 // Dagkaartrij: [x, y, volk, dorp-id, dorp, uid, speler, aid, tag, inwoners, hoofddorp, (regio, punten)]
 const V = (x, y, uid, aid, pop, extra = []) => [x, y, 1, x * 1000 + y, 'D' + x + '_' + y, uid, 'P' + uid, aid, aid ? 'T' + aid : '', pop, 0, ...extra];
-function index(villages) {
-  const byUid = new Map(), byXY = new Map(), byAid = new Map(), byName = new Map();
-  for (const [x, y, tid, vid, name, uid, player, aid, tag, pop, cap, region, vp] of villages) {
-    const v = { x, y, tid, vid, name, uid, player, aid, tag, pop, cap, region, vp };
-    byXY.set(x + '|' + y, v);
-    let p = byUid.get(uid);
-    if (!p) { p = { uid, player, tid, aid, tag, pop: 0, villages: [] }; byUid.set(uid, p); byName.set(player.toLowerCase(), p); }
-    p.pop += pop; p.villages.push(v);
-    if (aid) { let a = byAid.get(aid); if (!a) { a = { aid, tag, pop: 0, players: new Set(), villages: [] }; byAid.set(aid, a); } a.pop += pop; a.players.add(uid); a.villages.push(v); }
-  }
-  return { byUid, byXY, byAid, byName };
-}
+// Dezelfde index als het dashboard gebruikt.
+const index = villages => indexWorld({ villages });
 
 test('map.sql: regio en punten alleen als de wereld ze heeft', () => {
   const sql = [
@@ -194,4 +184,26 @@ test('Volglijst en artefacten: wie mag wat, één keer per speler of dorp', () =
   assert.throws(() => w(lead, [{ op: 'set', col: 'artefacts', id: 'a3', data: { ...art, x: 1, size: 'reus' } }]), /grootte/);
   assert.throws(() => w(lead, [{ op: 'set', col: 'artefacts', id: 'a4', data: { ...art, x: 2, assignee: 'onbekend' } }]), /lid/);
   assert.equal(state.docs.artefacts.a1.data.status, 'open');
+});
+
+test('Regio’s: van map.sql tot de regiopagina, met dezelfde index als het dashboard', () => {
+  const sql = [
+    "INSERT INTO `x_world` VALUES (1,10,-5,1,501,'Roma',7,'Aurelia',3,'LEG',540,'Gallia Belgica',TRUE,FALSE,FALSE,700);",
+    "INSERT INTO `x_world` VALUES (2,11,-5,2,502,'Noord',8,'Max',4,'RAV',300,'Gallia Belgica',FALSE,FALSE,FALSE,1200);"
+  ].join('\n');
+  const [row] = regionRows(indexWorld({ villages: parseMapSql(sql) }), 3);
+  assert.deepEqual([row.name, row.pop, row.vp, row.rank], ['Gallia Belgica', 840, 1900, 1]);
+  assert.equal('region' in indexWorld({ villages: [V(0, 0, 1, 10, 500)] }).byXY.get('0|0'), false);
+});
+
+test('Kaart op afstand: een volle wereld wordt een handvol paden, met eigen dorpen bovenop', () => {
+  const rows = Array.from({ length: 16000 }, (_, i) => ({ x: i % 401 - 200, y: Math.floor(i / 401) - 20, size: 0.84, cls: i === 5 ? 'me' : ['other', 'ally', 'enemy'][i % 3], cap: i % 50 === 0 }));
+  const world = { x0: -200, x1: 200, y0: -200, y1: 200 };
+  const svg = markMarkup(rows, world);
+  assert.equal(svg.match(/<path/g).length, 5, 'vier kleuren en één pad voor de ringen');
+  assert.equal(svg.match(/M/g).length, 16000 + 320, 'elk dorp en elke kapitaal staat erop');
+  assert.ok(svg.lastIndexOf('class="v me"') > svg.lastIndexOf('class="v enemy"'));
+  assert.equal(markMarkup(rows, { x0: 500, x1: 600, y0: 0, y1: 1 }), '');
+  assert.doesNotMatch(markMarkup(rows, world, { squares: false }), /class="v/);
+  assert.doesNotMatch(markMarkup(rows, world, { rings: false, plain: true }), /d="[^"]*a/, 'ver uitgezoomd zonder ronde hoeken');
 });

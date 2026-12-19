@@ -16,7 +16,8 @@ import { installThreats } from './threatview.js';
 import { unitArt } from './unit-art.js';
 import { findTargets, TARGET_KINDS } from './insights.js';
 import { MAP_MODES, ACTIVITY, MAP_TRIBES, allyColors, villageClass, villageSize, shown as mapShown, matches, viewStats, placeChanges, forceKind, TROOP_STALE_MS } from './mapview.js';
-import { mapDefs, hutMarkup, villageIcon, rulerTicks, NEAR_PX } from './mapart.js';
+import { mapDefs, hutMarkup, markMarkup, villageIcon, rulerTicks, NEAR_PX } from './mapart.js';
+import { indexWorld } from './worldstats.js';
 import { t, tn, onLang, setLang, langPicker, labeled, tribeLabel, roleLabel, applyDom, serverText, numberLocale } from './i18n.js';
 const CLOUD = globalThis.allytact;
 const DEMO = /^\/demo(\/|$)/.test(location.pathname);
@@ -162,7 +163,7 @@ function marketBtn(p, x, y) {
 const unitFields = (counts, hero) => ({ ...Object.fromEntries(counts.map((n, i) => ['u' + (i + 1), n]).filter(([, n]) => n > 0)), ...(hero ? { hero: 1 } : {}) });
 const initials = n => String(n || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 const hue = n => { let h = 0; for (const ch of String(n)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
-const avatar = n => `<span class="av" style="background:hsl(${hue(n)} 42% 38%)">${esc(initials(n))}</span>`;
+const avatar = n => `<span class="av" style="background:hsl(${hue(n)} 42% 33%)">${esc(initials(n))}</span>`;
 function ago(ms) {
   if (!ms) return '–';
   const s = (Date.now() - ms) / 1000;
@@ -291,26 +292,6 @@ async function loadWorld(refresh) {
   }
   S.loadingWorld=false;
   if (S.booted) rerender();
-}
-
-function indexWorld(w) {
-  const byUid = new Map(), byXY = new Map(), byAid = new Map(), byName = new Map();
-  for (const a of w.villages) {
-    const [x, y, tid, vid, name, uid, player, aid, tag, pop, cap] = a;
-    const v = { x, y, tid, vid, name, uid, player, aid, tag, pop, cap };
-    byXY.set(x + '|' + y, v);
-    let p = byUid.get(uid);
-    if (!p) { p = { uid, player, tid, aid, tag, pop: 0, villages: [] }; byUid.set(uid, p); byName.set(String(player).toLowerCase(), p); }
-    p.pop += pop;
-    p.villages.push(v);
-    if (cap) p.cap = v;
-    if (aid) {
-      let al = byAid.get(aid);
-      if (!al) { al = { aid, tag, pop: 0, players: new Set(), villages: [] }; byAid.set(aid, al); }
-      al.pop += pop; al.players.add(uid); al.villages.push(v);
-    }
-  }
-  return { byUid, byXY, byAid, byName };
 }
 
 function fillDatalists() {
@@ -801,10 +782,10 @@ function mapBox(kind) {
   return `<div class="mapwrap${full ? ' full' : ''}"><svg class="map${full ? '' : ' static'}" id="map-${kind}" role="img" aria-label="${t('map.aria')}"${full ? ` tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - Escape c"` : ''}></svg>
     ${full ? `<div class="mapctl"><button type="button" data-act="zoom" data-d="-1" aria-label="${t('map.zoomIn')}">${icon('plus')}</button><button type="button" data-act="zoom" data-d="1" aria-label="${t('map.zoomOut')}">${icon('min')}</button><button type="button" data-act="map-me" aria-label="${t('map.toMine')}">${icon('mij')}</button><button type="button" data-act="map-png" aria-label="${t('map.png')}" title="${t('map.png')}">${icon('download')}</button><button type="button" data-act="map-full" aria-label="${t('map.fullscreen')}" title="${t('map.fullscreen')}">${icon('scherm')}</button></div>
     <div class="ruler rx" aria-hidden="true"></div><div class="ruler ry" aria-hidden="true"></div><div class="ruler rc" aria-hidden="true"></div>
-    <div class="maptip" role="status" hidden></div>
     <form class="mapjump" data-form="map-xy" aria-label="${t('map.jump')}"><label>X <input name="x" type="number" min="-200" max="200" step="1" inputmode="numeric" required></label><label>Y <input name="y" type="number" min="-200" max="200" step="1" inputmode="numeric" required></label><button type="submit">${t('map.jumpGo')}</button></form>
     <div class="maphud" aria-hidden="true"><div class="compass"><b>${esc(t('map.north'))}</b></div><div class="map-scale"><i data-map-bar></i><span data-map-scale></span></div></div>
     <div class="minimap" hidden><svg id="map-nav" role="img" aria-label="${t('map.minimap')}" viewBox="-200.5 -200.5 401 401"></svg></div>` : ''}
+    <div class="maptip" role="status" hidden></div>
     <div class="mapinfo" id="mapinfo-${kind}">${S.world ? '' : S.worldError ? t('map.local') : t('common.loading')}</div></div>`;
 }
 
@@ -1042,12 +1023,6 @@ function allyTags(rel, filter) {
   }
   return out;
 }
-function villageMark(v, cls, s, title) {
-  const rx = Math.min(0.28, s * 0.32);
-  const multi = v.uid && (S.idx?.byUid.get(v.uid)?.villages.length || 0) > 1;
-  const ring = v.cap && multi ? `<circle class="cap" cx="${v.x}" cy="${-v.y}" r="${s * 0.78}"/>` : '';
-  return `${ring}<rect class="v ${cls}${v.cap && multi ? ' capv' : ''}" x="${v.x - s / 2}" y="${-v.y - s / 2}" width="${s}" height="${s}" rx="${rx}">${title ? `<title>${title}</title>` : ''}</rect>`;
-}
 function hoodHTML(x, y) {
   const look = { mode: S.map.mode, colors: mapColors(), growth: mapGrowth() };
   const rel = relations();
@@ -1061,10 +1036,11 @@ function hoodHTML(x, y) {
   }
   return `<div class="hood" role="group" aria-label="${t('map.hood')}">${cells.join('')}</div>`;
 }
-const hutRows = {};
+// Dorpen per kaart. drawVillages tekent alleen wat in en rond het beeld ligt.
+const villageRows = {};
 function mapContent(rel, kind) {
-  const out = [mapGround(kind)], L = S.map.layers, full = kind === 'full', huts = [];
-  hutRows[kind] = huts;
+  const out = [mapGround(kind)], L = S.map.layers, full = kind === 'full', rows = [];
+  villageRows[kind] = rows;
   // De volledige kaart volgt kleurmodus, filters en markering; de kleine kaart toont altijd relaties.
   const look = full ? { mode: S.map.mode, colors: mapColors(), growth: mapGrowth() } : null;
   const filter = full ? mapFilter() : null, focus = full ? S.map.focus : null;
@@ -1076,11 +1052,9 @@ function mapContent(rel, kind) {
     for (const v of S.idx.byXY.values()) {
       const r = rel(v);
       if (filter && !mapShown(v, r, filter)) continue;
-      const s = villageSize(v.pop);
       const hit = focus && matches(v, focus);
       const cls = (look ? villageClass(v, r, look) : r) + (focus ? hit ? ' hi' : ' fade' : '');
-      out.push(villageMark(v, cls, s, full ? '' : `${esc(v.player)}${v.tag ? ' [' + esc(v.tag) + ']' : ''} · ${esc(v.name)} ${xy(v.x,v.y)} · ${N(v.pop)}`));
-      huts.push({ x: v.x, y: v.y, pop: v.pop, tid: v.tid, cls });
+      rows.push({ x: v.x, y: v.y, pop: v.pop, tid: v.tid, cls, size: villageSize(v.pop), cap: v.cap && (!focus || hit) && S.idx.byUid.get(v.uid)?.villages.length > 1 });
       if (r === 'me' || r === 'ours') labels.push(`<text class="lbl ours" data-owner="${esc(v.uid)}" data-order="${(r==='me'?0:3)+(v.cap?0:1)}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(v.player)}</text>`);
       else if (hit && focus.type !== 'tribe') labels.push(`<text class="lbl" data-owner="${esc(v.uid)}" data-order="${v.cap ? 3 : 4}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(v.player)}</text>`);
     }
@@ -1093,12 +1067,11 @@ function mapContent(rel, kind) {
       const r = m.id === S.me ? 'me' : 'ours';
       let cls = look ? villageClass({ tid, uid: m.uid }, r, look) : r;
       if (focus?.type === 'tribe') cls += tid === focus.tid ? ' hi' : ' fade';
-      out.push(villageMark(v, cls, 0.8));
-      huts.push({ x: v.x, y: v.y, pop: 0, tid, cls });
+      rows.push({ x: v.x, y: v.y, pop: 0, tid, cls, size: 0.8 });
       labels.push(`<text class="lbl ours" data-owner="${esc(m.uid || m.id)}" data-order="${m.id===S.me?0:3}" x="${v.x}" y="${-v.y}" text-anchor="middle">${esc(m.name)}</text>`);
     }
   }
-  out.push(`<g class="huts" data-huts></g>`);
+  out.push('<g data-marks></g><g class="huts" data-huts></g>');
   if (L.claims || !full) for (const c of list('claims')) {
     out.push(`<rect class="claim" x="${c.x - 0.5}" y="${-c.y - 0.5}" width="1" height="1"/>`);
     labels.push(`<text class="lbl" data-order="5" x="${c.x}" y="${-c.y}" text-anchor="middle">${esc(c.for ? initials(mname(c.for)) : t('common.free'))}</text>`);
@@ -1287,39 +1260,34 @@ function mountMaps() {
       if (!S.idx) box.hidden = true;
       else {
         box.hidden = false;
-        const dots = [];
-        const rel = relations();
-        for (const v of S.idx.byXY.values()) {
-          const r = rel(v);
-          if (r === 'other') continue;
-          dots.push(`<rect class="v ${r}" x="${v.x - 0.9}" y="${-v.y - 0.9}" width="1.8" height="1.8" rx=".35"/>`);
-        }
-        nav.innerHTML = `<rect class="nav-land" x="-200.5" y="-200.5" width="401" height="401"/>${dots.join('')}<rect id="map-nav-view" class="nav-view"/>`;
+        const dots = [], rel = relations();
+        for (const v of S.idx.byXY.values()) { const cls = rel(v); if (cls !== 'other') dots.push({ x: v.x, y: v.y, cls, size: 1.8 }); }
+        nav.innerHTML = `<rect class="nav-land" x="-200.5" y="-200.5" width="401" height="401"/>${markMarkup(dots, { x0: -200, x1: 200, y0: -200, y1: 200 }, { plain: true })}<rect id="map-nav-view" class="nav-view"/>`;
       }
     }
-    let statsTimer, hutBox = null;
-    const wrap = svg.parentElement, huts = svg.querySelector('[data-huts]');
+    let statsTimer, drawn = null;
+    const wrap = svg.parentElement, huts = svg.querySelector('[data-huts]'), marks = svg.querySelector('[data-marks]');
     const rulers = kind === 'full' ? [wrap.querySelector('.ruler.rx'), wrap.querySelector('.ruler.ry')] : null;
     const jump = kind === 'full' ? wrap.querySelector('.mapjump') : null;
-    // Dichtbij: huizen voor de dorpen in en rond het beeld. Pas opnieuw tekenen als het beeld buiten die rand komt.
-    const drawHuts = (w, h, near) => {
-      if (!huts) return;
-      if (!near) { if (hutBox) { huts.innerHTML = ''; hutBox = null; } return; }
-      const sx = st.span, sy = st.span * h / w;
+    // Dorpen in en rond het beeld: dichtbij als huizen, verder weg als vlakjes. Pas opnieuw tekenen
+    // als het beeld buiten die rand komt of van schaal wisselt.
+    const drawVillages = (w, h, near, far) => {
+      const sx = st.span, sy = st.span * h / w, mode = near ? 'near' : far ? 'far' : 'mid';
       const x0 = st.cx - sx / 2, x1 = st.cx + sx / 2, y0 = st.cy - sy / 2, y1 = st.cy + sy / 2;
-      if (hutBox && x0 >= hutBox.x0 && x1 <= hutBox.x1 && y0 >= hutBox.y0 && y1 <= hutBox.y1) return;
-      const mx = sx * 0.35 + 1, my = sy * 0.35 + 1;
-      hutBox = { x0: x0 - mx, x1: x1 + mx, y0: y0 - my, y1: y1 + my };
-      huts.innerHTML = hutMarkup(hutRows[kind] || [], hutBox, kind);
+      if (drawn?.mode === mode && x0 >= drawn.x0 && x1 <= drawn.x1 && y0 >= drawn.y0 && y1 <= drawn.y1) return;
+      const mx = sx * 0.35 + 1, my = sy * 0.35 + 1, rows = villageRows[kind] || [];
+      drawn = { mode, x0: x0 - mx, x1: x1 + mx, y0: y0 - my, y1: y1 + my };
+      marks.innerHTML = markMarkup(rows, drawn, { squares: !near, rings: !far, plain: far });
+      huts.innerHTML = near ? hutMarkup(rows, drawn, kind) : '';
     };
     const setVB = () => {
       const w = svg.clientWidth || 600, h = svg.clientHeight || 400;
       const sx = st.span, sy = st.span * h / w;
       svg.setAttribute('viewBox', `${st.cx - sx / 2} ${-st.cy - sy / 2} ${sx} ${sy}`);
-      svg.classList.toggle('far', st.span > 90);
-      const near = w / st.span >= NEAR_PX;
+      const far = st.span > 90, near = w / st.span >= NEAR_PX;
+      svg.classList.toggle('far', far);
       svg.classList.toggle('near', near);
-      drawHuts(w, h, near);
+      drawVillages(w, h, near, far);
       if (rulers) {
         const tk = rulerTicks(st, w, h);
         rulers[0].innerHTML = tk.xs.map(r => `<span style="left:${r.at.toFixed(1)}px">${r.v}</span>`).join('');
@@ -1358,11 +1326,35 @@ function mountMaps() {
       const p = pt.matrixTransform(svg.getScreenCTM().inverse());
       return { x: Math.round(p.x), y: -Math.round(p.y) };
     };
+    const pts = new Map();
+    const tip = wrap.querySelector('.maptip'), hov = svg.querySelector('.hov');
+    let tipFrame = 0, tipKey = '';
+    const hideTip = () => { cancelAnimationFrame(tipFrame); tipKey = ''; if (tip) tip.hidden = true; hov?.setAttribute('visibility', 'hidden'); };
+    svg.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse' || pts.size || !tip) return hideTip();
+      const cx = e.clientX, cy = e.clientY;
+      cancelAnimationFrame(tipFrame);
+      tipFrame = requestAnimationFrame(() => {
+        const tile = toTile({ clientX: cx, clientY: cy });
+        if (Math.abs(tile.x) > 200 || Math.abs(tile.y) > 200) return hideTip();
+        const key = tile.x + '|' + tile.y;
+        if (key !== tipKey) {
+          tipKey = key;
+          tip.innerHTML = tipHTML(tile);
+          hov?.setAttribute('x', tile.x - 0.5); hov?.setAttribute('y', -tile.y - 0.5); hov?.setAttribute('visibility', 'visible');
+        }
+        tip.hidden = false;
+        const r = wrap.getBoundingClientRect();
+        const left = Math.min(cx - r.left + 16, r.width - tip.offsetWidth - 8), top = cy - r.top + 18 + tip.offsetHeight > r.height - 26 ? cy - r.top - tip.offsetHeight - 12 : cy - r.top + 18;
+        tip.style.left = Math.max(kind === 'full' ? 40 : 6, left) + 'px'; tip.style.top = Math.max(6, top) + 'px';
+      });
+    });
+    svg.addEventListener('pointerleave', hideTip);
+    svg.addEventListener('pointerdown', hideTip);
     if (kind === 'mini') {
       svg.addEventListener('click', e => { const tile = toTile(e); S.map.sel = tile; pinReach(tile); S.map.cx = tile.x; S.map.cy = tile.y; location.hash = 'kaart'; });
       continue;
     }
-    const pts = new Map();
     let start = null, moved = false, pinch = null;
     svg.addEventListener('pointerdown', e => {
       svg.setPointerCapture(e.pointerId);
@@ -1398,30 +1390,6 @@ function mountMaps() {
     };
     svg.addEventListener('pointerup', up);
     svg.addEventListener('pointercancel', up);
-    const tip = wrap.querySelector('.maptip'), hov = svg.querySelector('.hov');
-    let tipFrame = 0, tipKey = '';
-    const hideTip = () => { cancelAnimationFrame(tipFrame); tipKey = ''; if (tip) tip.hidden = true; hov?.setAttribute('visibility', 'hidden'); };
-    svg.addEventListener('pointermove', e => {
-      if (e.pointerType !== 'mouse' || pts.size || !tip) return hideTip();
-      const cx = e.clientX, cy = e.clientY;
-      cancelAnimationFrame(tipFrame);
-      tipFrame = requestAnimationFrame(() => {
-        const tile = toTile({ clientX: cx, clientY: cy });
-        if (Math.abs(tile.x) > 200 || Math.abs(tile.y) > 200) return hideTip();
-        const key = tile.x + '|' + tile.y;
-        if (key !== tipKey) {
-          tipKey = key;
-          tip.innerHTML = tipHTML(tile);
-          hov?.setAttribute('x', tile.x - 0.5); hov?.setAttribute('y', -tile.y - 0.5); hov?.setAttribute('visibility', 'visible');
-        }
-        tip.hidden = false;
-        const r = wrap.getBoundingClientRect();
-        const left = Math.min(cx - r.left + 16, r.width - tip.offsetWidth - 8), top = cy - r.top + 18 + tip.offsetHeight > r.height - 26 ? cy - r.top - tip.offsetHeight - 12 : cy - r.top + 18;
-        tip.style.left = Math.max(40, left) + 'px'; tip.style.top = Math.max(6, top) + 'px';
-      });
-    });
-    svg.addEventListener('pointerleave', hideTip);
-    svg.addEventListener('pointerdown', hideTip);
     svg.addEventListener('wheel', e => {
       e.preventDefault();
       const before = toTile(e);

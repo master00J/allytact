@@ -522,3 +522,5 @@ tr.late td{color:var(--alarm)}
 .res-line{display:flex;flex-wrap:wrap;gap:2px 0;font-size:13px}
 .tool-out td b.num+.res-line{margin-top:2px;color:var(--muted)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* Coördinaten op de rode kop van een oproep: goudgeel op rood is te zwak */
+.call-head:not(.calm):not(.op) a{color:#fff}
