@@ -62,7 +62,7 @@ body.inside .workspace{margin-left:var(--rail)}
 .server-label i,.eyebrow i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#4fcaa1;box-shadow:0 0 0 4px #46bf9b1c}
 .server-label.offline i{background:#fa7760}
 .commandbar{position:sticky;top:0;z-index:20;display:flex;gap:24px;align-items:center;min-height:66px;padding:8px var(--pad);background:var(--panel);border-bottom:1px solid var(--line)}
-#crumb{font-size:17px;font-weight:650;margin-right:auto}
+#crumb{font-size:17px;font-weight:650;margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #demo-tools{display:flex;gap:10px;align-items:center;font-size:13px}
 #demo-tools select{font-size:13px;min-height:32px;padding:5px 9px;width:auto;background:var(--panel2);font-weight:600}
 #demo-tools a{white-space:nowrap}
@@ -75,7 +75,7 @@ body.inside .workspace{margin-left:var(--rail)}
 .lang-picker{display:flex;align-items:center;margin:0}
 .lang-picker select{appearance:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 28px 6px 10px;min-height:36px;font-size:13px;font-weight:600;color:inherit;cursor:pointer;width:auto;max-width:11rem}
 #lang-slot{display:flex;align-items:center}
-.clock{display:flex;flex-direction:row;align-items:center;gap:10px}
+.clock{display:flex;flex-direction:row;align-items:center;gap:10px;white-space:nowrap}
 .clock b{font-weight:650;letter-spacing:.02em;font-size:15px}
 .clock span{font-size:13px;color:var(--muted);opacity:1}
 @media(min-width:761px) and (max-height:835px){
@@ -83,6 +83,24 @@ body.inside .workspace{margin-left:var(--rail)}
   #tabs a,#rail-bottom button{min-height:35px;padding-block:7px}
   .brand{padding-block:12px}
 }
+#paste-btn,.commandbar .clock,.commandbar .me,#lang-slot,#demo-tools{flex:none}
+#paste-btn{white-space:nowrap}
+#paste-btn .short{display:none}
+@media(max-width:1240px){
+  #paste-btn .long{display:none}
+  #paste-btn .short{display:inline}
+}
+@media(min-width:761px) and (max-width:1480px){
+  .commandbar{gap:16px}
+  .commandbar:has(#demo-role) .long,.commandbar:has(#demo-role) .clock span{display:none}
+  .commandbar:has(#demo-role) .short{display:inline}
+}
+@media(min-width:761px) and (max-width:1100px){
+  .commandbar:has(#demo-role) :is(#crumb,.short){display:none}
+  .commandbar:has(#demo-role) #paste-btn{margin-right:auto}
+  #demo-tools #demo-role{max-width:130px}
+}
+.paste-guide{margin:6px 0 0;padding-left:20px;line-height:1.7}
 @media(min-width:761px) and (max-width:1080px){
   :root{--rail:184px}
   #tabs{padding-inline:7px}
@@ -251,9 +269,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--lapis)}
   .mobile-brand{display:block;height:36px;margin-right:auto}
   #crumb,.me-user,.me i{display:none}
   .me{padding:0;border:none}
-  .commandbar{gap:12px;padding-block:5px;min-height:56px}
+  .commandbar{gap:10px;padding-block:5px;min-height:56px}
+  .commandbar>*{flex:none}
+  /* Mijn account staat ook in het menu achter je naam. */
+  .commandbar:not(:has(#demo-role)) #demo-tools{display:none}
   .commandbar:has(#demo-role){flex-wrap:wrap;row-gap:2px}
-  #demo-tools:not(:empty){order:4;flex-basis:100%;justify-content:space-between;padding:1px 0 4px}
+  #demo-tools{order:4;flex-basis:100%;justify-content:space-between;padding:1px 0 4px}
   #demo-tools select{font-size:12px}
   .bottom a,.bottom button{font-size:clamp(10px,2.7vw,12px);gap:4px}
   .bottom:empty{display:none}
@@ -523,3 +544,11 @@ tr.late td{color:var(--alarm)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* Coördinaten op de rode kop van een oproep: goudgeel op rood is te zwak */
 .call-head:not(.calm):not(.op) a{color:#fff}
+/* Kleine telefoon: de knop houdt alleen zijn pictogram, zodat logo, taal, klok en profiel passen. */
+@media(max-width:430px){
+  #paste-btn{padding-inline:9px}
+  #paste-btn .short{display:none}
+}
+@media(max-width:359px){
+  .commandbar .clock{display:none}
+}

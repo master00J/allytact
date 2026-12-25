@@ -1,5 +1,5 @@
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { gameDay, mapChanges, rosterPlan } from '../public/insights.js';
+import { gameDay, mapChanges, nameLinks, rosterPlan } from '../public/insights.js';
 import { LEADS } from '../public/policy.js';
 import { worldHost, retrieveMap, growth, recordHistory, worldHistory } from '../world.mjs';
 import { applyOps, requireThat } from '../domain.mjs';
@@ -47,13 +47,20 @@ export async function getWorld(db,team,userId,refresh) {
   const me = accountMember(state,userId);
   requireThat(me.approved,'Wacht op de goedkeuring van de leider.',403);
   const world = await dayMap(db,team.world,s.tzOffset,refresh && LEADS.includes(me.role));
-  if (world.villages && s.autoRoster && s.aid && state.rosterAt!==world.fetchedAt) {
-    const people = Object.entries(state.docs.members).filter(([,d])=>!d.del).map(([id,d])=>({...d.data,id,_v:d.v}));
-    const plan = rosterPlan(world.villages,s.aid,people).filter(r=>!state.skipRoster?.[r.uid]);
+  if (!world.villages) return world;
+  const people = ()=>Object.entries(state.docs.members).filter(([,d])=>!d.del).map(([id,d])=>({...d.data,id,_v:d.v}));
+  const apply = plan=>{
     const leader = member(state,state.auth[team.owner_id].memberId);
     if (plan.length) applyOps(state,{...leader,name:'Dagkaart'},plan.map(r=>r.op));
+    return plan.length>0;
+  };
+  // Eerst wie al een account heeft, daarna pas nieuwe beheerprofielen uit de ledenlijst.
+  let dirty = apply(nameLinks(world.villages,s,people()));
+  if (s.autoRoster && s.aid && state.rosterAt!==world.fetchedAt) {
+    apply(rosterPlan(world.villages,s.aid,people()).filter(r=>!state.skipRoster?.[r.uid]));
     state.rosterAt = world.fetchedAt;
-    await saveTeam(db,team);
+    dirty = true;
   }
+  if (dirty) await saveTeam(db,team);
   return world;
 }

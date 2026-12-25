@@ -261,6 +261,14 @@ Onderhoud
   assert.deepEqual(parsed.rows[0].u, [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   assert.equal(parsed.rows[0].hero, 1);
 });
+await t('verzamelplaats met meer tabellen: eigen bewegingen tellen mee, die van een ander niet', () => {
+  const block = (from, title, xy, n) => `${from}\t${title}\n(${xy})\tLegionair\tPraetoriaan\nEenheden\t${n}${'\t0'.repeat(9)}\t0`;
+  const parsed = C.parseTroopPaste([block('01 | Kust', 'Terugkeer van Doel (5|5)', '3|4', 20), block('Maximus', 'Versterking voor 01 | Kust', '8|8', 500),
+    block('01 | Kust', 'Aanval op Doel (5|5)', '3|4', 7), block('01 | Kust', 'Eigen troepen', '3|4', 100)].join('\nAankomst\tover 0:10:00 uur\n'));
+  assert.deepEqual([parsed.rows.length, parsed.rows[0].vName, parsed.rows[0].x, parsed.rows[0].y, parsed.rows[0].u[0]], [1, '01 | Kust', 3, 4, 127]);
+  const plus = C.parseTroopPaste('Dorp\tLegionair\tPraetoriaan\n01 | Kust\t3\t0\t0\t0\t0\t0\t0\t0\t0\t0\n01 | Kust\n(3|4)');
+  assert.deepEqual([plus.rows[0].vName, plus.rows[0].x], ['01 | Kust', 3]);
+});
 await t('Engelse verzamelplaats en kale getallen na de kop', () => {
   const named = C.parseTroopPaste(`Capital (4|9)
 Troops in this village
@@ -482,7 +490,7 @@ await t('de Discord-bot heeft elke zin in elke taal, met dezelfde invulvelden', 
   }
   // Turks en Grieks van de teksten die uit de catalogus van het dashboard komen.
   const { catalogs } = await import('../public/locales.js');
-  const shared = Object.keys(catalogs.en).filter(k => /^(ballot|wave|dc\.topic|dc\.cmd)\.|^status\.(actief|weg|vakantie)$|^res\.(wood|clay|iron|crop)$/.test(k));
+  const shared = Object.keys(catalogs.en).filter(k => /^(ballot|wave|dc\.topic|dc\.cmd)\.|^status\.(actief|weg|vakantie)$|^res\.(wood|clay|iron|crop)$|^tribe\.[1236789]$/.test(k));
   assert.deepEqual(Object.keys(MORE_TEXT).sort(), shared.sort());
   for (const [key, row] of Object.entries(MORE_TEXT)) {
     assert.equal(row.length, 2, key);

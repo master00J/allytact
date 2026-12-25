@@ -10,6 +10,8 @@ import { installDuals } from './duals.js';
 import { installPlans } from './plans.js';
 import { installCoordination } from './coordinationview.js';
 import { installFarms } from './farmview.js';
+import { installPaste } from './pasteview.js';
+import { installAccountLink } from './accountlink.js';
 import { installProvision } from './provisionview.js';
 import { installPerformance } from './performanceview.js';
 import { installThreats } from './threatview.js';
@@ -245,6 +247,7 @@ function sync() {
       const chatChanged=!!r.discordChat!==!!S.discordChat || (r.discordPending || 0)!==(S.discordPending || 0);
       S.discordPending=r.discordPending || 0;
       S.discordChat=!!r.discordChat;
+      S.discordLang=r.discordLang;
       S.gameHost = r.gameHost || '';
       for (const ch of r.changes) {
         const c = (S.docs[ch.col] ||= {});
@@ -287,6 +290,8 @@ async function loadWorld(refresh) {
     S.worldError = warn;
     S.idx = indexWorld(w);
     fillDatalists();
+    // De server koppelt leden met precies dezelfde naam in de alliantie; haal dat meteen op.
+    if (CLOUD && !DEMO && me().approved && !me().uid) sync();
     if (refresh) toast(warn || t('toast.worldLoaded'), warn ? 'err' : '');
   } catch (e) {
     S.worldError = await serverText(e.message);
@@ -420,6 +425,11 @@ function renderHeader() {
   document.title = (s.tag ? s.tag + ' · ' : '') + (CLOUD ? 'Allytact' : t('app.title'));
   const btn = $('#me-btn');
   btn.hidden = !S.token || !m.name;
+  const paste = $('#paste-btn');
+  paste.hidden = !m.approved;
+  paste.setAttribute('aria-label', t('pa.button'));
+  paste.title = t('pa.button');
+  paste.innerHTML = `${icon('kopie')}<span class="long">${t('pa.button')}</span><span class="short">${t('pa.short')}</span>`;
   $('#me-name').textContent = m.name || '';
   $('#me-role').textContent = S.dual ? `Dual · ${S.dual}` : roleLabel(m.role);
   $('#me-av').innerHTML = avatar(m.name);
@@ -681,14 +691,14 @@ function intelPaste() {
   openForm({
     title: t('intel.pasteTitle'), submit: t('intel.read'),
     body: `<p class="muted small">${t('intel.pasteHint')}</p><textarea id="f-report" name="text" rows="10" required aria-label="${esc(t('intel.pasteTitle'))}"></textarea>`,
-    onSubmit(fd) {
-      const rel = relations();
-      const r = parseReport(fd.text, { villages: S.idx ? S.idx.byXY.values() : [], ours: v => ['me', 'ours', 'ally'].includes(rel(v)), tz: tz() });
-      const msg = [r.rows ? t('intel.found', { n: r.rows }) : t('intel.notFound'), r.target ? '' : t('intel.noTarget')].filter(Boolean).join(' ');
-      intelForm({ x: r.target?.x, y: r.target?.y, tribe: r.target?.tid, side: r.side, kind: r.kind, seen: r.seen, units: r.units, hero: r.hero, unknown: !r.units, extra: r.extra, res: r.res, wall: r.wall, msg });
-      return false;
-    }
+    onSubmit(fd) { readReport(fd.text); return false; }
   });
+}
+function readReport(text) {
+  const rel = relations();
+  const r = parseReport(text, { villages: S.idx ? S.idx.byXY.values() : [], ours: v => ['me', 'ours', 'ally'].includes(rel(v)), tz: tz() });
+  const msg = [r.rows ? t('intel.found', { n: r.rows }) : t('intel.notFound'), r.target ? '' : t('intel.noTarget')].filter(Boolean).join(' ');
+  intelForm({ x: r.target?.x, y: r.target?.y, tribe: r.target?.tid, side: r.side, kind: r.kind, seen: r.seen, units: r.units, hero: r.hero, unknown: !r.units, extra: r.extra, res: r.res, wall: r.wall, msg });
 }
 function intelForm(pre = {}) {
   const fromMap = pre.x != null ? S.idx?.byXY.get(pre.x + '|' + pre.y) : null;
@@ -1475,10 +1485,10 @@ function rosterHTML() {
   const s = settings();
   const inGame = s.aid && S.idx && S.idx.byAid.get(Number(s.aid));
   const missing = inGame ? [...inGame.players].filter(uid => !list('members').some(m => Number(m.uid) === uid)).map(uid => S.idx.byUid.get(uid)) : [];
-  return `${T.memberTools()}
+  return `${LINK.card()}${T.memberTools()}
     ${waiting.length ? `<div class="panel" style="margin-bottom:18px"><h3>${t('mem.waitAdmit')}</h3>${waiting.map(m => { const p = m.uid && S.idx ? S.idx.byUid.get(Number(m.uid)) : null; return `<div class="task"><span>${avatar(m.name)}</span><span><b>${esc(m.name)}</b><small>${p ? t('mem.popLine', { tribe: tribeLabel(p.tid), pop: N(p.pop), n: p.villages.length, word: tn(p.villages.length, 'common.villageOne', 'common.villagesWord') }) + (p.tag ? t('mem.nowIn', { tag: esc(p.tag) }) : '') : t('mem.notOnMap')}</small></span><span class="row"><button class="btn primary small" type="button" data-act="approve" data-id="${m.id}">${t('action.admit')}</button><button class="btn small quiet" type="button" data-act="reject" data-id="${m.id}">${t('action.refuse')}</button></span></div>`; }).join('')}</div>` : ''}
     <div class="panel"><div class="tbl"><table class="stack"><thead><tr><th>${t('mem.csvPlayer')}</th><th>${t('form.role')}</th><th>${t('form.tribe')}</th><th class="r">${t('mem.csvVillages')}</th><th class="r">${t('form.pop')}</th><th>${t('mem.inGame')}</th><th>${t('form.inTool')}</th><th>${t('form.status')}</th></tr></thead>
-    <tbody>${ms.map(m => `<tr class="click${m.id === S.me ? ' mine' : ''}" data-act="member" data-id="${m.id}" tabindex="0"><td><div class="who">${avatar(m.name)}<span>${esc(m.name)}${m.managed ? `<br><span class="tag dim">${t('common.managed')}</span>` : m.uid ? '' : `<br><span class="muted small">${t('common.noMapLink')}</span>`}</span></div></td>
+    <tbody>${ms.map(m => `<tr class="click${m.id === S.me ? ' mine' : ''}" data-act="member" data-id="${m.id}" tabindex="0"><td><div class="who">${avatar(m.name)}<span>${esc(m.name)}${m.managed ? `<br><span class="tag dim">${t('common.managed')}</span>` : m.uid ? '' : `<br>${LINK.cell(m)}`}</span></div></td>
       <td><span class="tag ${m.role === 'leider' ? 'role-leider' : ''}">${esc(roleLabel(m.role) || t('roles.lid'))}</span></td><td>${tribeBadge(m.tribe)}</td>
       <td class="r num">${m.vills.length || '–'}</td><td class="r num">${m.pop ? N(m.pop) : '–'}</td><td>${m.uid ? activityTag(m.g) : '–'}</td><td>${esc(ago(m.lastSeen))}</td>
       <td>${esc(STATUS[m.status] || t('status.actief'))}${m.activeHours ? `<br><span class="muted small">${esc(m.activeHours)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div></div>
@@ -2677,6 +2687,9 @@ const FARMS = installFarms({...dashboard,exportsButton:COORD.exportsButton});
 const PROVISION = installProvision(dashboard);
 const PERF = installPerformance({...dashboard,partTimes,tribeOfMember,avatar});
 const THREATS = installThreats({...dashboard,defForm,helpForm,intelRow,intelSummary,intelForm});
+const LINK = installAccountLink(dashboard);
+T.link = LINK;
+installPaste({...dashboard,readReport,provision:PROVISION,link:LINK});
 A['world-choice'] = () => {
   openForm({title:t('world.choose'),submit:t('world.load'),body:
     fld('f-world',t('world.host'),`<input name="host" id="f-world" value="${esc($('#g-world').value)}" required maxlength="160" autocomplete="off" spellcheck="false">`,
@@ -2716,6 +2729,7 @@ onLang(() => { if (document.body) render(); });
 route();
 (async () => {
   if (DEMO) await enterDemo(store.get('actor') || 'lea'); else await sync();
+  if (CLOUD?.join && me()?.approved) T.joinDiscord(CLOUD.join);
   if (!CLOUD) await loadWorld(false);
 })();
 }

@@ -1,8 +1,6 @@
-import { TOPICS, BOT_LANGUAGES, botInvite, commandList, topicLabel, slash } from './discord-options.js';
+import { TOPICS, BOT_LANGUAGES, TRANSLATE_NAMES, botInvite, commandList, topicLabel, slash } from './discord-options.js';
 import { t, getLang, serverText } from './i18n.js';
 
-// Commando zoals het lid het in Discord ziet, in de taal van het dashboard.
-const code=sub=>'<code>'+slash(getLang(),sub)+'</code>';
 // Statusmeldingen komen van de server in het Nederlands.
 async function localize(s) {
   if (!s) return s;
@@ -18,6 +16,10 @@ async function localize(s) {
 export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,when,render,openForm,fld,opt,toast,button,head,section,cloud=false}) {
   let state,owner,loading,error,last=0;
   const leader=()=>role()==='leider';
+  // Commando's staan op een gekoppelde server in de taal van de bot. Daarvoor ziet elk lid zijn eigen taal.
+  const own=()=>!state || state.linked===false?getLang():state.lang || (state.enabled?'nl':getLang());
+  const code=sub=>'<code>'+slash(own(),sub)+'</code>';
+  const howTo=()=>t('dc.tr.how',{name:TRANSLATE_NAMES[own()]});
   const self=()=>S.scope+'|'+S.me;
   const page=()=>S.view==='discord' && S.token && me().approved;
   const post=body=>api('/api/discord',body);
@@ -45,8 +47,8 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     </ol></div>`;
   const commands=()=>`<div class="panel">${section(t('dc.cmds'),`<span class="tag dim">${commandList().length}</span>`)}
     <p class="muted small">${t('dc.cmdsP',{cmd:code()})}</p>
-    ${state.translate?`<p class="note small">${t('dc.tr.how')}</p>`:''}
-    <div class="dc-cmds">${commandList().map(([k,d])=>`<div><code>${esc(k)}</code><span>${esc(d)}</span></div>`).join('')}</div></div>`;
+    ${state.translate?`<p class="note small">${howTo()}</p>`:''}
+    <div class="dc-cmds">${commandList(own()).map(([k,d])=>`<div><code>${esc(k)}</code><span>${esc(d)}</span></div>`).join('')}</div></div>`;
   function account() {
     const l=state.self;
     return `<div class="panel">${section(t('dc.mine'),l?`<span class="tag ally">${t('dc.linked')}</span>`:'')}
@@ -54,7 +56,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
         <p class="muted small">${t('dc.dmHint',{n:Number(state.minutes)})}</p>
         ${l.warning?`<p class="note">${esc(l.warning)}</p>`:''}
         ${button('dc-dm',l.dm?t('dc.dmOffBtn'):t('dc.dmOnBtn'),'small')}`:
-        `<p>${t('dc.connectCmd',{cmd:code('koppel')})}</p>
+        `<p>${cloud && state.online?t('dc.join.how'):t('dc.connectCmd',{cmd:code('koppel')})}</p>
         ${state.online?button('dc-code',t('dc.makeCode'),'primary small',S.me):`<p class="muted small">${cloud && !state.linked?t('dc.cloud.memberWait'):t('dc.waitLeader')}</p>`}`}</div>`;
   }
   function routes() {
@@ -91,7 +93,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     const title=s.demo?t('dc.demoH'):s.offline?t('dc.offlineH'):s.online?s.guildName || t('dc.connected'):s.state==='uitnodigen'?t('dc.inviteH'):s.state==='verbinden'?t('dc.connecting'):
       s.state==='koppelen'?t('dc.cloud.linkH'):s.state==='gepauzeerd'?t('dc.pausedH'):s.state==='fout'?(cloud?t('dc.cloud.downH'):t('dc.checkConn')):s.guildId?t('dc.pausedH'):t('dc.connectAlly');
     const desc=s.demo?t('dc.demoP'):s.offline?t('dc.offlineP'):s.online?
-      t('dc.onlineP',{name:s.botName || t('dc.defaultBot'),cmd:slash(getLang(),'help')}):s.detail || t('dc.leaderManages');
+      t('dc.onlineP',{name:s.botName || t('dc.defaultBot'),cmd:slash(own(),'help')}):s.detail || t('dc.leaderManages');
     return `<div class="dc-banner"><span class="dc-icon">${icon('discord')}</span><div><h2>${esc(title)}</h2><p>${esc(desc)}</p></div>
       ${leader() && !s.offline?`<div class="row">
         ${s.state==='uitnodigen' && url?link(url,t('action.inviteBot')):''}
@@ -211,6 +213,23 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     return false;
   }
   A['dc-code']=el=>createCode(el.dataset.id).catch(e=>toast(e.message,'err'));
+  // Iemand klikte in Discord op de koppelknop. Toon eerst om welk account het gaat.
+  async function join(token) {
+    try {
+      const {join:who}=await post({action:'join',token}),name=`<b>${esc(who.name)}</b>`;
+      openForm({title:t('dc.join.title'),submit:t('dc.join.go'),
+        body:`<p>${t('dc.join.p',{name,player:`<b>${esc(who.player)}</b>`,guild:esc(who.guild || 'Discord')})}</p>
+          <label class="check"><input type="checkbox" name="own" required><span>${t('dc.join.own',{name:esc(who.name)})}</span></label>
+          <p class="note small">${t('dc.join.warn')}</p>`,
+        async onSubmit(fd) {
+          if (!fd.own) throw new Error(t('dc.join.tick'));
+          await post({action:'join',token,confirm:true});
+          toast(t('dc.join.done',{name:who.name}));
+          state=null;
+          if (page()) refresh(true);
+        }});
+    } catch(e) { toast(e.message,'err'); }
+  }
   A['dc-pick']=()=>openForm({title:t('action.codeForMember'),submit:t('action.makeCode'),
     body:fld('dc-pick',t('common.player'),`<select id="dc-pick" name="memberId" required>${members().filter(m=>!state.links.some(x=>x.memberId===m.id)).map(m=>opt(m.id,m.name+(m.managed?' · '+t('common.managed'):''),'')).join('')}</select>`),
     onSubmit:fd=>createCode(fd.memberId)});
@@ -250,7 +269,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       <label class="check"><input type="checkbox" name="chat" ${s.chat?'checked':''}>${t('dc.chatOpt',{cmd:code('overleg')})}</label>
       <p class="muted small">${t('dc.chatHint')}</p>
       ${s.canTranslate?`<label class="check"><input type="checkbox" name="translate" ${s.translate?'checked':''}>${t('dc.tr.opt')}</label>
-      <p class="muted small">${t('dc.tr.how')} ${t('dc.tr.privacy')}</p>`:''}
+      <p class="muted small">${howTo()} ${t('dc.tr.privacy')}</p>`:''}
       <div id="dc-public" hidden><label class="check note"><input type="checkbox" name="publicOK">${t('dc.publicOK')}</label></div>`,
       onInput(fd) {
         const warning=Object.keys(TOPICS).some(k=>label(fd['to-'+k])?.public);
@@ -298,4 +317,5 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
         return act('share',{topic,id},cloud?t('toast.queued'):t('toast.sharedDc'));
       }});
   };
+  return {join};
 }

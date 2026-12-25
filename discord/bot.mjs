@@ -1,6 +1,7 @@
 // De Allytact-bot voor de online versie. Eén langlopend proces bedient alle allianties: het leest
 // de werkruimtes in Supabase, beantwoordt commando's en knoppen en verstuurt de meldingen.
 // Start met bot.js. Draai er maar één tegelijk, anders kunnen meldingen dubbel aankomen.
+import { randomBytes } from 'node:crypto';
 import { log,requireThat } from '../domain.mjs';
 import { hasAccess } from '../cloud/db.mjs';
 import { hash,tidy,enqueue } from '../cloud/discord.mjs';
@@ -26,10 +27,12 @@ const entry=(guildId,allianceId,row={})=>({guildId,allianceId,team:null,receipts
   lastSent:row.status?.lastSent || 0,problem:'',nameProblem:'',shown:'',unsaved:false,busy:new Set()});
 
 // translate vertaalt een bericht (zie translate.mjs). Zonder die functie bestaat Vertalen niet in Discord.
-export function createBot({store,token,translate=null,adapter=connectAll,now=Date.now,logger=console,every=5000}) {
+// site is het adres van het dashboard, voor de knop waarmee een lid zijn Discord-account koppelt.
+export function createBot({store,token,site='https://www.allytact.com',translate=null,adapter=connectAll,now=Date.now,logger=console,every=5000}) {
   const guilds=new Map(),interactions=new Map(),limited=new Map(),maps=new Map(),coalitions=new Map(),making=new Map();
   let api=null,timer=null,running=null,stopped=false,linksAt=0,beatAt=0;
   const canTranslate=c=>!!translate && c?.translate!==false;
+  let naming=null;
 
   // De dagkaart uit de database; het dashboard haalt hem op bij Travian.
   async function mapFor(team) {
@@ -142,7 +145,7 @@ export function createBot({store,token,translate=null,adapter=connectAll,now=Dat
   function welcome(g,c,name,lang) {
     const L=(k,vars)=>say(lang,k,vars),allowed=api.inventory(g.guildId)?.canCreate;
     const reply=message(L('srv.linked',{name:clean(name,50)}),[L('srv.lang',{lang:BOT_LANGUAGES[c.lang],ex:roomExample(c.lang)}),
-      L('srv.linkedP',{cmd:cmd(lang,'koppel')}),...(allowed?[]:[L('rooms.right')])].join('\n\n'),[
+      L('srv.linkedP',{cmd:cmd(c.lang,'koppel')}),...(allowed?[]:[L('rooms.right')])].join('\n\n'),[
       {type:2,style:2,label:L('rooms.everyone'),custom_id:ROOMS+'iedereen'},
       ...(allowed?[]:[{type:2,style:5,label:L('rooms.allow'),url:botInvite(api.appId(),g.guildId)}])
     ],0x277f78);
@@ -168,7 +171,7 @@ export function createBot({store,token,translate=null,adapter=connectAll,now=Dat
     const routes=await rooms(g,{topics:Object.keys(TOPICS),roleId,by:clean(e.name,60)+' · Discord',
       everyone:e.key===ROOMS+'iedereen' || roleId===e.guildId});
     return message(L('rooms.done'),Object.entries(routes).map(([k,r])=>'<#'+r.channel+'> · '+L('dc.topic.'+k)).join('\n')
-      +'\n\n'+L('rooms.next')+(canTranslate(c)?'\n\n'+howToTranslate(lang):''),[],0x277f78);
+      +'\n\n'+L('rooms.next')+(canTranslate(c)?'\n\n'+howToTranslate(lang,c.lang || 'nl'):''),[],0x277f78);
   }
   function context(team,c,e,world,flags) {
     const state=team.state,t=now();
@@ -178,6 +181,17 @@ export function createBot({store,token,translate=null,adapter=connectAll,now=Dat
         return snowflake(id) && !interactions.has(id);
       },
       save(){flags.dirty=true;},
+      // Eén persoonlijke link per Discord-account, een kwartier geldig. De database bewaart alleen een vingerafdruk.
+      join(who) {
+        const tries='join:'+who.uid,recent=(limited.get(tries) || []).filter(x=>t-x<600000);
+        const box=(state.secret ||= {}).discordJoin ||= {},key=randomBytes(16).toString('hex');
+        for (const [k,r] of Object.entries(box)) if (r.uid===who.uid || r.until<=t) delete box[k];
+        if (recent.length>=6 || Object.keys(box).length>=200) return '';
+        limited.set(tries,[...recent,t]);
+        box[hash(key)]={...who,until:t+900000};
+        flags.dirty=true;
+        return site+'/app/?id='+team.id+'#discord='+key;
+      },
       changed(who,what,label){log(state,who,'settings',what,label);state.rev++;flags.dirty=true;},
       wrote(){flags.dirty=true;}};
   }
@@ -187,6 +201,13 @@ export function createBot({store,token,translate=null,adapter=connectAll,now=Dat
     if (e.autocomplete) {
       const team=g.team,c=team?.state.discord;
       if (!c?.enabled || c.guildId!==e.guildId || !hasAccess(team) || !canUse(c,e,snowflake)) return [];
+      return respond(e,context(team,c,e,world,{}));
+    }
+    // Een invulvenster moet er meteen staan. De gegevens in het geheugen zijn hoogstens enkele seconden oud, en bij het
+    // bewaren telt weer de database. Ziet dit lid hier geen venster, dan volgt het gewone antwoord.
+    if (e.instant) {
+      const team=g.team,c=team?.state.discord;
+      if (!c?.enabled || c.guildId!==e.guildId || !hasAccess(team) || !canUse(c,e,snowflake)) return null;
       return respond(e,context(team,c,e,world,{}));
     }
     const result=await mutate(g,(state,team)=>{
@@ -400,10 +421,18 @@ export function createBot({store,token,translate=null,adapter=connectAll,now=Dat
     }
     if (now()-beatAt>=60000) { await store.heartbeat([...guilds.keys()],at);beatAt=now(); }
   }
+  // De commando's staan op elke server in de taal van de bot. Dit loopt los van de ronde langs alle allianties, want
+  // Discord kan ons laten wachten. Een server zonder alliantie krijgt geen vaste taal.
+  function nameCommands() {
+    if (!api?.ready()) return;
+    const langs=new Map([...guilds.values()].map(g=>[g.guildId,g.team?g.team.state.discord?.lang || 'nl':null]));
+    naming=api.names(id=>langs.has(id)?langs.get(id):'').catch(e=>logger.warn('Commando’s bijwerken mislukt:',e?.code || e?.status || e?.name));
+  }
   async function run() {
     if (limited.size>500) for (const [k,t] of limited) if (!t.some(x=>now()-x<600000)) limited.delete(k);
     try {
       await sync();
+      nameCommands();
       for (const g of [...guilds.values()]) {
         try { await pump(g); }
         catch(e) { logger.warn('Bezorgen mislukt voor een Discord-server:',e?.code || e?.status || e?.name); }
@@ -433,8 +462,11 @@ export function createBot({store,token,translate=null,adapter=connectAll,now=Dat
     await running?.catch(()=>{});
     await api?.close();
   }
-  // Wacht tot lopende aanvragen voor kanalen klaar zijn.
-  const settled=async()=>{while (making.size || [...guilds.values()].some(g=>g.busy.size)) await new Promise(r=>setTimeout(r,5));};
+  // Wacht tot lopende aanvragen voor kanalen en commando's klaar zijn.
+  const settled=async()=>{
+    while (making.size || [...guilds.values()].some(g=>g.busy.size)) await new Promise(r=>setTimeout(r,5));
+    await naming;
+  };
   return {start,stop,tick,sync,interact,settled,pump:id=>pump(guilds.get(id)),guilds};
 }
 
@@ -450,7 +482,8 @@ export async function startBot(env=process.env,{logger=console}={}) {
   const apiKey=env.ANTHROPIC_API_KEY?.trim();
   const translate=apiKey?(await import('./translate.mjs')).createTranslator({apiKey,logger}):null;
   logger.log('Vertalen staat '+(translate?'aan.':'uit, want ANTHROPIC_API_KEY ontbreekt.'));
-  const bot=createBot({store:discordStore(database(env)),token,translate,logger});
+  const site=env.APP_URL?.trim().replace(/\/+$/,'');
+  const bot=createBot({store:discordStore(database(env)),token,translate,logger,...(/^https:/.test(site)?{site}:{})});
   await bot.start();
   return bot;
 }

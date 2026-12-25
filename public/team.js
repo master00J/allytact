@@ -23,7 +23,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     render();
   };
   const CLOUD = globalThis.allytact;
-  if (!CLOUD || CLOUD.discord) installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,when,render,openForm,fld,opt,toast,button,head,section,cloud:!!CLOUD});
+  const discordPage = (!CLOUD || CLOUD.discord) && installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,when,render,openForm,fld,opt,toast,button,head,section,cloud:!!CLOUD});
   const names = ms => ms.map(m => esc(m.name)).join(', ') || '–';
   const recent = (a,b) => b.at - a.at;
   const posts = () => list('announcements').sort((a,b) => Number(!!b.pinned)-Number(!!a.pinned) || recent(a,b));
@@ -150,7 +150,8 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
         <div class="row">${button('def-new',icon('verdediging')+t('dash.reportAttack'),'alarm')}${button('quick',icon('plus')+t('dash.quickAdd'),'glass')}</div>
       </div>
         <div class="scoreline">${metric('leden','leden',t('dash.scoreMembers'),ms.length,cap?'/ '+cap:'')}${metric('kaart','dorpen',t('dash.scoreVillages'),vills)}${metric('doelen','doelen',t('dash.scorePop'),pop?N(pop):'–')}${metric('verdediging','verdediging',t('dash.scoreCalls'),openDefense().length)}${metric('aanvallen','aanvallen',t('dash.scoreOps'),openOps().length)}</div>
-      ${!meInfo().vills.length || lead && ms.length === 1 ? `<div class="panel first-steps"><div><b>${t('dash.firstTitle')}</b><p class="muted small">${!meInfo().vills.length ? t('dash.firstVillages') : t('dash.firstMembers')}</p></div><div class="row">${button('profile',t('dash.profile'),'small')}${lead ? (S.idx ? button('import-roster',t('mem.import'),'small') : '') + button('invite',t('invite.title'),'small primary') + (CLOUD && !CLOUD.discord ? '' : '<a href="#discord" class="btn small">Discord</a>') : ''}</div></div>` : ''}
+      ${shared.link?.card() || ''}
+      ${!meInfo().vills.length && !shared.link?.missing() || lead && ms.length === 1 ? `<div class="panel first-steps"><div><b>${t('dash.firstTitle')}</b><p class="muted small">${!meInfo().vills.length && !shared.link?.missing() ? t('dash.firstVillages') : t('dash.firstMembers')}</p></div><div class="row">${button('profile',t('dash.profile'),'small')}${lead ? (S.idx ? button('import-roster',t('mem.import'),'small') : '') + button('invite',t('invite.title'),'small primary') + (CLOUD && !CLOUD.discord ? '' : '<a href="#discord" class="btn small">Discord</a>') : ''}</div></div>` : ''}
       ${staleN ? `<div class="panel first-steps"><div><b>${t('troops.stale')}</b><p class="muted small">${t('dash.staleLine', { n: staleN })}</p></div><div class="row">${link('troepen', t('nav.troops'))}${link('kaart', t('dash.openMap'))}</div></div>` : ''}
       <div class="home-grid">
         <div class="panel queue">${section(t('dash.now')+' <span class="counter">'+feed.length+'</span>',link('agenda',t('nav.agenda')))}
@@ -168,7 +169,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     </div></section>`;
   };
   A.quick = () => {
-    const actions = [['req-new',t('quick.req')],['troop-new',t('quick.troops')],['event-new',t('quick.event'),'events'],['task-new',t('quick.task'),'tasks'],['ann-new',t('quick.ann'),'announcements'],['op-new',t('quick.op'),'ops'],['poll-new',t('quick.poll'),'polls'],['recruit-new',t('quick.recruit')]];
+    const actions = [['paste-all',t('pa.button')],['req-new',t('quick.req')],['troop-new',t('quick.troops')],['event-new',t('quick.event'),'events'],['task-new',t('quick.task'),'tasks'],['ann-new',t('quick.ann'),'announcements'],['op-new',t('quick.op'),'ops'],['poll-new',t('quick.poll'),'polls'],['recruit-new',t('quick.recruit')]];
     openForm({title:t('dash.quickAdd'),submit:'',body:`<div class="quick">${actions.filter(([, ,c]) => !c || canCreate(c)).map(([a,l]) => button(a,icon('plus')+l)).join('')}</div>`});
   };
   A.rotate = async () => {
@@ -340,7 +341,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
   const pollsHTML = () => list('polls').sort(recent).map(poll).join('') || empty(t('chat.noPolls'));
   V.overleg = () => `<section class="band"><div class="wrap">${head(t('chat.title'),t('chat.lead'))}
     <div class="grid2"><div class="panel">${section(t('chat.chat'),isLead()?optionBar('channel',{alliantie:t('chat.ally'),leiding:t('chat.leaders')},channel()):'')}
-      ${channel()==='leiding'?`<p class="note small">${t('chat.leadOnly')}</p>`:S.discordChat?`<p class="note small">${t('chat.discordNote',{cmd:slash(getLang(),'overleg')})}</p>`:''}
+      ${channel()==='leiding'?`<p class="note small">${t('chat.leadOnly')}</p>`:S.discordChat?`<p class="note small">${t('chat.discordNote',{cmd:slash(S.discordLang || getLang(),'overleg')})}</p>`:''}
       ${messages().length > (S.chatCount || 60) ? button('chat-more',t('chat.earlier'),'small quiet') : ''}
       <div class="chat-log" id="chat-log" role="log">${chatBody()}</div>
       <form class="chat-send" id="chat-form"><textarea rows="2" maxlength="1600" id="chat-text" aria-label="${t('chat.newMsg')}" placeholder="${t('chat.placeholder',{channel:channel()==='leiding'?t('chat.leaders'):t('chat.ally')})}" required>${esc(S.drafts?.[channel()])}</textarea>
@@ -688,5 +689,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
   }
   const auto = installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role,me,isLead,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,
     add,write,openForm,fld,opt,toast,render,openDefense,openOps,openReqs,partTimes,myTasks,pending,button,head,section,empty,link,timeline,ready,names,canEdit,remove,eligible,completed});
-  return {completed,unread,newMessages,refreshChat,mounted,memberTools,...auto};
+  // link komt er later bij, zie installAccountLink.
+  const shared = {joinDiscord:token => discordPage && discordPage.join(token),completed,unread,newMessages,refreshChat,mounted,memberTools,...auto};
+  return shared;
 }

@@ -7,7 +7,9 @@ import { createDiscord } from '../discord/service.mjs';
 import { viewOf, gameButton } from '../discord/cards.mjs';
 import { deliveries } from '../discord/plan.mjs';
 import { secretStore } from '../discord/secret.mjs';
-import { command } from '../discord/commands.mjs';
+import { commandsFor,LOCALES } from '../discord/commands.mjs';
+import { say,BOT_LANGS } from '../discord/text.mjs';
+import { discordName,TRANSLATE_NAMES } from '../public/discord-options.js';
 import { applyOps } from '../domain.mjs';
 import { toLocalInput } from '../public/calc.js';
 
@@ -23,8 +25,9 @@ const db={docs:{members:{leader:{v:1,data:L},member:{v:1,data:M}},settings:{alli
 const op=(col,id,data)=>({op:'set',col,id,data}),patch=(col,id,data)=>({op:'merge',col,id,data});
 const write=(...ops)=>applyOps(db,L,ops);
 let handler,connected=false,forbidden=false,blocked=false,roomPublic=false,canCreate=true,roomError=null;
-const created=[],renamed=[];
-const fake=async({onStatus,onInteraction,token:t,guildId:g})=>{
+const created=[],renamed=[],named=[];
+const fake=async({onStatus,onInteraction,token:t,guildId:g,lang})=>{
+  named.push(lang);
   assert.equal(t,token);
   assert.equal(g,guildId);
   connected=true;
@@ -40,6 +43,7 @@ const fake=async({onStatus,onInteraction,token:t,guildId:g})=>{
       return {made,error:roomError};
     },
     async rename(rooms){renamed.push(rooms);if (roomError) throw roomError;},
+    async names(lang){named.push(lang);},
     inventory:()=>({guildName:'Test',canCreate,channels:[{id:channel,name:'intern',public:roomPublic},{id:publicRoom,name:'openbaar',public:true},...created],roles:[{id:role,name:'Team',mentionable:true}]}),
     async send(dest,payload,opts){
       if (forbidden) throw Object.assign(new Error('geheim '+token),{status:403});
@@ -75,7 +79,10 @@ try {
     if(process.platform==='win32') assert.ok(!(await readFile(join(dir,'discord.token'),'utf8')).includes(token));
     store.forget();assert.equal(store.read(),'');
   });
-  await test('slashcommando’s voldoen aan de grenzen van Discord',()=>{
+  await test('slashcommando’s voldoen aan de grenzen van Discord, in elke taal van de bot',()=>{
+   for (const lang of ['',...BOT_LANGS]) {
+    const [command,menu]=commandsFor(lang,true);
+    assert.equal(commandsFor(lang).length,1,'Vertalen alleen als het aanstaat');
     assert.ok(command.options.length<=25);
     for(const list of [command.options,...command.options.map(c=>c.options)]) {
       assert.equal(list.length,new Set(list.map(c=>c.name)).size);
@@ -87,13 +94,14 @@ try {
         else assert.equal(optional,false);
       }
       // Ook in elke vertaling zijn namen uniek, kort en zonder hoofdletters of spaties.
-      for(const locale of ['en-US','en-GB','de','it','es-ES','es-419','tr','el']) {
+      for(const locale of LOCALES) {
         const names=list.map(c=>c.name_localizations[locale]);
         assert.equal(names.length,new Set(names).size,locale);
         for(const field of list) {
           assert.match(field.name_localizations[locale],/^[-_\p{Ll}\p{N}]{1,32}$/u);
-          assert.ok(field.description_localizations[locale].length>=1 && field.description_localizations[locale].length<=100,locale+' '+field.name);
-          for(const c of field.choices || []) assert.ok(c.name_localizations[locale].length<=100);
+          const about=field.description_localizations?.[locale] ?? field.description;
+          assert.ok(about.length>=1 && about.length<=100,locale+' '+field.name);
+          for(const c of field.choices || []) assert.ok((c.name_localizations?.[locale] ?? c.name).length<=100);
         }
       }
     }
@@ -102,8 +110,21 @@ try {
     const size=o=>longest(o.name,o.name_localizations)+longest(o.description,o.description_localizations)
       +(o.choices || []).reduce((n,c)=>n+longest(c.name,c.name_localizations)+c.value.length,0)+(o.options || []).reduce((n,x)=>n+size(x),0);
     assert.ok(size(command)<8000,String(size(command)));
-    assert.equal(command.name_localizations.de,'allianz');
-    assert.equal(command.options.find(o=>o.name==='hulp').name_localizations['en-GB'],'reinforce');
+    // Met een taal ziet iedereen dezelfde woorden, wat hij ook in Discord heeft gekozen. Zonder taal ieder zijn eigen.
+    const seen=o=>new Set(Object.values(o.name_localizations)),help=command.options.find(o=>o.name==='hulp');
+    assert.deepEqual([command.name,menu.name,Object.keys(menu.name_localizations).length],['alliantie','Translate',32],'de sleutels blijven gelijk');
+    if (lang) {
+      assert.deepEqual([...seen(command)],[discordName(lang,'alliantie')]);
+      assert.deepEqual([...seen(help)],[discordName(lang,'hulp')]);
+      assert.deepEqual([...seen(menu)],[TRANSLATE_NAMES[lang]]);
+      assert.equal(help.description,say(lang,'dc.cmd.hulp').slice(0,100));
+      assert.equal(help.description_localizations,null);
+    } else {
+      assert.deepEqual(['nl','de','en-GB','fr','es-419'].map(l=>command.name_localizations[l]),['alliantie','allianz','alliance','alliance','alianza']);
+      assert.equal(help.name_localizations.fr,'reinforce');
+      assert.deepEqual([help.description,help.description_localizations.nl],[say('en','dc.cmd.hulp'),say('nl','dc.cmd.hulp')]);
+    }
+   }
   });
   await test('configuratie alleen lokaal door leider, geheim buiten database en antwoorden',async()=>{
     await assert.rejects(request(M,'connect',{guildId,token}),{status:403});
@@ -283,6 +304,10 @@ try {
     await assert.rejects(request(L,'lang',{lang:'xx'}),/Kies een taal/);
     assert.equal((await request(L,'lang',{lang:'tr'})).lang,'tr');
     assert.equal(renamed[0].find(r=>r.id===created[0].id).name,'savunma');
+    // De commando's gaan mee. Een antwoord in een andere taal noemt ze zoals ze op deze server heten.
+    assert.deepEqual([named[0],named.at(-1)],['nl','tr']);
+    assert.match(text(event('help',{},{locale:'nl'})),/^Gebruik \*\*\/birlik bağla\*\*[^]*\*\*destek\*\* · Plan verdediging/);
+    assert.match(text(event('overzicht',{},{locale:'de',userId:'999999999999999999'})),/\*\*\/birlik bağla\*\*/);
     roomError=Object.assign(new Error('geheim'),{code:50013,status:403});
     await request(L,'lang',{lang:'el'});
     await new Promise(r=>setImmediate(r));
@@ -293,6 +318,7 @@ try {
     assert.equal(renamed.length,3);
     await request(L,'routes',route);
     assert.equal(renamed.length,3,'dezelfde taal hernoemt niets');
+    assert.deepEqual(named.slice(-3),['tr','el','nl']);
   });
   await test('aanvragen bieden geen toegang zonder identiteitscontrole en een passend beheerprofiel',async()=>{
     const user={userId:'998877665544332211'};
@@ -403,13 +429,13 @@ try {
     assert.equal(it.embeds[0].title,'QG dell’alleanza');
     assert.equal(db.discord.links[uid].lang,'it');
     const help=event('help',{},{locale:'en-US'});
-    assert.match(text(help),/^Use \*\*\/alliance link\*\* with a Discord code/);
-    assert.match(text(help),/\*\*reinforce\*\* · /);
+    assert.match(text(help),/^Use \*\*\/alliantie koppel\*\* with a Discord code/,'Engels antwoord, commando in de taal van de server');
+    assert.match(text(help),/\*\*hulp\*\* · Plan/);
     assert.match(text(event('help',{},{locale:'fr'})),/^Gebruik \*\*\/alliantie koppel\*\*/);
     write(patch('members','member',{approved:false}));service.afterWrite();
     assert.equal((await request(L)).links.length,1);
     assert.match(text(event('overzicht')),/Discord-code/);
-    assert.match(text(event('overzicht',{},{locale:'de'})),/^Nutze deinen persönlichen Discord-Code mit \*\*\/allianz koppeln\*\*/);
+    assert.match(text(event('overzicht',{},{locale:'de'})),/^Nutze deinen persönlichen Discord-Code mit \*\*\/alliantie koppel\*\*/);
     await request(L,'pause');assert.ok(!connected);
     await request(L,'forget');assert.equal(secretValue,'');assert.equal((await request(L)).links.length,0);
   });

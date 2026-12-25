@@ -32,8 +32,9 @@ export function tidy(state,now,dry=false) {
   const valid=id=>!!state.docs.members?.[id]?.data?.approved;
   for (const [uid,l] of Object.entries(c.links || {})) if (!valid(l.memberId)) drop(c.links,uid);
   for (const [uid,r] of Object.entries(c.pending || {})) if (r.until<=now || c.links[uid]) drop(c.pending,uid);
-  const codes=state.secret?.discordCodes || {};
+  const codes=state.secret?.discordCodes || {},joins=state.secret?.discordJoin || {};
   for (const [k,r] of Object.entries(codes)) if (r.until<=now || !valid(r.memberId)) drop(codes,k);
+  for (const [k,r] of Object.entries(joins)) if (r.until<=now || c.links?.[r.uid]) drop(joins,k);
   return dirty;
 }
 
@@ -88,6 +89,20 @@ export async function discordApi(db,team,userId,body,env,{store=discordStore(db)
     requireThat((c.outbox?.length || 0)<20,'Er staan al veel berichten klaar. Probeer het zo opnieuw.',429);
     enqueue(c,item,now);
   };
+  // Een lid klikte in Discord op Koppelen. Eerst toont het dashboard om welk Discord-account het gaat; pas na een
+  // bevestiging hoort dat account bij dit profiel. Een doorgestuurde link koppelt dus nooit ongemerkt iemand anders.
+  if (body.action==='join') {
+    const joins=state.secret?.discordJoin || {},key=hash(body.token),r=Object.hasOwn(joins,key)?joins[key]:null;
+    requireThat(linked() && c.enabled && r?.until>now && !c.links[r.uid],'Deze koppellink is ongeldig of verlopen. Klik in Discord opnieuw op de knop.');
+    requireThat(!Object.values(c.links).some(l=>l.memberId===me.id),'Je profiel hoort al bij een Discord-account. Ontkoppel dat eerst op de pagina Discord.',409);
+    if (body.confirm!==true) return {join:{name:r.name,guild:row.inventory?.guildName || '',player:me.name}};
+    delete joins[key];
+    if (c.pending) delete c.pending[r.uid];
+    for (const [k,x] of Object.entries(state.secret.discordCodes || {})) if (x.memberId===me.id) delete state.secret.discordCodes[k];
+    c.links[r.uid]={memberId:me.id,name:r.name,at:now,dm:0,...(r.lang?{lang:r.lang}:{})};
+    await save('Discord gekoppeld',me.name);
+    return show();
+  }
   const target=String(body.memberId || me.id);
   if (['code','unlink','dm'].includes(body.action)) {
     requireThat(me.id===target || me.role==='leider' && body.action!=='dm','Je mag alleen je eigen account beheren.',403);
@@ -132,6 +147,7 @@ export async function discordApi(db,team,userId,body,env,{store=discordStore(db)
     Object.assign(c,settings);
     delete state.secret.discordCodes;
     delete state.secret.discordServer;
+    delete state.secret.discordJoin;
     await save('Discord-koppeling gewist');
     return show();
   }

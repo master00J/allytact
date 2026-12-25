@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { Client,Events,PermissionFlagsBits as P,GatewayIntentBits,ChannelType,MessageFlags,Routes } from 'discord.js';
 import { connect,connectAll,roomReason } from '../discord/gateway.mjs';
+import { commandsFor } from '../discord/commands.mjs';
 import { message } from '../discord/cards.mjs';
 import { planRooms,renamePlan } from '../discord/settings.mjs';
 import { BOT_LANGS } from '../discord/text.mjs';
@@ -9,6 +10,7 @@ import { TOPICS,BOT_PERMISSIONS } from '../public/discord-options.js';
 
 const gid='111111111111111111',appId='222222222222222222',roomId='333333333333333333',roleId='444444444444444444',userId='555555555555555555';
 const log=[],events=[],calls=[];
+let instant=null;
 let bot,readable=false,memberRoles=[roleId],deferrals=0;
 const room={id:roomId,type:ChannelType.GuildText,name:'leden',guild:{id:gid},permissionsFor:member=>({has:flags=>member==='everyone'?readable:Array.isArray(flags) && [P.ViewChannel,P.SendMessages,P.EmbedLinks].every(f=>flags.includes(f))})};
 const guild={id:gid,name:'Proef',available:true,members:{me:{id:appId}},
@@ -28,8 +30,9 @@ const createClient=options=>{
   return bot;
 };
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-const bridge=await connect({token:'test-zonder-netwerk',guildId:gid,createClient,onStatus:s=>log.push(s),onInteraction:e=>{
+const bridge=await connect({token:'test-zonder-netwerk',guildId:gid,lang:'de',createClient,onStatus:s=>log.push(s),onInteraction:e=>{
   events.push(e);
+  if (e.instant) return instant;
   return e.autocomplete?[{name:'Keuze',value:'abc'}]:message('Hoi','Antwoord');
 }});
 try {
@@ -40,6 +43,13 @@ try {
   assert.equal(calls.length,1);
   assert.equal(calls[0].path,Routes.applicationGuildCommands(appId,gid));
   assert.equal(calls[0].opts.body.options.length,25);
+  assert.equal(calls[0].opts.body.name_localizations.nl,'allianz','iedereen ziet de taal van de server');
+  await bridge.names('de');
+  assert.equal(calls.length,1,'dezelfde taal: niets te doen');
+  await Promise.all([bridge.names('tr'),bridge.names('el')]);
+  assert.deepEqual(calls.slice(1).map(c=>[c.method,c.opts.body.name,c.opts.body.name_localizations.nl]),[['POST','alliantie','birlik'],['POST','alliantie','συμμαχία']],'de laatste keuze wint');
+  assert.equal(log.at(-1).state,'online');
+  calls.length=1;
   assert.equal(bridge.inventory().channels[0].public,false);readable=true;
   assert.equal(bridge.inventory().channels[0].public,true);
   assert.equal(bridge.inventory().roles.length,1);
@@ -65,6 +75,24 @@ try {
   await emit({isAutocomplete:()=>true,options:{data:[{name:'hulp',options:[{name:'code',value:'ab',focused:true}]}]}});
   assert.equal(events.at(-1).autocomplete.input,'ab');
   assert.equal(deferrals,2);
+  // Een invulknop: het venster is het eerste antwoord. Komt er geen venster, dan volgt een gewoon privéantwoord.
+  const shown=[],press={isButton:()=>true,isChatInputCommand:()=>false,options:undefined,customId:'ah:invul:sent:abc',showModal:async m=>{shown.push(m.toJSON());}};
+  instant={modal:{custom_id:'ah:invul:sent:abc',title:'Naar West',components:[]}};
+  await emit(press);
+  assert.equal(shown[0].title,'Naar West');
+  assert.equal(events.at(-1).instant,true);
+  assert.equal(deferrals,2,'na uitstel kan er geen venster meer komen');
+  instant=null;await emit(press);
+  assert.deepEqual([shown.length,deferrals,events.at(-1).instant],[1,3,undefined]);
+  instant=message('Hoi','Al gesloten');const asked=events.length;
+  await emit(press);
+  assert.equal(events.length,asked+1,'een bericht als eerste antwoord hoeft niet opnieuw gevraagd');
+  assert.match(calls.at(-1).opts.body.embeds[0].description,/Al gesloten/);
+  await emit({isButton:()=>false,isModalSubmit:()=>true,isChatInputCommand:()=>false,options:undefined,customId:'ah:invul:sent:abc',
+    fields:{fields:new Map([['from',{type:3,values:['1|1']}],['n',{type:4,value:'200'}],['tribe',{type:3,values:[]}]])}});
+  assert.deepEqual(events.at(-1).fields,{from:'1|1',n:'200',tribe:undefined});
+  assert.equal(events.at(-1).key,'ah:invul:sent:abc');
+  assert.equal(deferrals,5);
   console.log('  ok  Privé-antwoorden, knoppen, aanvullen en afscherming van andere servers');
   const body=message('Hoi','Proef');
   await bridge.send(roomId,body,{nonce:['events','kaart']});
@@ -84,29 +112,57 @@ try {
   console.log('  ok  Ontdubbeling, bericht bijwerken en rolcontrole vóór een privébericht');
 } finally { await bridge.close(); }
 
-// Online versie: één bot, elke server, het commando wereldwijd en alleen in servers.
+// Online versie: één bot, elke server zijn eigen commando's.
 {
   const other='888888888888888888',calls2=[],events2=[];
-  let bot2;
-  const all=await connectAll({token:'test-zonder-netwerk',translate:true,createClient:options=>{
+  let bot2,refuse=null,time=1000000;
+  const states=[];
+  const all=await connectAll({token:'test-zonder-netwerk',translate:true,now:()=>time,onStatus:s=>states.push(s),createClient:options=>{
     bot2=new Client(options);
     bot2.isReady=()=>true;
     bot2.login=async()=>{bot2.user={id:appId,username:'Allytact'};bot2.emit(Events.ClientReady,bot2);};
-    bot2.rest.put=async(path,opts)=>{calls2.push({path,opts,method:'PUT'});return [];};
+    bot2.rest.put=async(path,opts)=>{if (refuse?.[path]) throw refuse[path];calls2.push({path,opts,method:'PUT'});return [];};
     bot2.rest.post=async(path,opts)=>{calls2.push({path,opts,method:'POST'});return {id:roomId};};
     bot2.rest.patch=async(path,opts)=>{calls2.push({path,opts,method:'PATCH'});return {};};
     return bot2;
   },onInteraction:e=>{events2.push(e);return message('Hoi','Antwoord');}});
   try {
     await tick();
-    assert.equal(calls2[0].path,Routes.applicationCommands(appId));
-    assert.ok(calls2[0].opts.body.every(c=>c.contexts.join()==='0'),'alleen in servers, niet in privéberichten');
-    assert.deepEqual(calls2[0].opts.body.map(c=>[c.type,c.name]),[[1,'alliantie'],[3,'Translate']]);
-    assert.equal(calls2[0].opts.body[1].name_localizations.tr,'Çevir');
+    assert.equal(calls2.length,0,'geen commando wereldwijd');
+    assert.equal(states[0].state,'online');
     assert.ok(all.ready());
     assert.equal(all.inventory(gid),null,'nog niet op die server');
     bot2.guilds.cache.set(gid,guild);
     assert.equal(all.inventory(gid).channels[0].id,roomId);
+    // Eerst elke server zijn eigen commando's, pas daarna verdwijnt het oude wereldwijde commando.
+    const here=Routes.applicationGuildCommands(appId,gid),there=Routes.applicationGuildCommands(appId,other),world=Routes.applicationCommands(appId);
+    bot2.guilds.cache.set(other,{id:other,name:'Nieuw',available:true});
+    const langs={[gid]:null,[other]:''},puts=()=>calls2.splice(0).map(c=>[c.path,c.opts.body[0]?.name_localizations.nl,c.opts.body[0]?.name_localizations.de,c.opts.body[1]?.name_localizations.nl]);
+    const speak=()=>all.names(id=>langs[id]);
+    await speak();
+    assert.deepEqual(puts(),[[there,'alliantie','allianz','Vertalen']],'niet gekoppeld: ieder zijn eigen taal. Nog onbekend: niets doen en het wereldwijde commando laten staan');
+    langs[gid]='tr';refuse={[here]:Object.assign(new Error('storing'),{status:500})};
+    await speak();await speak();
+    assert.deepEqual(puts(),[],'na een storing pas later opnieuw');
+    assert.equal(states.filter(s=>s.state==='fout').length,1);
+    time+=61000;refuse=null;
+    await Promise.all([speak(),speak()]);
+    assert.deepEqual(puts(),[[here,'birlik','birlik','Çevir'],[world,undefined,undefined,undefined]]);
+    await speak();
+    assert.deepEqual(puts(),[],'niets gewijzigd, dus geen verzoek');
+    langs[gid]='it';await speak();
+    assert.deepEqual(puts(),[[here,'alleanza','alleanza','Traduci']]);
+    // Zonder toestemming voor commando's op één server gaan de andere gewoon door.
+    langs[gid]='el';langs[other]='es';refuse={[here]:Object.assign(new Error('Missing Access'),{status:403,code:50001})};
+    await speak();time+=61000;await speak();
+    assert.deepEqual(puts(),[[there,'alianza','alianza','Traducir']]);
+    refuse=null;time+=600000;await speak();
+    assert.equal(puts()[0][0],here);
+    // Na opnieuw uitnodigen zet de bot alles er weer op.
+    bot2.emit(Events.GuildCreate,guild);await speak();
+    assert.deepEqual(puts().map(p=>p[0]),[here]);
+    assert.ok(commandsFor('',true).every(c=>c.contexts===undefined),'deze velden mogen alleen bij wereldwijde commando’s');
+    bot2.guilds.cache.delete(other);
     const base={id:'666666666666666667',user:{bot:false,id:userId,username:'Gebruiker'},applicationId:appId,token:'dummy',
       member:{roles:{cache:new Map()}},commandName:'alliantie',isButton:()=>false,isAutocomplete:()=>false,isChatInputCommand:()=>true,
       options:{data:[{name:'koppel',options:[{name:'code',value:'abc'}]}]},deferReply:async()=>{}};
@@ -134,7 +190,7 @@ try {
     await all.send(gid,roomId,message('Hoi','Proef'),{nonce:['a']});
     assert.equal(calls2.at(-1).path,Routes.channelMessages(roomId));
     await assert.rejects(all.send(other,roomId,message('Hoi','Proef')),{code:10003},'geen kanaal van een andere server');
-    console.log('  ok  Online bot: wereldwijd commando, elke server, het recht Server beheren, vertalen en een keuzelijst');
+    console.log('  ok  Online bot: commando’s per server in de juiste taal, het recht Server beheren, vertalen en een keuzelijst');
   } finally { await all.close(); }
 }
 

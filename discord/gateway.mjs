@@ -1,8 +1,9 @@
 // Discord Gateway is uitgaand. We vragen enkel de lijst van servers, rollen
 // en kanalen. Aanwezigheid en de ledenlijst worden niet gelezen, en berichten evenmin: alleen het
 // bericht dat een lid zelf aanwijst om te vertalen, stuurt Discord mee.
-import { command,translateCommand } from './commands.mjs';
+import { commandsFor,COMMAND,TRANSLATE } from './commands.mjs';
 import { message,signature } from './cards.mjs';
+import { isForm } from './forms.mjs';
 import { say,botLang } from './text.mjs';
 
 export const snowflake=id=>typeof id==='string' && /^[1-9]\d{15,19}$/.test(id);
@@ -87,23 +88,36 @@ async function renameRooms(g,{PermissionFlagsBits:P},rooms) {
 const textOf=m=>[m.content,
   ...(m.author?.bot || m.webhookId?m.embeds || []:[]).flatMap(e=>[e.title,e.description,...(e.fields || []).flatMap(f=>[f.name,f.value])]),
   ...[...(m.messageSnapshots?.values() || [])].map(textOf)].filter(Boolean).join('\n');
-// Zet een Discord-interactie om naar een eenvoudig verzoek en stuurt het antwoord privé terug.
+// Een Discord-interactie als eenvoudig verzoek.
+function describe(i,target,extra) {
+  const data=target?null:i.options?.data?.[0],focused=data?.options?.find(o=>o.focused);
+  return {
+    id:i.id,guildId:i.guildId,userId:i.user.id,name:i.user.username,locale:i.locale,roles:i.member?.roles?.cache?[...i.member.roles.cache.keys()]:i.member?.roles || [],
+    cmd:data?.name,key:i.customId,values:i.values,
+    // Een ingevuld venster: per veld de tekst of de gekozen optie.
+    ...(i.isModalSubmit?.()?{fields:Object.fromEntries([...i.fields.fields].map(([id,x])=>[id,x.values?x.values[0]:x.value]))}:{}),
+    args:Object.fromEntries((data?.options || []).map(o=>[o.name,o.value])),
+    autocomplete:i.isAutocomplete()?{field:focused?.name,input:focused?.value}:null,
+    ...(target?{translate:{text:textOf(target),url:'https://discord.com/channels/'+[i.guildId,i.channelId,target.id].join('/')}}:{}),...extra
+  };
+}
+// Beantwoordt een interactie. Alleen wie klikte ziet het antwoord.
 async function answer(bot,i,{onInteraction,MessageFlags,Routes,extra={}}) {
   const autocomplete=i.isAutocomplete();
   const target=i.isMessageContextMenuCommand?.()?i.targetMessage:null;
   try {
+    const event=describe(i,target,extra);
+    // Een invulvenster kan alleen het eerste antwoord zijn, binnen drie seconden. Komt er geen venster, dan volgt
+    // hetzelfde antwoord als bij elke andere knop.
+    let result=null;
+    if (i.isButton?.() && isForm(i.customId)) {
+      result=await onInteraction({...event,instant:true});
+      if (result?.modal) return await i.showModal({toJSON:()=>result.modal});
+    }
     // Een keuzelijst werkt het bericht bij waar hij in staat; al het andere krijgt een eigen privéantwoord.
     if (i.isStringSelectMenu?.()) await i.deferUpdate();
     else if (!autocomplete) await i.deferReply({flags:MessageFlags.Ephemeral});
-    const data=target?null:i.options?.data?.[0];
-    const focused=data?.options?.find(o=>o.focused);
-    const event={
-      id:i.id,guildId:i.guildId,userId:i.user.id,name:i.user.username,locale:i.locale,roles:i.member?.roles?.cache?[...i.member.roles.cache.keys()]:i.member?.roles || [],
-      cmd:data?.name,key:i.customId,values:i.values,args:Object.fromEntries((data?.options || []).map(o=>[o.name,o.value])),
-      autocomplete:autocomplete?{field:focused?.name,input:focused?.value}:null,
-      ...(target?{translate:{text:textOf(target),url:'https://discord.com/channels/'+[i.guildId,i.channelId,target.id].join('/')}}:{}),...extra
-    };
-    const result=await onInteraction(event);
+    result ||= await onInteraction(event);
     if (autocomplete) return await i.respond(result);
     // Gebruik het API-formaat ook voor de knoppen in privé-antwoorden.
     await bot.rest.patch(Routes.webhookMessage(i.applicationId,i.token,'@original'),{auth:false,body:result});
@@ -114,9 +128,9 @@ async function answer(bot,i,{onInteraction,MessageFlags,Routes,extra={}}) {
     else if (i.deferred) await i.editReply({embeds:fallback.embeds}).catch(()=>{});
   }
 }
-const ours=i=>(i.isButton() || i.isRoleSelectMenu?.() || i.isStringSelectMenu?.()) && i.customId.startsWith('ah:')
-  || (i.isChatInputCommand() || i.isAutocomplete()) && i.commandName===command.name
-  || !!i.isMessageContextMenuCommand?.() && i.commandName===translateCommand.name;
+const ours=i=>(i.isButton() || i.isRoleSelectMenu?.() || i.isStringSelectMenu?.() || i.isModalSubmit?.()) && i.customId.startsWith('ah:')
+  || (i.isChatInputCommand() || i.isAutocomplete()) && i.commandName===COMMAND
+  || !!i.isMessageContextMenuCommand?.() && i.commandName===TRANSLATE;
 // Eén lid per opt-in. Een vertrek of ingetrokken rol stopt nieuwe berichten.
 async function direct(bot,Routes,guildId,userId,{roleId,active},post) {
   const current=await bot.rest.get(Routes.guildMember(guildId,userId));
@@ -130,30 +144,34 @@ const posting=(bot,Routes)=>(channel,payload,nonce)=>bot.rest.post(Routes.channe
   ...payload,nonce:signature(nonce),enforce_nonce:true
 }});
 
-export async function connect({token,guildId,onStatus,onInteraction,createClient}) {
+// lang is de taal van de commando's op de server.
+export async function connect({token,guildId,lang='nl',onStatus,onInteraction,createClient}) {
   const discord=await import('discord.js');
   const {Client,GatewayIntentBits,PermissionFlagsBits:P,Events,Routes,ChannelType,MessageFlags}=discord;
   const options=clientOptions(GatewayIntentBits);
   const bot=createClient?createClient(options):new Client(options);
-  let closed=false,registering=false,registered=false,registrationError=false;
+  let closed=false,registering=false,registered='',registrationError=false;
   const guild=()=>bot.guilds.cache.get(guildId);
   const canSend=ch=>inventoryOf(guild(),P,ChannelType).canSend(ch);
   const inventory=()=>inventoryOf(guild(),P,ChannelType).inventory();
   function status() {
     if (closed) return;
     const g=guild();
-    const online=bot.isReady() && !!g?.available && registered;
+    const online=bot.isReady() && !!g?.available && !!registered;
     const state=online?'online':!bot.isReady()?'verbinden':!g?'uitnodigen':registrationError?'fout':'verbinden';
     onStatus({state,appId:bot.user?.id,botName:bot.user?.username,detail:state==='uitnodigen'?'Nodig de bot uit op de gekozen server of controleer het server-ID.':online?'De bot is verbonden.':registrationError?'De registratie van het commando is mislukt. Controleer de installatierechten.':'Verbinding maken…'});
   }
   async function register() {
     if (closed || registering || !bot.isReady() || !guild()?.available) return status();
-    if (registered) return status();
+    if (registered===lang) return status();
     registering=true;
     try {
       // Upsert uitsluitend onze eigen opdracht. Andere slashcommando’s blijven staan.
-      await bot.rest.post(Routes.applicationGuildCommands(bot.user.id,guildId),{body:command});
-      registered=true;
+      while (registered!==lang) {
+        const next=lang;
+        await bot.rest.post(Routes.applicationGuildCommands(bot.user.id,guildId),{body:commandsFor(next)[0]});
+        registered=next;
+      }
       registrationError=false;
     } catch { registrationError=true; }
     finally { registering=false; status(); }
@@ -161,7 +179,7 @@ export async function connect({token,guildId,onStatus,onInteraction,createClient
   bot.on(Events.ClientReady,register);
   bot.on(Events.GuildCreate,g=>{if(g.id===guildId) register();});
   bot.on(Events.GuildAvailable,g=>{if(g.id===guildId) register();});
-  bot.on(Events.GuildDelete,g=>{if(g.id===guildId) {registered=false;status();}});
+  bot.on(Events.GuildDelete,g=>{if(g.id===guildId) {registered='';status();}});
   bot.on(Events.GuildUnavailable,g=>{if(g.id===guildId) status();});
   bot.on(Events.ShardReconnecting,()=>{if(!closed) onStatus({state:'verbinden',detail:'Discord wordt opnieuw verbonden…'});});
   bot.on(Events.ShardResume,register);
@@ -183,6 +201,11 @@ export async function connect({token,guildId,onStatus,onInteraction,createClient
       if (closed || !registered) throw gone(10003);
       return renameRooms(guild(),discord,rooms);
     },
+    // De commando's in een andere taal.
+    async names(next) {
+      lang=next;
+      await register();
+    },
     async send(channel,payload,{id,nonce}={}) {
       if (closed || !registered || !canSend(guild()?.channels.cache.get(channel))) throw gone(10003);
       if (id) return bot.rest.patch(Routes.channelMessage(channel,id),{body:payload});
@@ -196,33 +219,53 @@ export async function connect({token,guildId,onStatus,onInteraction,createClient
   };
 }
 
-// Online versie: één bot voor alle allianties. Het commando staat wereldwijd geregistreerd en werkt
-// alleen in servers. Elke alliantie koppelt haar eigen server; de bot leest geen kanalen of ledenlijsten.
+// Online versie: één bot voor alle allianties. Elke server krijgt de commando's in zijn eigen taal (zie names).
+// Elke alliantie koppelt haar eigen server; de bot leest geen kanalen of ledenlijsten.
 // Met translate staat ook Vertalen in het menu van elk bericht.
-export async function connectAll({token,translate=false,onInteraction,onGuilds=()=>{},onStatus=()=>{},createClient}) {
+export async function connectAll({token,translate=false,onInteraction,onGuilds=()=>{},onStatus=()=>{},createClient,now=Date.now}) {
   const discord=await import('discord.js');
   const {Client,GatewayIntentBits,PermissionFlagsBits:P,Events,Routes,ChannelType,MessageFlags}=discord;
   const bot=createClient?createClient(clientOptions(GatewayIntentBits)):new Client(clientOptions(GatewayIntentBits));
-  let closed=false,registered=false;
+  // named: in welke taal de commando's op een server staan. later: wanneer een mislukte server weer aan de beurt is.
+  const named=new Map(),later=new Map();
+  let closed=false,cleared=false,naming=null;
   const guild=id=>bot.guilds.cache.get(id);
-  async function register() {
-    if (closed || registered || !bot.isReady()) return;
-    try {
-      await bot.rest.put(Routes.applicationCommands(bot.user.id),{body:[command,...(translate?[translateCommand]:[])].map(c=>({...c,contexts:[0],integration_types:[0]}))});
-      registered=true;
-      onStatus({state:'online',botName:bot.user.username,appId:bot.user.id});
-    } catch(e) {
-      onStatus({state:'fout',detail:reason(e)});
-      // Zonder geregistreerd commando bezorgt de bot niets; probeer het over een minuut opnieuw.
-      setTimeout(register,60000).unref?.();
+  async function nameAll(langOf) {
+    let waiting=false;
+    for (const {id,available} of [...bot.guilds.cache.values()]) {
+      const lang=langOf(id);
+      if (closed) return;
+      if (lang===null) waiting=true;
+      if (lang===null || available===false || named.get(id)===lang) continue;
+      if (later.get(id)?.until>now()) { waiting ||= later.get(id).again;continue; }
+      try {
+        await bot.rest.put(Routes.applicationGuildCommands(bot.user.id,id),{body:commandsFor(lang,translate)});
+        later.delete(id);
+        if (guild(id)) named.set(id,lang);
+      } catch(e) {
+        // Zonder toestemming voor commando's helpt snel herhalen niet; een storing gaat vanzelf over.
+        const again=e?.status!==403;
+        if (!later.has(id)) onStatus({state:'fout',detail:'De commando’s op een server bijwerken lukte niet. '+reason(e)});
+        later.set(id,{again,until:now()+(again?60000:600000)});
+        waiting ||= again;
+      }
     }
+    // Vroeger stond het commando wereldwijd. Dat gaat pas weg als elke server zijn eigen commando's heeft, anders
+    // staat er even niets. Blijft het staan, dan ziet iedereen elk commando dubbel.
+    if (waiting || cleared || closed || later.get('')?.until>now()) return;
+    try {
+      await bot.rest.put(Routes.applicationCommands(bot.user.id),{body:[]});
+      cleared=true;
+    } catch(e) { later.set('',{until:now()+60000});throw e; }
   }
-  bot.on(Events.ClientReady,()=>{register();onGuilds();});
+  bot.on(Events.ClientReady,()=>{onStatus({state:'online',botName:bot.user.username,appId:bot.user.id});onGuilds();});
+  // Na opnieuw uitnodigen begint een server zonder commando's.
+  for (const ev of [Events.GuildCreate,Events.GuildDelete]) bot.on(ev,g=>{named.delete(g.id);later.delete(g.id);});
   for (const ev of [Events.GuildCreate,Events.GuildDelete,Events.GuildUpdate,Events.GuildAvailable,Events.GuildUnavailable,
     Events.ChannelCreate,Events.ChannelUpdate,Events.ChannelDelete,Events.GuildRoleCreate,Events.GuildRoleUpdate,Events.GuildRoleDelete]) {
     bot.on(ev,()=>{if(!closed) onGuilds();});
   }
-  bot.on(Events.ShardResume,()=>{register();onGuilds();});
+  bot.on(Events.ShardResume,()=>onGuilds());
   bot.on(Events.InteractionCreate,async i=>{
     if (closed || !i.guildId || i.user.bot || !ours(i)) return;
     // Server beheren of beheerder: nodig om de server aan een alliantie te koppelen.
@@ -232,7 +275,12 @@ export async function connectAll({token,translate=false,onInteraction,onGuilds=(
   try { await bot.login(token); }
   catch(e) { closed=true;await bot.destroy().catch(()=>{});throw e; }
   return {
-    ready:()=>!closed && bot.isReady() && registered,
+    ready:()=>!closed && bot.isReady(),
+    // Zet de commando's op elke server in de juiste taal, voor zover dat nog moet. langOf(id) geeft de taal van de
+    // alliantie, '' voor een server zonder alliantie of null als het nu niet bekend is. Nooit twee rondes tegelijk.
+    names(langOf) {
+      return naming ||= nameAll(langOf).finally(()=>{naming=null;});
+    },
     botName:()=>bot.user?.username || '',
     appId:()=>bot.user?.id || '',
     // null als de bot niet (meer) op die server zit.

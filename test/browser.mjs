@@ -29,6 +29,7 @@ const server = await start({
         }))};
       },
       async rename(rooms){for (const r of rooms) {const ch=created.find(c=>c.id===r.id);if (ch && r.known.some(k=>k.name===ch.name)) ch.name=r.name;}},
+      async names(){},
       async send(dest,payload){outbound.push({dest,payload});return{id:'999999999999999999'};}
     };
   }
@@ -93,7 +94,8 @@ try {
   await a.waitForSelector('tr[data-act="member"]:nth-child(2)');
   await sync(b);
   await b.waitForSelector('.panorama');
-  await click(b,'profile');
+  await b.click('#me-btn');
+  await b.click('#menu >> text=Mijn profiel');
   await fill(b,'villages','Vallei (14|-3)');
   await b.selectOption('#f-tribe','1');
   await submit(b);

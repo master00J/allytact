@@ -1,4 +1,5 @@
 import {connect} from './client.js';
+import {waitingJoin} from './join.js';
 import {plan,price} from '../cloud/plan.mjs';
 import {t, getLang, langPicker, bindLangPicker, applyDom, onLang, numberLocale} from '../public/i18n.js';
 
@@ -109,6 +110,12 @@ async function home(first=false) {
   let teams = await client.api('/api/teams');
   const bill = params.get('billing');
   let message = '';
+  // Kwam iemand hier via de koppelknop in Discord, dan gaat het na het inloggen meteen verder in het dashboard.
+  const join = waitingJoin();
+  if (join && !bill) {
+    if (teams.some(team=>team.id===join && team.active)) return location.replace('/app/?id='+join);
+    message = t('account.discordInvite');
+  }
   if (bill) {
     history.replaceState(null,'','/account/');
     params.delete('billing');

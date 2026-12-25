@@ -90,6 +90,7 @@ export const SERVER_MORE = {
   'Deze alliantie bestaat niet meer.': ['Bu birlik artık yok.', 'Αυτή η συμμαχία δεν υπάρχει πια.'],
   'Deze Discord-server is al aan een alliantie gekoppeld.': ['Bu Discord sunucusu zaten bir birliğe bağlı.', 'Αυτός ο διακομιστής Discord είναι ήδη συνδεδεμένος με συμμαχία.'],
   'Alleen iemand met het recht Server beheren kan deze server koppelen.': ['Bu sunucuyu yalnızca Sunucuyu Yönet yetkisi olan biri bağlayabilir.', 'Μόνο κάποιος με το δικαίωμα Διαχείριση διακομιστή μπορεί να συνδέσει αυτόν τον διακομιστή.'],
+  'Vul de aankomsttijd in, want de looptijd is niet te schatten.': ['Varış saatini yaz, çünkü süre tahmin edilemiyor.', 'Γράψε την ώρα άφιξης, γιατί η διάρκεια δεν μπορεί να υπολογιστεί.'],
   'Deze servercode is ongeldig of verlopen.': ['Bu sunucu kodu geçersiz veya süresi dolmuş.', 'Αυτός ο κωδικός διακομιστή δεν είναι έγκυρος ή έχει λήξει.'],
   'Kies minstens één onderwerp.': ['En az bir konu seç.', 'Διάλεξε τουλάχιστον ένα θέμα.'],
   'Kies wie de nieuwe kanalen mag zien.': ['Yeni kanalları kimin görebileceğini seç.', 'Διάλεξε ποιος μπορεί να βλέπει τα νέα κανάλια.'],

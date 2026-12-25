@@ -150,13 +150,13 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
     try { token=secret.read(); } catch {}
     if (!token) { status={state:'fout',detail:'Het bottoken ontbreekt of kan niet worden geopend. Vul het opnieuw in.'};return; }
     try {
-      const next=await adapter({token,guildId:config().guildId,
+      const next=await adapter({token,guildId:config().guildId,lang:config().lang || 'nl',
         onStatus:s=>{
           if (ver!==version) return;
           status={...status,...s};
           if (s.state==='online') wake();
         },
-        onInteraction:e=>ver===version?interact(e):denied(replyLang(e))});
+        onInteraction:e=>ver===version?interact(e):denied(replyLang(e),config().lang || 'nl')});
       if (ver!==version) return await next.close();
       api=next;
       wake();
@@ -229,7 +229,7 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
     const rename=()=>{
       if (c.lang===lang) return;
       problem='';
-      api.rename(renamePlan(c)).catch(e=>{problem=roomReason(e);});
+      Promise.all([api.names(c.lang),api.rename(renamePlan(c))]).catch(e=>{problem=roomReason(e);});
     };
     if (body.action==='lang') {
       saveLang(c,body.lang);

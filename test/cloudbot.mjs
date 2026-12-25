@@ -2,7 +2,7 @@
 // en een database in het geheugen met hetzelfde revisieslot als Supabase.
 import assert from 'node:assert/strict';
 import { createBot } from '../discord/bot.mjs';
-import { command } from '../discord/commands.mjs';
+import { commandsFor } from '../discord/commands.mjs';
 import { discordApi } from '../cloud/discord.mjs';
 import { emptyState,addPlayer,put,member,writeState } from '../cloud/workspace.mjs';
 
@@ -15,6 +15,8 @@ const env={DISCORD_APP_ID:APP};
 const copy=v=>v==null?v:structuredClone(v);
 const conflict=()=>Object.assign(new Error('Iemand heeft net iets gewijzigd. Controleer de nieuwe gegevens en probeer opnieuw.'),{status:409});
 
+// De dagkaart; pas gevuld in de test met de invulvensters.
+let world=null;
 function memoryStore() {
   const teams=new Map(),guilds=new Map(),coalitionRows=[];
   let clash=0;
@@ -43,7 +45,7 @@ function memoryStore() {
     receipts:async(id,r)=>{if (guilds.has(id)) guilds.get(id).receipts=copy(r);},
     status:async(id,patch)=>{if (guilds.has(id)) Object.assign(guilds.get(id),copy(patch));},
     heartbeat:async(ids,at)=>{for (const id of ids) if (guilds.has(id)) guilds.get(id).seen_at=at;},
-    map:async()=>null
+    map:async()=>copy(world)
   };
 }
 
@@ -67,7 +69,7 @@ const sent=[],direct=[];
 const inventories=new Map([[GUILD,{guildName:'Wolves HQ',channels:[{id:ROOM,name:'planning',category:'',public:false},{id:OPEN,name:'algemeen',category:'',public:true}],roles:[{id:ROLE,name:'Leden',mentionable:true}]}],
   [OTHER_GUILD,{guildName:'Bears HQ',canCreate:true,channels:[],roles:[{id:ROLE,name:'Beren',mentionable:true}]}]]);
 let handler=null,translation=null,renameError=null,blockDm=false,roomSeq=750000000000000000n,roomLimit=Infinity,roomGate=null;
-const roomCalls=[];
+const roomCalls=[],spoken={};
 const adapter=async({onInteraction,onStatus})=>{
   handler=onInteraction;
   onStatus({state:'online',botName:'Allytact',appId:APP});
@@ -93,6 +95,7 @@ const adapter=async({onInteraction,onStatus})=>{
         if (ch && r.known.some(k=>k.name===ch.name)) ch.name=r.name;
       }
     },
+    async names(langOf){for (const id of inventories.keys()) spoken[id]=langOf(id);},
     async send(guildId,channel,payload,opts={}) {
       if (!inventories.get(guildId)?.channels.some(c=>c.id===channel)) throw Object.assign(new Error('weg'),{code:10003});
       const id=opts.id || String(900000000000000000n+BigInt(sent.length));
@@ -141,7 +144,7 @@ try {
   await test('een servercode koppelt de server pas met het recht Server beheren, één keer en per alliantie',async()=>{
     serverCode=(await dash(A,leaderOf(A),{action:'server'})).code;
     assert.match(serverCode,/^1{8}-.*\.[A-F0-9]{24}$/);
-    const field=command.options.find(o=>o.name==='koppel').options.find(o=>o.name==='code');
+    const field=commandsFor()[0].options.find(o=>o.name==='koppel').options.find(o=>o.name==='code');
     assert.ok(field.max_length>=serverCode.length,'Discord laat de hele servercode toe');
     assert.ok(!JSON.stringify(store.teams.get(A).state).includes(serverCode.split('.')[1]),'alleen een vingerafdruk in de database');
     assert.match(text(await ev('overzicht')),/nog niet aan een alliantie gekoppeld/);
@@ -188,7 +191,7 @@ try {
   await test('een lid koppelt zich met een persoonlijke code, die alleen als vingerafdruk bewaard wordt',async()=>{
     const pin=(await dash(A,memberOf(A),{action:'code'})).code;
     assert.ok(!JSON.stringify(store.teams.get(A).state).includes(pin));
-    assert.match(text(await ev('taken')),/Discord-code/);
+    assert.match(text(await ev('taken')),/Open Allytact met de knop/);
     assert.match(title(await ev('koppel',{code:pin})),/Gekoppeld|Lid Wolves/);
     assert.match(text(await ev('koppel',{code:pin},{userId:UID2})),/al gekoppeld|ongeldig/);
     assert.equal((await dash(A,memberOf(A))).self.name,'speler');
@@ -204,6 +207,55 @@ try {
     assert.ok(s.activity[0].who.endsWith('· Discord'));
     const auto=await ev('opgave',{},{autocomplete:{field:'dorp',input:''}});
     assert.deepEqual(auto,[{name:'Oost (-1|0)',value:'-1|0'}]);
+  });
+  await test('onder een oproep vult een lid meteen in wat hij stuurt, en de kaart telt het mee',async()=>{
+    const s=store.teams.get(A).state,lead=s.auth[leaderOf(A)].memberId;
+    await write(A,[{op:'set',col:'defense',id:'hulp',data:{memberId:lead,x:3,y:0,vName:'West',arrival:now+7200000,status:'open',needUnits:900}}]);
+    await bot.tick();
+    const card=sent.findLast(x=>/Nog 900/.test(text(x.payload))),key=card.payload.components[0].components[0].custom_id;
+    const {modal}=await ev(null,{},{key,instant:true});
+    assert.equal(modal.custom_id,key);
+    assert.equal(modal.components[0].component.options[0].value,'-1|0');
+    const clock=new Date(now+3600000+(s.docs.settings.alliance.data.tzOffset || 0)*60000).toISOString().slice(11,19);
+    store.clash(1);
+    assert.match(text(await ev(null,{},{key,fields:{from:'-1|0',n:'400',at:clock}})),/400/);
+    const [row]=Object.values(store.teams.get(A).state.docs.defense_resp);
+    assert.deepEqual([row.data.units,row.data.sent,row.data.fromName],[400,true,'Oost'],'één keer bewaard, ook na een botsing');
+    assert.equal(Object.keys(store.teams.get(A).state.docs.defense_resp).length,1);
+    await bot.tick();
+    assert.ok(sent.at(-1).edit && sent.at(-1).id===card.id);
+    assert.match(text(sent.at(-1).payload),/Nog 500/);
+    await write(A,[{op:'delete',col:'defense',id:'hulp'}]);
+    await bot.tick();
+  });
+  await test('de koppelknop in Discord: pas na bevestigen in het dashboard, één keer en een kwartier geldig',async()=>{
+    const link=async(extra={})=>{
+      const r=await ev(null,{},{key:'ah:invul:sent:x',userId:UID2,name:'Wolf',...extra});
+      return r.components[0]?.components.find(b=>b.style===5)?.url;
+    };
+    const token=url=>url.split('#discord=')[1];
+    assert.equal(await ev(null,{},{key:'ah:invul:sent:x',userId:UID2,instant:true}),null,'zonder koppeling geen venster');
+    const old=await link(),url=await link();
+    assert.equal(url.split('#')[0],'https://www.allytact.com/app/?id='+A);
+    assert.ok(!JSON.stringify(store.teams.get(A).state).includes(token(url)),'alleen een vingerafdruk in de database');
+    const state=()=>store.teams.get(A).state,lead=leaderOf(A);
+    await assert.rejects(dash(A,lead,{action:'join',token:token(old)}),/ongeldig of verlopen/,'een nieuwe knop vervangt de vorige');
+    await assert.rejects(dash(A,lead,{action:'join'}),/ongeldig of verlopen/);
+    await assert.rejects(dash(B,leaderOf(B),{action:'join',token:token(url)}),/ongeldig of verlopen/,'alleen in deze alliantie');
+    await assert.rejects(dash(A,memberOf(A),{action:'join',token:token(url)}),/hoort al bij een Discord-account/);
+    assert.deepEqual((await dash(A,lead,{action:'join',token:token(url)})).join,{name:'Wolf',guild:'Wolves HQ',player:'Leider Wolves'});
+    assert.ok(!state().discord.links[UID2],'bekijken koppelt nog niets');
+    now+=900001;
+    await assert.rejects(dash(A,lead,{action:'join',token:token(url),confirm:true}),/ongeldig of verlopen/);
+    const again=token(await link({locale:'de'}));
+    assert.equal((await dash(A,lead,{action:'join',token:again,confirm:true})).self.name,'Wolf');
+    assert.deepEqual([state().discord.links[UID2].memberId,state().discord.links[UID2].lang],[state().auth[lead].memberId,'de']);
+    assert.deepEqual(state().secret.discordJoin,{});
+    await assert.rejects(dash(A,lead,{action:'join',token:again,confirm:true}),/ongeldig of verlopen/);
+    for (let i=0;i<8;i++) await link({userId:'740000000000000009'});
+    assert.equal(await link({userId:'740000000000000009'}),undefined,'niet eindeloos nieuwe knoppen');
+    await dash(A,lead,{action:'unlink'});
+    now-=900001;
   });
   await test('kaarten in het kanaal, bijgewerkt na een reactie en zonder dubbel bericht na een herstart',async()=>{
     await write(A,[{op:'set',col:'announcements',id:'post',data:{title:'Welkom',body:'Samen sterk'}}]);
@@ -333,6 +385,10 @@ try {
     assert.equal(Object.keys(bears().routes).length,9);
     assert.match(text(done),new RegExp('<#'+bears().routes.defense.channel+'> · Verteidigung'));
     assert.equal(bears().setup,undefined);
+    // Commando's: een gekoppelde server krijgt zijn eigen taal, een server zonder alliantie geen vaste taal.
+    await bot.tick();await bot.settled();
+    assert.deepEqual(spoken,{[GUILD]:'',[OTHER_GUILD]:'de'});
+    assert.match(text(await ev('help',{},{locale:'nl',guildId:OTHER_GUILD})),/\/allianz koppeln[^]*\*\*Apps\*\* en dan \*\*Übersetzen\*\*/);
     assert.match(text(await pick()),/abgelaufen/,'de keuze geldt één keer');
     assert.equal(store.teams.get(B).state.activity[0].action,'Discord-kanalen aangemaakt');
   });
@@ -344,6 +400,7 @@ try {
     assert.equal((await dash(B,leaderOf(B),{action:'lang',lang:'el'})).lang,'el');
     await bot.tick();await bot.settled();
     assert.deepEqual([name('defense'),name('goals'),name('polls')],['άμυνα','μπόνους-συμμαχίας','abstimmen']);
+    assert.equal(spoken[OTHER_GUILD],'el');
     assert.equal(bears().outbox,undefined);
     // Mist de bot het recht, dan ziet de leider dat; de taal van de berichten is wel gewijzigd.
     renameError=Object.assign(new Error('Missing Permissions'),{code:50013,status:403});
@@ -382,7 +439,7 @@ try {
     await bot.tick();
     const lead=await dash(B,leaderOf(B));
     assert.ok(lead.canTranslate && lead.translate);
-    assert.match(text(await ev('help',{},{guildId:OTHER_GUILD})),/\*\*Vertalen\*\*/);
+    assert.match(text(await ev('help',{},{guildId:OTHER_GUILD})),/\*\*Übersetzen\*\*/);
     const now=lead.channelsByTopic;
     const keep={action:'routes',channelsByTopic:now,minutes:10,digest:'08:00',lang:'de'};
     assert.equal((await dash(B,leaderOf(B),{...keep,translate:false})).translate,false);

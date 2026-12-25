@@ -48,8 +48,8 @@ export function installThreats(x) {
     f.elements.player.focus();
   };
   A['th-hero'] = el => {
-    const { player = '', uid } = el.dataset;
-    const num = (k, max) => fld('th-' + k, t('th.' + k), `<input id="th-${k}" name="${k}" type="number" min="0" max="${max}" step="1" inputmode="numeric">`);
+    const { player = '', uid } = el.dataset, pre = el.pre || {};
+    const num = (k, max) => fld('th-' + k, t('th.' + k), `<input id="th-${k}" name="${k}" type="number" min="0" max="${max}" step="1" inputmode="numeric" value="${esc(pre[k])}">`);
     openForm({
       title: t('th.observe'),
       body: `<p class="note small" id="th-hint">${t('th.hint')}</p>
@@ -58,7 +58,7 @@ export function installThreats(x) {
         <div class="fgrid">${fld('th-player', t('common.player'), `<input id="th-player" name="player" list="dl-players" maxlength="40" required autocomplete="off" value="${esc(player)}">`)}
         ${fld('th-seen', t('th.seen'), `<input id="th-seen" name="seen" type="datetime-local" step="1" required value="${C.toLocalInput(Date.now(), tz())}">`)}
         ${num('xp', 1e9)}${num('level', 100)}</div>
-        ${fld('th-equipment', t('th.equipment'), '<input id="th-equipment" name="equipment" maxlength="180" autocomplete="off">')}`,
+        ${fld('th-equipment', t('th.equipment'), `<input id="th-equipment" name="equipment" maxlength="180" autocomplete="off" value="${esc(pre.equipment)}">`)}`,
       async onSubmit(fd, form) {
         if (form && !form.reportValidity()) return false;
         if (fd.paste.trim()) throw new Error(t('th.readFirst'));

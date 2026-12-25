@@ -52,6 +52,22 @@ export function rosterPlan(villages, aid, people) {
   return plan.sort((a,b) => a.name.localeCompare(b.name));
 }
 
+// Leden die nog nooit een speler kozen, maar wel precies zo heten als een speler van de eigen alliantie. Alleen
+// die koppeling is zeker genoeg om zonder vraag te maken. Bij een andere alliantie vraagt het dashboard het zelf.
+export function nameLinks(villages, s, people) {
+  const lower = v => String(v || '').trim().toLowerCase();
+  const names = new Map(people.filter(m => m.approved && m.uid === undefined).map(m => [lower(m.name), m]));
+  if (!names.size || !s.aid && !lower(s.tag)) return [];
+  const ids = new Set(people.map(m => Number(m.uid)).filter(Boolean)), plan = [];
+  for (const [, , tribe, , , uid, name, aid, tag] of villages) {
+    const m = names.get(lower(name));
+    if (!m || !uid || tribe === 5 || ids.has(uid) || (s.aid ? aid !== s.aid : !aid || lower(tag) !== lower(s.tag))) continue;
+    ids.add(uid); names.delete(lower(name));
+    plan.push({ uid, name, op: { op: 'merge', col: 'members', id: m.id, ifV: m._v, data: { uid } } });
+  }
+  return plan;
+}
+
 // Doelwitten uit de openbare dagkaart (map.sql): dorpen buiten de eigen alliantie, bondgenoten en
 // NAP's, met het dichtstbijzijnde dorp van de alliantie. Alleen openbare gegevens; geen spelsessie.
 // kind: 'enemy' (vijanden), 'inactive' (vijand of zonder verdrag, minstens 3 dagen zonder groei),

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { dist, estimateTrip, fmtXY, toLocalInput, defenseValue, helpPoints, sendLink, plannedUnits } from '../public/calc.js';
+import { dist, estimateTrip, fmtXY, parseXY, toLocalInput, defenseValue, helpPoints, sendLink, plannedUnits, PLAYABLE } from '../public/calc.js';
 import { say, sayNum, resWord, cmd, botLang } from './text.mjs';
 
 export const stamp = ms => '<t:'+Math.floor(ms/1000)+':f> · <t:'+Math.floor(ms/1000)+':R>';
@@ -9,7 +9,7 @@ export const signature = v => createHash('sha256').update(JSON.stringify(v)).dig
 export const noPing = {parse:[],replied_user:false};
 // Namen van de slash-opties; de vertaling staat in discord-options.js.
 export const resourceNames = { wood:'hout', clay:'klei', iron:'ijzer', crop:'graan' };
-const button = (label,id,style=2) => ({type:2,style,label:label.slice(0,80),custom_id:id});
+export const button = (label,id,style=2) => ({type:2,style,label:label.slice(0,80),custom_id:id});
 const rows = buttons => [buttons.slice(0,5),buttons.slice(5,10)].filter(r=>r.length).map(components=>({type:1,components}));
 const colors = {defense:0xc95145,ops:0xbb732b,events:0x277f78,polls:0x725ec0,goals:0xb97826};
 const sum = (rs,k) => rs.reduce((n,r)=>n+(r[k] || 0),0);
@@ -23,6 +23,8 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
   lang=botLang(lang) || 'nl';
   if (views.has(lang)) return views.get(lang);
   const L=(k,vars)=>say(lang,k,vars), N=n=>sayNum(lang,n);
+  // Een commando zoals het op de server van de alliantie heet, ook in een antwoord in een andere taal.
+  const run=sub=>cmd(db.discord?db.discord.lang:lang,sub);
   const cache={};
   const get=(col,id)=>db.docs[col]?.[id]?.data;
   const list=col=>cache[col] ||= Object.entries(db.docs[col] || {}).flatMap(([id,r])=>r.data?[{...r.data,id}]:[]);
@@ -32,6 +34,18 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
   const villages=m=>{
     const mine=(m.uid && world?.villages || []).filter(v=>v[5]===m.uid).map(v=>({x:v[0],y:v[1],name:v[4],pop:v[9]}));
     return [...mine,...(m.villages || []).filter(v=>!mine.some(k=>k.x===v.x && k.y===v.y))];
+  };
+  // Het volk van een lid: eigen keuze, anders dat van zijn dorpen op de dagkaart. 0 als het onbekend is.
+  const tribe=m=>{
+    const k=Number(m.tribe) || (m.uid && (world?.villages || []).find(v=>v[5]===m.uid)?.[2]) || 0;
+    return PLAYABLE.includes(k)?k:0;
+  };
+  // Een speler op de dagkaart, op naam of op de coördinaten van een dorp. undefined: niet gevonden, null: geen speler.
+  const player=text=>{
+    const rows=world?.villages || [],at=parseXY(text),low=String(text || '').trim().toLowerCase();
+    const hit=low && rows.find(r=>at?r[0]===at.x && r[1]===at.y:String(r[6] || '').toLowerCase()===low);
+    if (!hit) return undefined;
+    return hit[5] && hit[2]!==5?{uid:hit[5],name:hit[6],villages:rows.filter(r=>r[5]===hit[5]).length}:null;
   };
   const time=toLocalInput(now,s.tzOffset || 0), day=time.slice(0,10);
   const replies=new Map();
@@ -67,13 +81,15 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
       ...(list('supply').some(x=>x.status!=='gestopt')?[L('rep.supply',{n:list('supply').filter(x=>x.status!=='gestopt').length})]:[]),
       L('rep.events',{n:open('events').filter(e=>e.start<now+86400000).length}),
       L('rep.tasks',{n:open('tasks').filter(t=>t.assignee==='iedereen' && responses('tasks',t).length<people.length).length}),
-      '', L('rep.use',{tasks:cmd(lang,'taken'),agenda:cmd(lang,'agenda')})
+      '', L('rep.use',{tasks:run('taken'),agenda:run('agenda')})
     ];
     return message(clean(s.name || L('alliance'),50)+' · '+day,lines.join('\n'));
   };
   function card(col,d,personal=false) {
     if (!d || d.removed) return message(L('gone'),L('goneP'),[],0x747b83);
     const live=current(col,d), votes=responses(col,d);
+    // Een knop die meteen een invulvenster opent (zie forms.mjs).
+    const fill=(label,kind,style)=>button(L(label),'ah:invul:'+kind+':'+d.id,style);
     let title=clean(d.title || L('dc.topic.'+col)), text=[], buttons=[];
     const key='ah:'+col+':'+d.id+':'+(d.round || 1)+':';
     if (col==='announcements') {
@@ -94,19 +110,22 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
       text=[clean(d.vName)+' '+fmtXY(d),L('arrival',{when:stamp(d.arrival)}),
         d.needDef?L('needDef.'+(['inf','cav'].includes(d.vs)?d.vs:'mix'),{n:N(Math.max(0,d.needDef-promises.reduce((n,r)=>n+defenseValue(helpPoints(r,0),d.vs || 'mix'),0)))})
           :d.needUnits?L('needUnits',{n:N(Math.max(0,d.needUnits-sum(promises,'units')))}):L('promised',{n:N(sum(promises,'units'))}),
-        d.needCrop?L('needCrop',{n:N(Math.max(0,d.needCrop-sum(promises,'crop')))}):'',live?L('useCode',{cmd:cmd(lang,'hulp'),id:d.id}):''];
+        d.needCrop?L('needCrop',{n:N(Math.max(0,d.needCrop-sum(promises,'crop')))}):'',live?L('useCode',{cmd:run('hulp'),id:d.id}):''];
+      buttons=[fill('f.sent','sent',3),fill('f.plan','plan',1),...(d.needCrop?[fill('f.cropSent','crop',2)]:[])];
     } else if (col==='ops') {
       title=L('opTitle',{name:clean(d.name)});
       const parts=list('ops_part').filter(r=>r.opId===d.id);
-      text=[clean(d.target)+' '+fmtXY({x:d.tx,y:d.ty}),L('landing',{when:stamp(d.landing)}),L('waves',{a:parts.filter(p=>p.sent).length,b:parts.length}),L('useCode',{cmd:cmd(lang,'operaties'),id:d.id})];
+      text=[clean(d.target)+' '+fmtXY({x:d.tx,y:d.ty}),L('landing',{when:stamp(d.landing)}),L('waves',{a:parts.filter(p=>p.sent).length,b:parts.length}),L('useCode',{cmd:run('operaties'),id:d.id})];
     } else if (col==='resreq') {
       title=L('resTitle',{name:name(d.memberId || d.by)});
       const gifts=list('respledge').filter(r=>r.reqId===d.id);
       text=[d.x!=null?clean(d.vName)+' '+fmtXY(d):'',d.deadline?L('before',{when:stamp(d.deadline)}):'',
         ...Object.keys(resourceNames).filter(k=>d[k]).map(k=>L('needRes',{n:N(Math.max(0,d[k]-sum(gifts,k))),res:resWord(lang,k)})),
-        live?L('useCode',{cmd:cmd(lang,'toezeggen'),id:d.id}):''];
+        live?L('useCode',{cmd:run('toezeggen'),id:d.id}):''];
+      buttons=[fill('f.sent','res',3),fill('f.plan','later',1)];
     } else if (col==='goals') {
-      text=[L('goalProgress',{a:N(donated(d)),b:N(d.target)}),L('goalLeft',{n:N(Math.max(0,d.target-donated(d)))}),live?L('useCode',{cmd:cmd(lang,'bijdrage'),id:d.id}):L('goalDone')];
+      text=[L('goalProgress',{a:N(donated(d)),b:N(d.target)}),L('goalLeft',{n:N(Math.max(0,d.target-donated(d)))}),live?L('useCode',{cmd:run('bijdrage'),id:d.id}):L('goalDone')];
+      buttons=[fill('f.gave','gift',3)];
     }
     return message((live?'':L('closed'))+title,text.filter(Boolean).join('\n'),live?buttons:[],live?colors[col]:0x747b83);
   }
@@ -129,7 +148,8 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     const v=uid && (world?.villages || []).find(v=>v[0]===p.fx && v[1]===p.fy && v[5]===uid);
     return v ? v[3] : 0;
   };
-  const link=(id,p,x,y,move)=>sendLink(host,{x,y,move,units:plannedUnits(p) || [],hero:p.hero,did:did(id,p)});
+  const travianLink=(id,p,x,y,move)=>sendLink(host,{x,y,move,units:plannedUnits(p) || [],hero:p.hero,did:did(id,p)});
+  const helpLink=(id,p)=>{ const call=get('defense',p.callId);return travianLink(id,p,call.x,call.y,'reinforce'); };
   const departures=id=>{
     const items=[];
     for (const p of list('ops_part').filter(p=>p.memberId===id && !p.sent)) {
@@ -137,15 +157,15 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
       if (!current('ops',op)) continue;
       const sec=estimateTrip(dist({x:p.fx,y:p.fy},{x:op.tx,y:op.ty}),p,s.worldSpeed || 1);
       const departure=op.landing+((p.offset || 0)-sec)*1000;
-      items.push({key:'ops_part',id:p.id,time:departure,title:clean(op.name)+' · '+fmtXY({x:p.fx,y:p.fy}),rev:db.docs.ops_part[p.id].v,link:link(id,p,op.tx,op.ty,'attack')});
+      items.push({key:'ops_part',id:p.id,time:departure,title:clean(op.name)+' · '+fmtXY({x:p.fx,y:p.fy}),rev:db.docs.ops_part[p.id].v,link:travianLink(id,p,op.tx,op.ty,'attack')});
     }
     for (const p of list('defense_resp').filter(p=>p.memberId===id && !p.sent)) {
       const call=get('defense',p.callId);
-      if (current('defense',call)) items.push({key:'defense_resp',id:p.id,time:p.sendAt,title:L('depDef',{to:fmtXY(call),from:fmtXY({x:p.fx,y:p.fy})}),rev:db.docs.defense_resp[p.id].v,link:link(id,p,call.x,call.y,'reinforce')});
+      if (current('defense',call)) items.push({key:'defense_resp',id:p.id,time:p.sendAt,title:L('depDef',{to:fmtXY(call),from:fmtXY({x:p.fx,y:p.fy})}),rev:db.docs.defense_resp[p.id].v,link:helpLink(id,p)});
     }
     return items.sort((a,b)=>a.time-b.time);
   };
-  const view={lang,L,N,list,get,people,name,s,villages,tasks,current,open,card,partnerCard,report,has,departures,day,time,now,
+  const view={lang,L,N,run,list,get,people,name,s,villages,tribe,player,helpLink,tasks,current,open,card,partnerCard,report,has,departures,day,time,now,
     as:l=>viewOf(db,world,now,host,l,views)};
   views.set(lang,view);
   return view;

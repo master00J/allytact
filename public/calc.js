@@ -634,9 +634,11 @@ function headerVillage(text) {
 }
 const SKIP_VILLAGE = /^(totaal|total|summe|gesamt|sommes?|totali|sum|overall)$/i;
 function villageNameFromLine(line) {
-  const t = pasteText(line).trim();
+  // In een tabelrij is de eerste cel de naam. Zo blijven cijfers in een naam als "01 | Haven" staan.
+  const full = pasteText(line).trim(), cell = full.split('\t')[0].trim();
+  const inTable = cell !== full && /\p{L}/u.test(cell), t = inTable ? cell : full;
   const m = t.match(/^(.*\S)\s*\((-?\d{1,3})\|(-?\d{1,3})\)/);
-  const raw = m ? m[1] : t.replace(/-?\d{1,3}\s*\|\s*-?\d{1,3}/g, ' ').replace(/\d{1,3}(?:[.,]\d{3})+|\d+/g, ' ').replace(/[;\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const raw = m ? m[1] : inTable && !parseXY(t) ? t : t.replace(/-?\d{1,3}\s*\|\s*-?\d{1,3}/g, ' ').replace(/\d{1,3}(?:[.,]\d{3})+|\d+/g, ' ').replace(/[;\t]+/g, ' ').replace(/\s+/g, ' ').trim();
   const name = raw.replace(/[★*●]/g, '').replace(/\b(eigen troepen|own troops|eigene truppen)\s*$/i, '').trim();
   return name.length >= 2 && name.length <= 40 ? name : '';
 }
@@ -652,7 +654,9 @@ function villageCoordsIndex(text) {
     }
     const p = parseXY(lines[i]);
     if (p && numbersIn(lines[i]).length === 0) {
-      const prev = villageNameFromLine(lines[i - 1] || '');
+      // Een losse regel boven de coördinaat is de naam zelf, met cijfers en al.
+      const above = lines[i - 1] || '';
+      const prev = !above.includes('\t') && /\p{L}/u.test(above) && above.length <= 40 && !parseXY(above) ? above.replace(/[★*●]/g, '').trim() : villageNameFromLine(above);
       if (prev && !parseXY(prev) && !SKIP_VILLAGE.test(prev)) {
         map.set(normVillageName(prev), { vName: prev, ...p });
       }
@@ -747,29 +751,36 @@ function parsePlusRows(text) {
   }
   return rows;
 }
+const UNITS_ROW = /^(?:eenheden|units|troops|truppen|einheiten|unità|truppe|unidades|tropas|unités|troupes|birlikler|μονάδες)(?!\p{L})/iu;
+const OWN_ROW = /eigen troepen|own troops|eigene truppen|truppe proprie|tropas propias|troupes pr[ée]sentes|kendi birlikler|δικά σου στρατεύματα/iu;
+// De verzamelplaats heeft een tabel per groep: thuis, onderweg en terugkerend. In de kop van elke tabel staat het
+// dorp waar die troepen vandaan komen. Alles van het eigen dorp telt mee; versterking van een ander niet.
 function parseRallyTable(text) {
   const raw = pasteText(text);
   const lines = raw.split(/\n/).map(s => s.trim()).filter(Boolean);
   const coords = villageCoordsIndex(raw);
+  const tables = [];
   for (let i = 0; i < lines.length; i++) {
-    if (!/^(eenheden|units|truppen|troupes|einheiten)\b/i.test(lines[i])) continue;
+    if (!UNITS_ROW.test(lines[i])) continue;
     const nums = numbersIn(lines[i]);
     if (nums.length < 10 || nums.length > 12) continue;
-    const owner = villageNameFromLine(lines[i - 2] || '');
-    const header = lines[i - 1] || '';
-    const place = locateVillage(owner, header, coords);
-    const fallback = headerVillage(raw);
-    const hero = nums.length >= 11 && nums[10] <= 99 ? nums[10] : 0;
-    return {
-      vName: place.vName || fallback.vName || '',
-      x: place.x ?? fallback.x,
-      y: place.y ?? fallback.y,
-      u: nums.slice(0, 10),
-      hero,
-      detail: true
-    };
+    const title = lines[i - 2] || '', header = lines[i - 1] || '';
+    tables.push({ title, place: locateVillage(villageNameFromLine(title), header, coords), from: parseXY(header),
+      u: nums.slice(0, 10), hero: nums.length >= 11 && nums[10] <= 99 ? nums[10] : 0 });
   }
-  return null;
+  if (!tables.length) return null;
+  const home = tables.find(b => OWN_ROW.test(b.title)) || tables.find(b => isOwnMovement(b.title.toLowerCase())) || tables[0];
+  const own = tables.filter(b => b === home || !OWN_ROW.test(b.title) && (home.from && b.from
+    ? home.from.x === b.from.x && home.from.y === b.from.y : isOwnMovement(b.title.toLowerCase())));
+  const fallback = headerVillage(raw);
+  return {
+    vName: home.place.vName || fallback.vName || '',
+    x: home.place.x ?? fallback.x,
+    y: home.place.y ?? fallback.y,
+    u: home.u.map((_, i) => own.reduce((n, b) => n + b.u[i], 0)),
+    hero: Math.min(99, own.reduce((n, b) => n + b.hero, 0)),
+    detail: true
+  };
 }
 function parseRally(text) {
   const raw = pasteText(text);

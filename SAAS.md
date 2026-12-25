@@ -139,11 +139,12 @@ Gebruik Node.js 24, bij Pterodactyl een Node.js-egg met een Node 24-image. Zet d
 | `SUPABASE_URL` | Dezelfde project-URL als in Vercel |
 | `SUPABASE_SERVICE_ROLE_KEY` | Dezelfde secret key als in Vercel |
 | `ANTHROPIC_API_KEY` | Optioneel, voor het vertalen van berichten. Zie [Berichten vertalen](#berichten-vertalen) |
+| `APP_URL` | Optioneel, het adres van de site voor de koppelknop in Discord. Zonder deze waarde is dat `https://www.allytact.com` |
 
 - Laat precies één bot tegelijk met dezelfde database werken. Twee processen kunnen meldingen dubbel versturen. Stop de bot op de server voordat je met dezelfde gegevens op je eigen pc test.
 - De secret key geeft volledige toegang tot de database. Beveilig de server, geef panel- en SFTP-toegang alleen aan vertrouwde beheerders en zet de sleutel en het token nooit in Git.
 - Na het starten toont de console `Allytact-bot online als … Gekoppelde servers: …`. Het token en de databasesleutel komen niet in de logboeken.
-- Bij een update vervang je de bestanden, voer je opnieuw `npm ci --omit=dev` uit en herstart je de bot. Het commando `/alliantie` wordt bij elke start bijgewerkt.
+- Bij een update vervang je de bestanden, voer je opnieuw `npm ci --omit=dev` uit en herstart je de bot. De commando’s worden bij elke start op elke server bijgewerkt.
 
 ### Berichten vertalen
 
@@ -158,11 +159,19 @@ Een lid klikt in Discord met rechts op een bericht, of houdt het ingedrukt op de
 
 ### Een alliantie koppelt Discord
 
-De leider kiest in het dashboard **Discord → Bot toevoegen aan Discord** en daarna **Servercode maken**. Iemand met het recht **Server beheren** gebruikt in Discord `/alliantie koppel` (Engels: `/alliance link`) met die code. In het antwoord kiest die persoon de taal van de kanalen en wie ze mag zien; daarna maakt de bot de kanalen aan. Een servercode werkt één keer en 30 minuten. De database bewaart alleen een vingerafdruk van servercodes en persoonlijke codes. Een Discord-server hoort bij één alliantie en een alliantie bij één server. Leden maken daarna hun eigen Discord-code, zoals in de [lokale versie](README.md#discord-instellen).
+De leider kiest in het dashboard **Discord → Bot toevoegen aan Discord** en daarna **Servercode maken**. Iemand met het recht **Server beheren** gebruikt in Discord `/alliantie koppel` (Engels: `/alliance link`) met die code. In het antwoord kiest die persoon de taal van de kanalen en wie ze mag zien; daarna maakt de bot de kanalen aan. Zolang een server niet gekoppeld is, ziet elk lid de commando’s in de eigen Discord-taal, of in het Engels als de bot die taal niet spreekt. Daarna staan ze voor iedereen in de taal van de bot. Een servercode werkt één keer en 30 minuten. De database bewaart alleen een vingerafdruk van servercodes en persoonlijke codes. Een Discord-server hoort bij één alliantie en een alliantie bij één server. Leden maken daarna hun eigen Discord-code, zoals in de [lokale versie](README.md#discord-instellen).
 
 Direct na het koppelen vraagt de bot in Discord wie de meldingen mag lezen: een rol of iedereen op de server. Na die keuze maakt hij de categorie **Allytact** met een kanaal per onderwerp, in de taal van de bot, en zet hij de meldingen aan. Alleen wie de server koppelde, kan dit in Discord kiezen, en alleen in het eerste halfuur. In het dashboard kan de leider hetzelfde via **Discord → Kanalen laten aanmaken**, ook voor een deel van de onderwerpen of voor een kanaal dat later is verwijderd. Onderwerpen met een bereikbaar kanaal blijven zoals ze zijn. Eigen kanalen toewijzen kan nog steeds via **Kanalen instellen**.
 
 De bot geeft de rechten mee bij het aanmaken en wijzigt ze daarna niet; daarvoor zou hij het zwaardere recht Rollen beheren nodig hebben. Een server die de bot al had voor deze functie, mist het recht Kanalen beheren. Het dashboard toont dan een link om de uitnodiging opnieuw te openen; de koppeling en de instellingen blijven bestaan. Werk bij een update eerst de bot bij en daarna de website.
+
+### Invullen onder een oproep
+
+Onder een open oproep, een verzoek om grondstoffen en een donatiedoel staan knoppen. Ze openen in Discord een venster waarin een lid invult wat het stuurt: vanuit welk eigen dorp, welke troepen of grondstoffen, hoeveel en eventueel de aankomsttijd. Zonder aankomsttijd schat de bot de looptijd uit afstand, eenheid, toernooiveld en wereldsnelheid. Bij **Ik ga sturen** berekent hij het laatste vertrek. De kaart in het kanaal telt de hulp daarna mee, en het lid kan de invoer meteen ongedaan maken. De vensters en de regels staan in `discord/forms.mjs`, de teksten in `discord/text-forms.mjs`.
+
+Een lid koppelt zijn Discord-account één keer. Wie nog niet gekoppeld is en op zo'n knop klikt, krijgt een persoonlijke knop naar het dashboard. Daar ziet het lid om welk Discord-account het gaat en bevestigt het. De link werkt een kwartier en één keer; de database bewaart alleen een vingerafdruk. Bevestig nooit een link die je van iemand anders kreeg: dan zou die persoon op jouw naam kunnen invullen. Een persoonlijke code met `/alliantie koppel` blijft ook werken. Discord vertelt de bot niet welk Travian-account iemand heeft; daarom is die ene bevestiging nodig.
+
+De commando’s staan per server geregistreerd, niet wereldwijd. De bot vergelijkt elke vijf seconden de ingestelde taal met wat er op de server staat en stuurt alleen een wijziging naar Discord. De interne namen blijven gelijk, zodat rechten die je in Discord per commando instelde blijven staan. Ga je terug naar een oudere versie van de bot die het commando wereldwijd registreert, dan ziet iedereen de commando’s dubbel tot de nieuwe versie weer draait.
 
 De bot kijkt elke vijf seconden welke allianties zijn gewijzigd en verstuurt dan de meldingen. Een testbericht of direct gedeeld onderwerp uit het dashboard komt in een wachtrij die de bot binnen enkele seconden afhandelt. De bot geeft elke minuut een teken van leven. Na 2,5 minuut zonder teken toont het dashboard dat de bot even niet bereikbaar is. Zonder actief abonnement verstuurt de bot niets en verwijst hij naar Mijn account. Met **Koppeling wissen** maakt de leider de server weer vrij; de bot zelf verwijdert hij via Discord.
 

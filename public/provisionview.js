@@ -167,16 +167,19 @@ export function installProvision(x) {
     } else box.textContent = '';
   }
 
-  function editor(col, r, fresh) {
+  // seed: vrachten en voorraad die de speler zojuist uit het spel heeft geplakt.
+  function editor(col, r, fresh, seed = {}) {
     if (!r || closed(r) || !canEdit(col, r) || (!fresh && !r.provision)) return;
     const old = r.provision, now = Date.now();
     const keep = (old?.incoming || []).filter(row => !fresh || row.arrival > now);
-    const lines = keep.map(line).join('\n');
+    const twin = (a, b) => Math.abs(a.arrival - b.arrival) <= 5000 && RESOURCES.every(k => (a[k] || 0) === (b[k] || 0));
+    const extra = (seed.incoming || []).filter(row => !keep.some(k => twin(k, row)));
+    const lines = [...keep, ...extra].sort((a, b) => a.arrival - b.arrival).map(line).join('\n');
     openForm({
       title: `${t(fresh ? 'prov.new' : 'prov.edit')} · ${title(r)}`,
       body: `<p class="note small">${t(fresh && old ? 'prov.replace' : 'prov.share')}</p>
         ${date('at', 'prov.time', local(fresh ? now : old.at), true)}
-        <div class="fgrid">${numeric('stock', 'res.crop', fresh ? '' : old.stock)}${numeric('max', 'prov.max', old?.max)}
+        <div class="fgrid">${numeric('stock', 'res.crop', fresh ? seed.stock : old.stock)}${numeric('max', 'prov.max', seed.max ?? old?.max)}
           ${numeric('net', 'prov.net', old?.net)}${numeric('buffer', 'prov.buffer', old?.buffer ?? 0)}</div>
         <p class="small">${t('prov.bufferHelp')}</p>
         ${fld('pv-incoming', t('prov.incoming'), `<textarea id="pv-incoming" name="incoming" rows="4" maxlength="12000" aria-describedby="pv-help pv-msg" placeholder="23:45:20 1200 ; Max&#10;00:15 100 0 50 2500 ; Luna">${esc(lines)}</textarea>`, `<span id="pv-help">${t('prov.format', { n: MAX_LOADS })}</span>`)}
@@ -256,5 +259,7 @@ export function installProvision(x) {
     render();
     document.getElementById(id + '-hours')?.focus({ preventScroll: true });
   };
-  return { supply: r => card('supply', r), request: r => card('resreq', r) };
+  // Met een nieuwe voorraad of een verouderde meting begint een nieuwe meting, anders komen de vrachten erbij.
+  const paste = (col, r, seed) => editor(col, r, !r.provision || seed.stock != null || Date.now() - r.provision.at > 2 * HOUR, seed);
+  return { supply: r => card('supply', r), request: r => card('resreq', r), paste };
 }

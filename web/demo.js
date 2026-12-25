@@ -26,7 +26,9 @@ function coalitionApi(me,body,searchParams) {
   Object.assign(coalition,draft,{revision:coalition.revision+1});
   return {...extra,coalition:viewFor(coalition,v)};
 }
-async function api(path,body) {
+async function api(path,input) {
+  // Zoals over het netwerk: lege velden vallen weg en niets blijft gedeeld met het scherm.
+  const body = input && JSON.parse(JSON.stringify(input));
   const {pathname,searchParams} = new URL(path,location.origin);
   const me = member(db,actor);
   if (pathname==='/api/demo') {

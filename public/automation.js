@@ -308,7 +308,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
         ${fld('f-gift',t('goal.giftAmt'),'<input type="number" name="amount" min="1" max="1000000000" id="f-gift" required>',t('goal.giftHint'))}`,
       onSubmit:fd=>add('donations',{goalId:g.id,memberId:fd.memberId || S.me,amount:Number(fd.amount)})});
   };
-  A['troop-import'] = () => {
+  A['troop-import'] = ({seed=''}={}) => {
     let batch=[];
     const peopleOf = () => members().filter(m=>COMMAND.includes(role()) || m.id===S.me);
     const bindRow = (row, people, reports, used, pick) => {
@@ -353,7 +353,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     };
     openForm({title:t('auto.troopPaste'),submit:t('action.saveReports'),
       body:`<p class="note">${t('auto.troopP')}</p>
-        ${fld('import-lines',t('auto.troopCopy'),`<textarea id="import-lines" name="lines" rows="8" placeholder="${t('auto.troopPh')}"></textarea>`,t('auto.troopHint'))}
+        ${fld('import-lines',t('auto.troopCopy'),`<textarea id="import-lines" name="lines" rows="8" placeholder="${t('auto.troopPh')}">${esc(seed)}</textarea>`,t('auto.troopHint'))}
         <div id="import-pick-wrap"></div>
         <div id="import-result"></div>`,
       onInput(fd) {

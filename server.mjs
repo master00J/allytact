@@ -378,7 +378,7 @@ async function api(req, res, url) {
     const reset = since <= 0 || since > db.rev || since < (db.purged || 0) || scope !== url.searchParams.get('scope');
     const activity = me.approved && me.role === 'leider' && (reset || since !== db.rev) ? db.activity : undefined;
     const discordPending=me.approved && me.role==='leider' && db.discord?.enabled ? Object.values(db.discord.pending || {}).filter(r=>r.until>Date.now()).length : 0;
-    return send(res, 200, { rev: db.rev, reset, scope, me: me.id, discordPending, discordChat:!!(me.approved && db.discord?.enabled && db.discord?.chat), gameHost:GAME_HOST, worldAt:world?.fetchedAt || 0, activity, changes: changes(me, reset ? 0 : since) });
+    return send(res, 200, { rev: db.rev, reset, scope, me: me.id, discordPending, discordChat:!!(me.approved && db.discord?.enabled && db.discord?.chat), discordLang:db.discord?.lang || 'nl', gameHost:GAME_HOST, worldAt:world?.fetchedAt || 0, activity, changes: changes(me, reset ? 0 : since) });
   }
 
   if (p === '/api/write' && req.method === 'POST') {

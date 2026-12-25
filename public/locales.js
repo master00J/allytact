@@ -9,6 +9,7 @@ import { registerFarms } from './locales-farms.js';
 import { registerProvision } from './locales-provision.js';
 import { registerPerformance } from './locales-performance.js';
 import { registerThreats } from './locales-threats.js';
+import { registerPaste } from './locales-paste.js';
 const catalogs = { nl: {}, en: {}, de: {}, it: {}, es: {} };
 function add(key, nl, en, de, it, es) {
   catalogs.nl[key] = nl;
@@ -302,6 +303,7 @@ add('account.payPaused', 'Nieuwe betalingen zijn tijdelijk uit. Bestaande abonne
 add('account.toStripe', 'Naar Stripe', 'Go to Stripe', 'Zu Stripe', 'Vai a Stripe', 'Ir a Stripe');
 add('account.manageSub', 'Abonnement beheren', 'Manage subscription', 'Abo verwalten', 'Gestisci abbonamento', 'Gestionar suscripción');
 add('account.viewInvoices', 'Facturen bekijken', 'View invoices', 'Rechnungen ansehen', 'Vedi le fatture', 'Ver facturas');
+add('account.discordInvite', 'Je bent nog geen lid van deze alliantie op Allytact. Vraag je leider om een uitnodiging en klik daarna in Discord opnieuw op de knop.', 'You are not a member of this alliance on Allytact yet. Ask your leader for an invitation, then click the button in Discord again.', 'Du bist auf Allytact noch kein Mitglied dieser Allianz. Bitte deinen Leiter um eine Einladung und klicke danach in Discord erneut auf den Knopf.', 'Su Allytact non sei ancora membro di questa alleanza. Chiedi un invito al tuo capo e poi clicca di nuovo il pulsante in Discord.', 'Aún no eres miembro de esta alianza en Allytact. Pide una invitación a tu líder y vuelve a pulsar el botón en Discord.');
 add('account.payCancel', 'Betaling afgebroken. Er is niets gewijzigd.', 'Payment cancelled. Nothing was changed.', 'Zahlung abgebrochen. Nichts wurde geändert.', 'Pagamento annullato. Non è cambiato nulla.', 'Pago cancelado. No se ha cambiado nada.');
 add('account.backFromStripe', 'Je bent terug van Stripe. Hieronder zie je de actuele status van je abonnement.', 'You are back from Stripe. Below is the current status of your subscription.', 'Du bist zurück von Stripe. Unten siehst du den aktuellen Abo-Status.', 'Sei tornato da Stripe. Qui sotto c’è lo stato attuale dell’abbonamento.', 'Has vuelto de Stripe. Abajo ves el estado actual de la suscripción.');
 add('account.myAlliances', 'Mijn allianties', 'My alliances', 'Meine Allianzen', 'Le mie alleanze', 'Mis alianzas');
@@ -679,4 +681,5 @@ registerFarms(add);
 registerProvision(add);
 registerPerformance(add);
 registerThreats(add);
+registerPaste(add);
 export { catalogs };

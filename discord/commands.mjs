@@ -3,47 +3,66 @@ import { BALLOT,LEADS } from '../public/policy.js';
 import { COMMANDS,discordName } from '../public/discord-options.js';
 import { fmtXY,parseXY,parseDuration,fromLocalInput,toLocalInput } from '../public/calc.js';
 import { clean,stamp,message,resourceNames,gameButton } from './cards.mjs';
-import { say,resWord,cmd as slash } from './text.mjs';
+import { say,resWord,botLang,cmd as slash } from './text.mjs';
 
-// Discord toont namen en beschrijvingen in de taal van de gebruiker; de bot krijgt altijd de Nederlandse naam terug.
-const LOCALES={en:['en-US','en-GB'],de:['de'],it:['it'],es:['es-ES','es-419'],tr:['tr'],el:['el']};
-const each=f=>Object.fromEntries(Object.entries(LOCALES).flatMap(([l,codes])=>codes.map(c=>[c,f(l)])));
-const names=key=>({name:key,name_localizations:each(l=>discordName(l,key))});
-const text=(key,vars,suffix)=>{
-  const f=l=>(say(l,key,typeof vars==='function'?vars(l):vars)+(suffix?say(l,suffix):'')).slice(0,100);
-  return {description:f('nl'),description_localizations:each(f)};
-};
-const str=(name,desc,max_length=100,required=true,autocomplete=false)=>({type:3,...names(name),...desc,max_length,required,autocomplete});
-const num=(name,desc,required=false,min_value=0,max_value=1000000000)=>({type:4,...names(name),...desc,required,min_value,max_value});
-const choice=(name,desc,values)=>({...str(name,desc),choices:Object.entries(values).map(([value,key])=>({name:say('nl',key),name_localizations:each(l=>say(l,key)),value}))});
-const title=str('titel',text('o.title'),120);
-const village=str('dorp',text('o.village'),40,true,true);
-const reference=str('code',text('o.code'),40,true,true);
-const resources=Object.entries(resourceNames).map(([k,v])=>num(v,text('o.amount',l=>({res:resWord(l,k)}))));
-const options={
-  // Ruim genoeg voor een servercode uit het online dashboard (alliantie-ID, punt, sleutel: 61 tekens).
-  koppel:[str('code',text('o.linkCode'),80,false),str('spelernaam',text('o.player'),40,false)],
-  operaties:[{...reference,required:false},{...village,required:false},str('looptijd',text('o.duration'),12,false),num('vertraging',text('o.delay'),false,0,3600),
-    {...choice('golf',text('o.wave'),{opruimen:'wave.opruimen',kata:'wave.kata',verovering:'wave.verovering',nep:'wave.nep'}),required:false}],
-  oproep:[village,str('aankomst',text('o.arrival',null,'o.time'),19),num('verdedigers',text('o.want')),num('graan',text('o.cropNeed'))],
-  hulp:[reference,village,str('looptijd',text('o.duration'),12),num('verdedigers',text('o.units'),true,1),str('vertrek',text('o.depart',null,'o.time'),19,false)],
-  toezeggen:[reference,...resources,{...village,required:false},str('reistijd',text('o.market'),12,false)],
-  verzoek:[village,...resources,str('reden',text('o.reason'),100,false)],
-  bijdrage:[reference,num('aantal',text('o.credited'),true,1)],
-  opgave:[village,...['voet','paard','aanval','verkenners','graan'].map((k,i)=>num(k,text(['o.inf','o.cav','o.att','o.scouts','o.cropHave'][i]),true))],
-  status:[choice('keuze',text('o.status'),{actief:'status.actief',weg:'status.weg',vakantie:'status.vakantie'})],
-  meldingen:[choice('keuze',text('o.dm'),{aan:'o.on',uit:'o.off'})],
-  overleg:[str('tekst',text('o.chat'),1600,false)],
-  bericht:[title,str('tekst',text('o.board'),1600)],
-  taak:[title,str('lid',text('o.member'),40,false,true),str('deadline',text('o.date'),10,false)],
-  afspraak:[title,str('start',text('o.start',null,'o.time'),19),str('locatie',text('o.place'),100,false)],
-  stemming:[title,str('opties',text('o.options'),800),num('uren',text('o.hours'),false,1,744)]
-};
-export const command={...names('alliantie'),...text('cmdDesc'),type:1,
-  options:COMMANDS.map(([name,description])=>({type:1,...names(name),description,description_localizations:each(l=>say(l,'dc.cmd.'+name).slice(0,100)),options:options[name] || []}))};
-
-// In het menu van een bericht: Apps → Vertalen. Wie Discord in een andere taal gebruikt, ziet de Engelse naam.
-export const translateCommand={type:3,name:say('en','tr.name'),name_localizations:{nl:say('nl','tr.name'),...each(l=>say(l,'tr.name'))}};
+// Alle talen waarin iemand Discord kan zetten.
+export const LOCALES=['id','en-US','en-GB','bg','zh-CN','zh-TW','hr','cs','da','nl','fi','fr','de','el','hi','hu','it','ja','ko','lt','no','pl',
+  'pt-BR','ro','ru','es-ES','es-419','sv-SE','th','tr','uk','vi'];
+// De commando's zoals een server ze ziet. Met een taal ziet iedereen die taal, wat hij ook in Discord heeft gekozen.
+// Zonder taal, op een server die nog niet gekoppeld is, ziet elk lid zijn eigen taal of anders Engels.
+// De bot krijgt altijd de Nederlandse naam terug. Een andere taal is voor Discord dus hetzelfde commando met een
+// nieuwe tekst: rechten die een beheerder per commando instelde, blijven staan.
+function build(lang) {
+  const each=f=>Object.fromEntries(LOCALES.map(code=>[code,f(lang || botLang(code) || 'en')]));
+  // Een uitleg is geen sleutel en staat dus gewoon in de taal zelf. Zonder taal is Engels de basis.
+  const shown=f=>[f(lang || 'en'),lang?null:Object.fromEntries(LOCALES.filter(c=>botLang(c) && botLang(c)!=='en').map(c=>[c,f(botLang(c))]))];
+  const names=key=>({name:key,name_localizations:each(l=>discordName(l,key))});
+  const text=(key,vars,suffix)=>{
+    const [description,description_localizations]=shown(l=>(say(l,key,typeof vars==='function'?vars(l):vars)+(suffix?say(l,suffix):'')).slice(0,100));
+    return {description,description_localizations};
+  };
+  const str=(name,desc,max_length=100,required=true,autocomplete=false)=>({type:3,...names(name),...desc,max_length,required,autocomplete});
+  const num=(name,desc,required=false,min_value=0,max_value=1000000000)=>({type:4,...names(name),...desc,required,min_value,max_value});
+  const choice=(name,desc,values)=>({...str(name,desc),choices:Object.entries(values).map(([value,key])=>{
+    const [name,name_localizations]=shown(l=>say(l,key));
+    return {name,name_localizations,value};
+  })});
+  const title=str('titel',text('o.title'),120);
+  const village=str('dorp',text('o.village'),40,true,true);
+  const reference=str('code',text('o.code'),40,true,true);
+  const resources=Object.entries(resourceNames).map(([k,v])=>num(v,text('o.amount',l=>({res:resWord(l,k)}))));
+  const options={
+    // Ruim genoeg voor een servercode uit het online dashboard (alliantie-ID, punt, sleutel: 61 tekens).
+    koppel:[str('code',text('o.linkCode'),80,false),str('spelernaam',text('o.player'),40,false)],
+    operaties:[{...reference,required:false},{...village,required:false},str('looptijd',text('o.duration'),12,false),num('vertraging',text('o.delay'),false,0,3600),
+      {...choice('golf',text('o.wave'),{opruimen:'wave.opruimen',kata:'wave.kata',verovering:'wave.verovering',nep:'wave.nep'}),required:false}],
+    oproep:[village,str('aankomst',text('o.arrival',null,'o.time'),19),num('verdedigers',text('o.want')),num('graan',text('o.cropNeed'))],
+    hulp:[reference,village,str('looptijd',text('o.duration'),12),num('verdedigers',text('o.units'),true,1),str('vertrek',text('o.depart',null,'o.time'),19,false)],
+    toezeggen:[reference,...resources,{...village,required:false},str('reistijd',text('o.market'),12,false)],
+    verzoek:[village,...resources,str('reden',text('o.reason'),100,false)],
+    bijdrage:[reference,num('aantal',text('o.credited'),true,1)],
+    opgave:[village,...['voet','paard','aanval','verkenners','graan'].map((k,i)=>num(k,text(['o.inf','o.cav','o.att','o.scouts','o.cropHave'][i]),true))],
+    status:[choice('keuze',text('o.status'),{actief:'status.actief',weg:'status.weg',vakantie:'status.vakantie'})],
+    meldingen:[choice('keuze',text('o.dm'),{aan:'o.on',uit:'o.off'})],
+    overleg:[str('tekst',text('o.chat'),1600,false)],
+    bericht:[title,str('tekst',text('o.board'),1600)],
+    taak:[title,str('lid',text('o.member'),40,false,true),str('deadline',text('o.date'),10,false)],
+    afspraak:[title,str('start',text('o.start',null,'o.time'),19),str('locatie',text('o.place'),100,false)],
+    stemming:[title,str('opties',text('o.options'),800),num('uren',text('o.hours'),false,1,744)]
+  };
+  return [{...names(COMMAND),...text('cmdDesc'),type:1,
+    options:COMMANDS.map(([name])=>({type:1,...names(name),...text('dc.cmd.'+name),options:options[name] || []}))},
+    // In het menu van een bericht: Apps → Vertalen.
+    {type:3,name:TRANSLATE,name_localizations:each(l=>say(l,'tr.name'))}];
+}
+// De namen die de bot van Discord terugkrijgt.
+export const COMMAND='alliantie',TRANSLATE='Translate';
+const built=new Map();
+export function commandsFor(lang='',translate=false) {
+  lang=botLang(lang);
+  if (!built.has(lang)) built.set(lang,build(lang));
+  return built.get(lang).slice(0,translate?2:1);
+}
 
 export function autocomplete(v,me,cmd,field,input) {
   let matches=[];
@@ -56,14 +75,15 @@ export function autocomplete(v,me,cmd,field,input) {
   }
   return matches.filter(r=>r.join(' ').toLowerCase().includes(String(input || '').toLowerCase())).slice(0,25).map(([name,value])=>({name:(name.trim() || value).slice(0,99),value}));
 }
-export const howToTranslate=lang=>say(lang,'tr.how',{name:say(lang,'tr.name')});
-export const help=(lang='nl',translate=false)=>message(say(lang,'hq'),[
-  say(lang,'help.link',{cmd:slash(lang,'koppel')}),
-  '',say(lang,'help.then',{cmd:slash(lang)}),...COMMANDS.map(([n])=>'**'+discordName(lang,n)+'** · '+say(lang,'dc.cmd.'+n)),
-  ...(translate?['',howToTranslate(lang)]:[]),'',say(lang,'help.foot')
+// own is de taal waarin de commando's op deze server staan; lang is de taal van het antwoord.
+export const howToTranslate=(lang,own=lang)=>say(lang,'tr.how',{name:say(own,'tr.name')});
+export const help=(lang='nl',translate=false,own=lang)=>message(say(lang,'hq'),[
+  say(lang,'help.link',{cmd:slash(own,'koppel')}),
+  '',say(lang,'help.then',{cmd:slash(own)}),...COMMANDS.map(([n])=>'**'+discordName(own,n)+'** · '+say(lang,'dc.cmd.'+n)),
+  ...(translate?['',howToTranslate(lang,own)]:[]),'',say(lang,'help.foot')
 ].join('\n'));
 
-function future(str,v) {
+export function future(str,v) {
   let value=String(str || '').trim().replace(' ','T');
   const clock=/^\d\d:\d\d(:\d\d)?$/.test(value);
   if (clock) value=v.day+'T'+value;
@@ -95,7 +115,7 @@ function overview(v,me,cmd,page=0) {
       Object.keys(resourceNames).filter(k=>p[k]).map(k=>v.N(p[k])+' '+resWord(v.lang,k)).join(' · ')+'\n'+v.L('markAfter'),[
         {type:2,style:3,label:v.L('markSent'),custom_id:'ah:respledge:'+p.id+':'+p.at+':sent'}])));
   }
-  if (!items.length) return message(v.L('hq'),v.L('allClear',{cmd:slash(v.lang,cmd)}));
+  if (!items.length) return message(v.L('hq'),v.L('allClear',{cmd:v.run(cmd)}));
   const i=Math.min(page,items.length-1),result=items[i]();
   result.embeds[0].footer={text:v.L('page',{hq:v.L('hq'),i:i+1,n:items.length})};
   const nav=(label,to)=>({type:2,style:2,label,custom_id:'ah:pagina:'+cmd+':'+to});
@@ -124,6 +144,13 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
       else requireThat(v.departures(me.id).some(p=>p.id===id && p.key===col && p.rev===Number(version)),'Je planning is gewijzigd. Open een nieuw overzicht.');
       change(col,id,{sent:true});
       return ok(v.L('marked'));
+    }
+    // Iets terugnemen dat iemand net via een invulvenster noteerde.
+    if (['defense_resp','respledge','donations'].includes(col) && answer==='undo') {
+      const row=v.get(col,id);
+      requireThat(row && row.memberId===me.id && !row.received,'Deze toezegging is vervallen of is van iemand anders.');
+      write([{op:'delete',col,id}]);
+      return ok(v.L('f.undone'));
     }
     requireThat(['announcements','events','polls','tasks'].includes(col),'Onbekende reactie.');
     const d=v.get(col,id);
@@ -163,7 +190,7 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     }
     const latest=v.list('messages').filter(m=>m.channel==='alliantie').sort((a,b)=>a.at-b.at).slice(-8);
     const lines=latest.map(m=>'**'+v.name(m.by)+'** · <t:'+Math.floor(m.at/1000)+':t>\n'+clean(m.body,370)+(m.body.length>370?'…':''));
-    return message(v.L('chatTitle'),lines.join('\n\n') || v.L('chatEmpty',{cmd:slash(v.lang,'overleg')}));
+    return message(v.L('chatTitle'),lines.join('\n\n') || v.L('chatEmpty',{cmd:v.run('overleg')}));
   }
   if (cmd==='status') {
     requireThat(['actief','weg','vakantie'].includes(args.keuze),'Onbekende status.');

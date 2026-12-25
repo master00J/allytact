@@ -55,8 +55,9 @@ export const BOT_LANGUAGES = {
   de: 'Deutsch', en: 'English', es: 'Español', it: 'Italiano', nl: 'Nederlands', tr: 'Türkçe', el: 'Ελληνικά'
 };
 
-// Discord toont commando's en opties in de taal van de gebruiker. De Nederlandse naam blijft de
-// sleutel die de bot ontvangt. Volgorde: en, de, it, es, tr, el. Namen zijn kleine letters zonder spaties.
+// Commando's en opties staan in Discord in de taal van de bot (zie commandsFor in discord/commands.mjs). De
+// Nederlandse naam blijft de sleutel die de bot ontvangt. Volgorde: en, de, it, es, tr, el. Namen zijn kleine
+// letters zonder spaties.
 export const DISCORD_NAMES = {
   alliantie: ['alliance', 'allianz', 'alleanza', 'alianza', 'birlik', 'συμμαχία'],
   koppel: ['link', 'koppeln', 'collega', 'vincular', 'bağla', 'σύνδεση'],
@@ -119,6 +120,10 @@ export function discordName(lang, key) {
   const i = NAME_ORDER.indexOf(lang);
   return i < 0 ? key : DISCORD_NAMES[key]?.[i] || key;
 }
+// De keuze in het menu van een bericht: Apps → Vertalen.
+export const TRANSLATE_NAMES = {
+  nl: 'Vertalen', en: 'Translate', de: 'Übersetzen', it: 'Traduci', es: 'Traducir', tr: 'Çevir', el: 'Μετάφραση'
+};
 // Zoals een lid het commando in Discord ziet, bijvoorbeeld /alliance tasks.
 export function slash(lang, sub) {
   return '/' + discordName(lang, 'alliantie') + (sub ? ' ' + discordName(lang, sub) : '');
@@ -128,6 +133,7 @@ export function topicLabel(k) {
   return [t('dc.topic.' + k), t('dc.topic.' + k + '.p')];
 }
 
-export function commandList() {
-  return COMMANDS.map(([k]) => [discordName(getLang(), k), t('dc.cmd.' + k)]);
+// De naam in de taal van de bot, de uitleg in de taal van het dashboard.
+export function commandList(lang = getLang()) {
+  return COMMANDS.map(([k]) => [discordName(lang, k), t('dc.cmd.' + k)]);
 }
