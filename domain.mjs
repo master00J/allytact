@@ -1,5 +1,5 @@
 import { isThreatText, samePlayer } from './public/threats.js';
-import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, ROUTE_EVERY, SUPPLY_KINDS, ARTEFACT_SIZES, ARTEFACT_EFFECTS, ARTEFACT_STATUS, allowed, editable, visible } from './public/policy.js';
+import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, ROUTE_EVERY, SUPPLY_KINDS, ARTEFACT_SIZES, ARTEFACT_EFFECTS, ARTEFACT_STATUS, SITTER_DUTIES, SITTER_DAYS, allowed, editable, visible } from './public/policy.js';
 import { FARM_LIMITS, validFarmName, validFarmRows } from './public/farms.js';
 import { provisionError } from './public/provision.js';
 
@@ -42,11 +42,14 @@ const fields = {
   watch: 'kind uid aid label note',
   farms: 'name rows',
   // Artefactplanner: artefacten op de wereld, wie ze houdt en wie de verovering voorbereidt.
-  artefacts: 'name size effect x y vName player status assignee note'
+  artefacts: 'name size effect x y vName player status assignee note',
+  // Een lid zoekt een sitter. sitter is wie het overneemt, placed dat die ook in Travian is ingesteld. Nooit een wachtwoord:
+  // een sitter logt daar in met het eigen account.
+  sitters: 'memberId start end duties note sitter placed status'
 };
 const numbers = new Set(('amount intro uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every').split(' '));
-const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active', 'personal']);
-const structures = new Set(['villages', 'checklist', 'options', 'rows', 'provision', 'players', 'commitment']);
+const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active', 'personal', 'placed']);
+const structures = new Set(['villages', 'checklist', 'options', 'rows', 'provision', 'players', 'commitment', 'duties']);
 const parents = { defense_resp: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
 const topics = ['tasks', 'announcements', 'events', 'polls'];
 const clean = (col, obj) => {
@@ -118,6 +121,11 @@ export function applyOps(db, me, ops) {
       for (const [k] of related('troops', r => r.memberId === id)) erase('troops',k);
       for (const [k] of related('claims', r => r.for === id)) erase('claims',k);
       for (const [k] of related('farms', r => r.by === id)) erase('farms',k);
+      for (const [k,row] of related('sitters', r => [r.memberId,r.sitter].includes(id))) {
+        if (row.data.memberId === id) { erase('sitters',k); continue; }
+        const {sitter,takenAt,placed,placedAt,...rest} = row.data;
+        table('sitters')[k] = { data: {...rest,placed:false}, v: row.v+1, rev: ++draft.rev };
+      }
     }
   }
 
@@ -133,6 +141,13 @@ export function applyOps(db, me, ops) {
     log(draft,me.name,'members','profiel gekoppeld',row.data.name);
     return true;
   }
+  // De naam van de sitter staat ook in het profiel van het lid. Travian kent er hoogstens twee.
+  function noteSitter(owner,sitter,on) {
+    const row = get('members',owner), name = get('members',sitter)?.data.name;
+    if (!row || !name) return;
+    const others = String(row.data.sitter || '').split(',').map(s => s.trim()).filter(s => s && s.toLowerCase() !== name.toLowerCase());
+    table('members')[owner] = { v: row.v+1, rev: ++draft.rev, data: {...row.data,sitter:(on ? [...others.slice(-1),name] : others).join(', '),upd:Date.now()} };
+  }
   function authorize(c,id,d,del,patch) {
     const keys = Object.keys(patch);
     if (me.dualId) permit(c !== 'members' && c !== 'farms' && !(c === 'intel' && patch.personal));
@@ -147,7 +162,9 @@ export function applyOps(db, me, ops) {
     permit(visible(me,c,id,d));
     if (c === 'plans' && !del && keys.length === 1 && 'commitment' in patch) return;
     if (c === 'responses') return permit(d.by === me.id);
-    if (['troops','ops_part','defense_resp','resreq','respledge','supply_route'].includes(c) && d.memberId === me.id) return;
+    if (['troops','ops_part','defense_resp','resreq','respledge','supply_route','sitters'].includes(c) && d.memberId === me.id) return;
+    // Ieder ander lid mag zich als sitter opgeven, en dat weer intrekken.
+    if (c === 'sitters' && !del && keys.length === 1 && 'sitter' in patch && (patch.sitter ? patch.sitter === me.id : d.sitter === me.id)) return;
     if (c === 'respledge' && !del && keys.length === 1 && 'received' in patch && get('resreq',d.reqId)?.data.memberId === me.id) return;
     if (c === 'claims' && d.for && d.for !== me.id && me.role !== 'leider') permit(false, 'Deze plek is al gereserveerd.');
     if (c === 'claims' && (del && d.for === me.id || !del && !d.for && keys.length === 1 && patch.for === me.id)) return;
@@ -164,9 +181,9 @@ export function applyOps(db, me, ops) {
       next[k] = v;
     };
     const position = (x='x',y='y') => requireThat(coord(next[x]) && coord(next[y]), 'Vul geldige coördinaten in.');
-    if ('memberId' in next || ['troops','defense','responses','resreq','donations','supply_route'].includes(c) || Object.hasOwn(parents,c)) {
+    if ('memberId' in next || ['troops','defense','responses','resreq','donations','supply_route','sitters'].includes(c) || Object.hasOwn(parents,c)) {
       const owner = next.memberId || (d?.memberId ?? next.by);
-      permit(owner === me.id || RULES[c].manage.includes(me.role) || (d && c === 'respledge' && owner === d.memberId), 'Je mag alleen voor jezelf reageren.');
+      permit(owner === me.id || RULES[c].manage.includes(me.role) || (d && ['respledge','sitters'].includes(c) && owner === d.memberId), 'Je mag alleen voor jezelf reageren.');
       if (c !== 'defense') permit(owner === (d?.memberId || next.by) || (!d && RULES[c].manage.includes(me.role)));
       requireThat(person(owner), 'Kies een toegelaten lid.');
       next.memberId = owner;
@@ -404,6 +421,34 @@ export function applyOps(db, me, ops) {
       if (next.assignee) requireThat(person(next.assignee), 'Kies een toegelaten lid.');
       unique(r => r.x === next.x && r.y === next.y, 'Dit dorp staat al in de artefactplanner.');
     }
+    if (c === 'sitters') {
+      const now = Date.now(), before = d?.sitter || '', after = next.sitter || '';
+      next.status ??= 'open';
+      next.duties ??= [];
+      const {duties} = next;
+      requireThat(['open','gesloten'].includes(next.status) && String(next.note ?? '').length <= 300 && Array.isArray(duties)
+        && new Set(duties).size === duties.length && duties.every(k => SITTER_DUTIES.includes(k)), 'Ongeldige invoer.');
+      requireThat(date(next.start) && date(next.end) && next.end > next.start && next.end - next.start <= SITTER_DAYS*86400000, 'Kies een begin en een einde, met hoogstens 60 dagen ertussen.');
+      if (!d || 'end' in patch) requireThat(next.end > now, 'Deze periode is al voorbij.');
+      const live = r => r.status === 'open' && r.end > now;
+      if (live(next)) unique(r => r.memberId === next.memberId && live(r), 'Er staat al een sitteraanvraag open. Pas die aan.');
+      if (after !== before) {
+        conflict(live(next), 'Dit onderdeel is al gesloten of verwijderd.');
+        conflict(!before || !after, 'Iemand anders past al op dit account.');
+        permit(!after || after === me.id && after !== next.memberId, 'Je kunt alleen jezelf als sitter opgeven, en niet voor je eigen account.');
+        if (d?.placed) noteSitter(next.memberId,before,false);
+        next.placed = false;
+        delete next.placedAt;
+        delete next.leftAt;
+        if (after) next.takenAt = now; else delete next.takenAt;
+        // De sitter haakt zelf af: dan hoort het lid dat te weten.
+        if (!after && before === me.id) next.leftAt = now;
+      } else if (next.placed && !d?.placed) {
+        conflict(before, 'Er is nog geen sitter.');
+        next.placedAt = now;
+        noteSitter(next.memberId,before,true);
+      } else if (!next.placed) delete next.placedAt;
+    }
     if (c === 'supply_route') {
       const p = get('supply', next.supplyId)?.data;
       conflict(p && p.status !== 'gestopt', 'Dit onderdeel is al gesloten of verwijderd.');
@@ -477,7 +522,7 @@ export function applyOps(db, me, ops) {
     }
     const row = next || d;
     const action = del ? 'verwijderd' : !d ? 'toegevoegd' : c === 'members' && d.approved !== row.approved ? (row.approved ? 'toegelaten' : 'gepauzeerd') : c === 'members' && d.role !== row.role ? 'rol → ' + ROLES[row.role] : 'bijgewerkt';
-    if (!row.personal) log(draft,me.name,c,action,row.title || row.name || row.tag || row.vName || (c === 'messages' ? row.channel : ''));
+    if (!row.personal) log(draft,me.name,c,action,row.title || row.name || row.tag || row.vName || (c === 'messages' ? row.channel : c === 'sitters' ? get('members',row.memberId)?.data.name : ''));
   }
   Object.assign(db,draft);
   return { rev: db.rev, results };
@@ -508,7 +553,7 @@ export function renewTasks(db,now=Date.now()) {
 // zodat een actieve alliantie de werkruimte niet volschrijft. Oude verwijdermarkeringen
 // gaan ook weg; een apparaat dat langer stillag, laadt daarna alles opnieuw.
 // Herhaaltaken, aankondigingen, troepen, diplomatie, doelen en bijdragen blijven staan.
-export const KEEP = { defense: 7, ops: 14, resreq: 14, tasks: 30, events: 30, polls: 30, intel: 45, supply: 14, chat: 500, tombstones: 30 };
+export const KEEP = { defense: 7, ops: 14, resreq: 14, tasks: 30, events: 30, polls: 30, intel: 45, supply: 14, sitters: 14, chat: 500, tombstones: 30 };
 const DAY = 86400000;
 export function housekeep(db, now = Date.now()) {
   if (now - (db.housekeptAt || 0) < 3600000) return false;
@@ -536,6 +581,7 @@ export function housekeep(db, now = Date.now()) {
   // Rapporten verouderen: na anderhalve maand zegt een verkenning weinig meer.
   for (const c of ['intel', 'heroes']) for (const [id, r] of live(c)) if (before(r.data.seen, KEEP.intel)) drop(c, id);
   for (const [id, r] of live('supply')) if (r.data.status === 'gestopt' && before(r.data.upd || r.data.at, KEEP.supply)) drop('supply', id, 'supply_route', 'supplyId');
+  for (const [id, r] of live('sitters')) if (before(r.data.status === 'gesloten' ? r.data.upd || r.data.at : r.data.end, KEEP.sitters)) drop('sitters', id);
   for (const [id, r] of live('events')) if (before(r.data.end || r.data.start, KEEP.events)) drop('events', id);
   for (const [id, r] of live('polls')) if (before(r.data.deadline || (r.data.closed ? r.data.upd || r.data.at : 0), KEEP.polls)) drop('polls', id);
   const channels = {};

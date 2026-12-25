@@ -177,7 +177,7 @@ function describe(i,target,extra) {
     id:i.id,guildId:homeOf(i),userId:i.user.id,name:i.user.username,locale:i.locale,roles:i.member?.roles?.cache?[...i.member.roles.cache.keys()]:i.member?.roles || [],joined:i.member?.joinedTimestamp || Date.parse(i.member?.joined_at) || 0,
     cmd:data?.name,key:i.customId?.replace(HOME,''),values:i.values,
     // Een ingevuld venster: per veld de tekst of de gekozen optie.
-    ...(i.isModalSubmit?.()?{fields:Object.fromEntries([...i.fields.fields].map(([id,x])=>[id,x.values?x.values[0]:x.value]))}:{}),
+    ...(i.isModalSubmit?.()?{fields:Object.fromEntries([...i.fields.fields].map(([id,x])=>[id,x.values?.length>1?[...x.values]:x.values?x.values[0]:x.value]))}:{}),
     args:Object.fromEntries((data?.options || []).map(o=>[o.name,o.value])),
     autocomplete:i.isAutocomplete()?{field:focused?.name,input:focused?.value}:null,
     ...(target?{translate:{text:textOf(target),url:'https://discord.com/channels/'+[i.guildId,i.channelId,target.id].join('/')}}:{}),...extra

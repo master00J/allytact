@@ -572,3 +572,10 @@ tr.late td{color:var(--alarm)}
 @media(max-width:359px){
   .commandbar .clock{display:none}
 }
+/* Sitters: wat er moet gebeuren, en de keuzes in het formulier. */
+.duties{margin:10px 0 12px;padding-left:20px}
+.duties-pick{border:0;padding:0;margin:14px 0;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:0 16px}
+.duties-pick legend{font-weight:700;padding:0;margin-bottom:4px}
+.duties~p:not(.note){margin:12px 0}
+.sit-past{margin-top:22px}
+.sit-past .grid2{margin-top:12px}

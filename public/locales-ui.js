@@ -597,6 +597,8 @@ export function registerUi(add) {
   add('dc.topic.ops.p', 'Operatienaam, doel, landing en aantal geplande golven', 'Operation name, target, landing and planned waves', 'Operationsname, Ziel, Landung und geplante Wellen', 'Nome operazione, obiettivo, arrivo e ondate previste', 'Nombre de operación, objetivo, aterrizaje y oleadas previstas');
   add('dc.topic.resreq', 'Grondstoffen', 'Resources', 'Rohstoffe', 'Risorse', 'Recursos');
   add('dc.topic.resreq.p', 'Ontvanger, dorp en nog benodigde hoeveelheden', 'Recipient, village and remaining amounts', 'Empfänger, Dorf und noch benötigte Mengen', 'Destinatario, villaggio e quantità ancora necessarie', 'Destinatario, aldea y cantidades que faltan');
+  add('dc.topic.sitters', 'Sitters', 'Sitters', 'Sitter', 'Sitter', 'Sitters');
+  add('dc.topic.sitters.p', 'Wie een sitter zoekt, met een knop om het over te nemen', 'Who needs a sitter, with a button to take over', 'Wer einen Sitter sucht, mit einem Knopf zum Übernehmen', 'Chi cerca un sitter, con un pulsante per offrirsi', 'Quién busca un sitter, con un botón para encargarse');
   add('dc.topic.goals', 'Alliantiebonussen', 'Alliance bonuses', 'Allianzboni', 'Bonus alleanza', 'Bonos de alianza');
   add('dc.topic.goals.p', 'Donatiedoel, voortgang en resterend bedrag', 'Donation target, progress and remaining amount', 'Spendenziel, Fortschritt und Restbetrag', 'Obiettivo donazioni, avanzamento e importo restante', 'Objetivo de donación, avance e importe restante');
   add('dc.topic.report', 'Dagbericht', 'Daily message', 'Tagesbericht', 'Messaggio del giorno', 'Mensaje del día');

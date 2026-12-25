@@ -1,11 +1,12 @@
 import { requireThat,validId } from '../domain.mjs';
 import { BALLOT,LEADS } from '../public/policy.js';
 import { COMMANDS,discordName } from '../public/discord-options.js';
-import { fmtXY,parseXY,parseDuration,fromLocalInput,toLocalInput } from '../public/calc.js';
+import { fmtXY,parseXY,parseDuration,toLocalInput } from '../public/calc.js';
 import { clean,stamp,message,button,resourceNames,gameButton } from './cards.mjs';
 import { undoAttack } from './attack.mjs';
 import { admit } from './join.mjs';
-import { ATTACK } from './window.mjs';
+import { pressSitter,wantsSitter } from './sitter.mjs';
+import { ATTACK,SITTER,moment } from './window.mjs';
 import { say,resWord,botLang,cmd as slash } from './text.mjs';
 
 // Alle talen waarin iemand Discord kan zetten.
@@ -87,23 +88,18 @@ export const help=(lang='nl',translate=false,own=lang)=>message(say(lang,'hq'),[
 ].join('\n'));
 
 export function future(str,v) {
-  let value=String(str || '').trim().replace(' ','T');
-  const clock=/^\d\d:\d\d(:\d\d)?$/.test(value);
-  if (clock) value=v.day+'T'+value;
-  if (value.length===16) value+=':00';
-  const ms=fromLocalInput(value,v.s.tzOffset);
-  requireThat(Number.isFinite(ms) && toLocalInput(ms,v.s.tzOffset)===value,'Geef de servertijd op als UU:MM:SS of JJJJ-MM-DD UU:MM.');
+  const {ms,clock}=moment(str,v);
   if (clock && ms<=v.now) return ms+86400000;
   requireThat(ms>v.now,'Deze tijd is al voorbij.');
   return ms;
 }
 
-const topics={prikbord:'announcements',taken:'tasks',agenda:'events',stemmen:'polls',verdediging:'defense',operaties:'ops',grondstoffen:'resreq',bonussen:'goals'};
+const topics={prikbord:'announcements',taken:'tasks',agenda:'events',stemmen:'polls',verdediging:'defense',operaties:'ops',grondstoffen:'resreq',bonussen:'goals',sitters:'sitters'};
 const SIGNUPS='aanmeldingen';
 function overview(v,me,cmd,page=0) {
   const col=cmd===SIGNUPS && me.role==='leider'?'members':topics[cmd];
   requireThat(col && Number.isInteger(page) && page>=0,'Deze lijst bestaat niet.');
-  const dates={events:'start',defense:'arrival',ops:'landing',polls:'deadline',resreq:'deadline'};
+  const dates={events:'start',defense:'arrival',ops:'landing',polls:'deadline',resreq:'deadline',sitters:'start'};
   const data=cmd==='taken'?v.tasks(me.id):v.open(col);
   data.sort((a,b)=>dates[col]?(a[dates[col]] || Infinity)-(b[dates[col]] || Infinity):b.at-a.at);
   const items=data.map(d=>()=>v.card(col,d,true));
@@ -120,6 +116,7 @@ function overview(v,me,cmd,page=0) {
         {type:2,style:3,label:v.L('markSent'),custom_id:'ah:respledge:'+p.id+':'+p.at+':sent'}])));
   }
   if (!items.length) return cmd===SIGNUPS?message(v.L('dc.topic.members'),v.L('join.wait',{n:0}))
+    :cmd==='sitters'?message(v.L('dc.topic.sitters'),v.L('si.empty'),[button(v.L('si.btn'),SITTER,1)])
     :message(v.L('hq'),v.L('allClear',{cmd:v.run(cmd)}),cmd==='verdediging'?[button(v.L('at.btn'),ATTACK,1)]:[]);
   const i=Math.min(page,items.length-1),result=items[i]();
   result.embeds[0].footer={text:v.L('page',{hq:v.L('hq'),i:i+1,n:items.length})};
@@ -143,6 +140,7 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     requireThat(prefix==='ah' && validId(id),'Onbekende actie.');
     if (col==='pagina') return overview(v,me,id,Number(version));
     if (col==='members') return admit(v,me,id,answer,write);
+    if (col==='sitters') return pressSitter(v,me,id,answer,write);
     if (col==='defense' && answer==='undo') return undoAttack(v,id,write);
     if (['defense_resp','ops_part','respledge'].includes(col) && answer==='sent') {
       const row=v.get(col,id);
@@ -187,11 +185,17 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     report.embeds[0].description+='\n\n'+v.L('openTasks',{name:'**'+clean(me.name)+'**',n:v.tasks(me.id).length});
     const next=v.departures(me.id).find(p=>p.time>v.now);
     if (next) report.embeds[0].description+='\n'+v.L('nextDep',{title:next.title,when:stamp(next.time)});
-    const waiting=me.role==='leider'?v.open('members').length:0;
+    const waiting=me.role==='leider'?v.open('members').length:0,show=[];
     if (waiting) {
       report.embeds[0].description+='\n'+v.L('join.wait',{n:waiting});
-      report.components=message('','',[button(v.L('join.show'),'ah:pagina:'+SIGNUPS+':0',1)]).components;
+      show.push(button(v.L('join.show'),'ah:pagina:'+SIGNUPS+':0',1));
     }
+    const sit=v.open('sitters').filter(d=>!d.sitter && d.memberId!==me.id).length;
+    if (sit) {
+      report.embeds[0].description+='\n'+v.L('si.wait',{n:sit});
+      show.push(button(v.L('si.show'),'ah:pagina:sitters:0',1));
+    }
+    if (show.length) report.components=message('','',show).components;
     return report;
   }
   if (cmd==='overleg') {
@@ -207,6 +211,8 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
   if (cmd==='status') {
     requireThat(['actief','weg','vakantie'].includes(args.keuze),'Onbekende status.');
     change('members',me.id,{status:args.keuze});
+    // Wie weg is, zoekt vaak ook iemand voor het account.
+    if (args.keuze!=='actief' && wantsSitter(v,me)) return message(v.L('hq'),v.L('statusOk')+'\n\n'+v.L('si.away'),[button(v.L('si.btn'),SITTER,1)],0x277f78);
     return ok(v.L('statusOk'));
   }
   if (cmd==='oproep') {

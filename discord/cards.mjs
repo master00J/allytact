@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { villageIndex } from '../public/paste.js';
 import { dist, estimateTrip, fmtXY, parseXY, toLocalInput, defenseValue, helpPoints, sendLink, plannedUnits, PLAYABLE } from '../public/calc.js';
 import { ATTACK } from './window.mjs';
-import { say, sayNum, resWord, cmd, botLang } from './text.mjs';
+import { sitterSpan } from '../public/sitters.js';
+import { say, sayNum, resWord, cmd, botLang, NUMBERS } from './text.mjs';
 
 export const stamp = ms => '<t:'+Math.floor(ms/1000)+':f> · <t:'+Math.floor(ms/1000)+':R>';
 export const clean = (v,limit=250) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ')
@@ -20,6 +21,20 @@ export const message = (title,description,buttons=[],color=0x4863bd) => ({
 });
 // Linkknop naar de verzamelplaats in Travian. Discord wil een nette URL, dus de haken worden gecodeerd.
 export const gameButton = (url,lang='nl') => url ? [{type:2,style:5,label:say(lang,'openGame'),url:url.replace(/\[/g,'%5B').replace(/\]/g,'%5D')}] : [];
+// Een sitteraanvraag: van wanneer tot wanneer, wat er moet gebeuren en de uitleg van het lid.
+export const span = (v,ms) => sitterSpan(ms,NUMBERS[v.lang]);
+const exact = ms => '<t:'+Math.floor(ms/1000)+':f>';
+export const sitterPeriod = (v,d) => v.L('si.when',{from:exact(d.start),to:exact(d.end)})+' · '+span(v,d.end-d.start);
+export const sitterBrief = (v,d) => [sitterPeriod(v,d),d.duties?.length?v.L('si.do',{list:d.duties.map(k=>v.L('sit.do.'+k)).join(', ')}):'',d.note?'> '+clean(d.note,300):''].filter(Boolean).join('\n');
+export const sitterButton = (v,d,label,answer,style=2) => button(v.L(label),'ah:sitters:'+d.id+':0:'+answer,style);
+// Iedereen kan het overnemen. Daarna bevestigt het lid dat de sitter in Travian staat.
+function sitterCard(v,d,live) {
+  const L=v.L,who=d.sitter?v.name(d.sitter):'',press=(...a)=>sitterButton(v,d,...a);
+  return message((live?'':L('closed'))+L(who?'si.for':'si.title',{name:v.name(d.memberId)}),
+    [sitterBrief(v,d),who?'**'+L(d.placed?'si.placed':'si.taken',{name:who})+'**':live?L('si.call',{btn:L('si.take')}):''].filter(Boolean).join('\n\n'),
+    !live?[]:!who?[press('si.take','take',3)]:[...(d.placed?[]:[press('si.set','set',3)]),press('si.drop','drop')],
+    !live?0x747b83:who?0x277f78:0x725ec0);
+}
 // Dorpen op speler, dorpen op plaats en spelers op naam. Eén keer per dagkaart, want een wereld telt tienduizenden dorpen.
 const books=new WeakMap();
 function bookOf(world) {
@@ -85,6 +100,7 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     polls:()=>!d.closed && (!d.deadline || d.deadline>now),
     ops:()=>d.status!=='afgerond' && d.landing+3600000>now,
     tasks:()=>!d.done, resreq:()=>d.status!=='klaar',
+    sitters:()=>d.status!=='gesloten' && d.end>now,
     goals:()=>d.metric==='donation' && donated(d)<d.target,
     announcements:()=>true,
     // Wie nog nooit is toegelaten. Een gepauzeerd lid is geen nieuwe aanmelding.
@@ -133,6 +149,7 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     if (col==='members') return joinCard(d);
     if (!d || d.removed) return message(L('gone'),L('goneP'),[],0x747b83);
     const live=current(col,d), votes=responses(col,d);
+    if (col==='sitters') return sitterCard(view,d,live);
     // Een knop die meteen een invulvenster opent (zie forms.mjs).
     const fill=(label,kind,style)=>button(L(label),'ah:invul:'+kind+':'+d.id,style);
     let title=clean(d.title || L('dc.topic.'+col)), text=[], buttons=[];

@@ -6,19 +6,21 @@
 //   gift        bijdrage aan een donatiedoel
 //   who         welke speler een lid in Travian is, met daarachter het venster dat iemand wilde openen
 //   ask         een koppeling aanvragen zonder account op Allytact
+//   sitter      een sitter aanvragen (zie sitter.mjs)
 //   attack      een aanval melden door de verzamelplaats te plakken (zie attack.mjs)
 import { requireThat } from '../domain.mjs';
 import { PLAYABLE,UNIT_CLASS,defensePoints,dist,fmtDuration,fmtXY,merchants,parseXY,shipment,travelSec,units } from '../public/calc.js';
 import { button,clean,gameButton,message,resourceNames,stamp } from './cards.mjs';
 import { openAttack,submitAttack } from './attack.mjs';
+import { openSitter,submitSitter } from './sitter.mjs';
 import { future } from './commands.mjs';
 import { FORM,field,input,modal,select } from './window.mjs';
 import { resWord,say } from './text.mjs';
 
-const LABEL={sent:'f.sent',plan:'f.plan',crop:'f.cropSent',res:'f.sent',later:'f.plan',gift:'f.gave',attack:'at.btn'};
+const LABEL={sent:'f.sent',plan:'f.plan',crop:'f.cropSent',res:'f.sent',later:'f.plan',gift:'f.gave',attack:'at.btn',sitter:'si.btn'};
 // De knop die een venster (opnieuw) opent. rest is soort:id.
 const opener=(v,rest,label=LABEL[rest.split(':')[0]] || 'f.again')=>button(v.L(label),FORM+rest,1);
-const nextStep=(v,rest)=>v.L(rest.startsWith('attack:')?'at.next':'f.whoNext');
+const nextStep=(v,rest)=>v.L(rest.startsWith('attack:')?'at.next':rest.startsWith('sitter:')?'si.next':'f.whoNext');
 const RES=Object.keys(resourceNames);
 const CLOSED='Gesloten of gewijzigd. Bekijk het nieuwe bericht.';
 // Een venster kan alleen het eerste antwoord zijn. Kon dat niet, dan komt deze knop.
@@ -61,6 +63,7 @@ function origins(v,me,d) {
 export function open(v,me,key) {
   const [,,kind,id,next]=key.split(':'),L=v.L;
   if (kind==='who') return whoForm(v,[id,next].join(':'));
+  if (kind==='sitter') return openSitter(v,me);
   if (kind==='attack') return openAttack(v,me) || whoForm(v,'attack:new');
   const {col,d,place,left}=target(v,me,kind,id),title=L('f.toTitle',{to:place});
   if (col==='goals') return modal(key,place,[field(L('f.gift'),input('n',{placeholder:'5000'}))]);
@@ -88,6 +91,7 @@ export function open(v,me,key) {
 export function submit(v,me,key,fields,write,c) {
   const [,,kind,id,next]=key.split(':'),L=v.L;
   if (kind==='who') return who(v,me,[id,next].join(':'),fields,write);
+  if (kind==='sitter') return submitSitter(v,me,fields,write,c);
   if (kind==='attack') return submitAttack(v,me,fields,write,c);
   const {col,d,left}=target(v,me,kind,id),add=(col,data)=>write([{op:'set',col,data}]);
   const undo=(col,id)=>button(L('f.undo'),'ah:'+col+':'+id+':0:undo'),more=button(L('f.more'),key,1);

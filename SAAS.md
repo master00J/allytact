@@ -169,6 +169,7 @@ Direct na het koppelen vraagt de bot in Discord welke rol de leiding heeft en wi
 | --- | --- | --- |
 | Allytact | Start hier, Prikbord, Agenda, Stemmingen, Dagbericht | De bot |
 | Algemeen | Algemene chat, Vragen en hulp, Gevechtsverslagen, Spraakchat | De leden |
+| | Sitters | De bot |
 | Oorlog | Verdediging, Operaties | De bot |
 | | Oorlogschat, Commandokamer (spraak) | De leden |
 | Economie | Grondstoffen, Groepstaken, Alliantiebonussen | De bot |
@@ -216,6 +217,16 @@ Zodra een lid zijn Discord-account koppelt, krijgt het op de server zijn Travian
 - **Aanval melden.** Een lid klikt op de knop bij Verdediging of Start hier, of gebruikt `/alliantie oproep` zonder opties, en plakt zijn verzamelplaats. De bot leest aankomst, aanvaller en golven met dezelfde regels als het plakvenster op de website en maakt per aanval een oproep. Wat er al stond, komt er niet dubbel in. Een lid meldt alleen eigen dorpen; de leider en verdedigingsleider ook die van anderen. De geplakte tekst wordt niet bewaard. Discord staat 4000 tekens per veld toe, dus bij een lange pagina kopieert het lid alleen de aankomende troepen.
 - **Gericht oproepen.** Wie privéberichten aanzette en nog op tijd kan zijn, krijgt een bericht met de uiterste vertrektijd en een knop naar de verzamelplaats. Een troepenopgave van de laatste 48 uur gaat voor; anders rekent de bot met de traagste verdediger van het volk vanaf het dichtstbijzijnde dorp. Hoogstens twaalf leden per oproep en vijf berichten per lid per uur. De eigenaar van het dorp, afwezige leden en wie al hulp toezegde, krijgen niets. De leider zet dit uit via **Kanalen instellen**. De regels staan in `discord/callout.mjs`.
 - **Leden toelaten.** Een nieuwe aanmelding komt in het kanaal Aanmeldingen en als privébericht bij een leider die dat aanzette, met wat de dagkaart over die naam weet. Alleen de leider kan **Toelaten** of **Weigeren** gebruiken, en weigeren vraagt om een bevestiging. Iedereen kan zich met elke naam aanmelden, dus vraag het na in Travian. Zonder kanaal of privébericht staan de aanmeldingen ook onder `/alliantie overzicht`.
+
+### Een sitter aanvragen
+
+Een lid dat weg is, klikt op **Sitter aanvragen** in het kanaal Sitters of Start hier, of vraagt het aan op de website bij **Leden → Sitters**. Het vult in vanaf wanneer en hoe lang het weg is, wat de sitter moet doen en eventueel uitleg. Ook na `/alliantie status` met weg of vakantie biedt de bot die knop aan.
+
+1. De aanvraag komt in het kanaal Sitters. Elk ander toegelaten lid kan op **Ik neem het over** klikken.
+2. Het lid krijgt een privébericht met de speler die het in Travian moet toevoegen, onder Voorkeuren → Sitter, en klikt daarna op **Ingesteld**. Pas dan staat de sitter in het profiel en krijgt die speler bericht.
+3. Haakt de sitter af, dan staat de aanvraag weer open. Heeft iemand zes uur voor vertrek nog niemand, of is de sitter nog niet ingesteld, dan volgt één herinnering.
+
+De tool vraagt nooit om een wachtwoord en stelt zelf niets in bij Travian. Een sitter logt in met het eigen account; zie de [uitleg van Travian](https://support.travian.com/en/articles/14-sitters-and-duals). Een lid heeft één open aanvraag van hoogstens 60 dagen, en niemand kan een ander als sitter opgeven. Afgelopen aanvragen verdwijnen na 14 dagen. De regels staan in `domain.mjs` en `discord/sitter.mjs`, de teksten in `discord/text-sitters.mjs`. Een server die de bot al had, krijgt het kanaal via **Discord → Kanalen toevoegen**; tot dan werken de knop in Start hier en de website.
 
 ### Invullen onder een oproep
 

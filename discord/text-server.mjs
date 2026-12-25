@@ -1,6 +1,13 @@
 // Turkse en Griekse vertaling van de servermeldingen die iemand via de Discord-bot kan zien. De andere
 // talen staan in public/server-text.js. Ontbreekt een melding hier, dan toont de bot haar in het Engels.
 export const SERVER_MORE = {
+  'Kies een begin en een einde, met hoogstens 60 dagen ertussen.': ['Aralarında en fazla 60 gün olan bir başlangıç ve bitiş seç.', 'Διάλεξε αρχή και τέλος με διαφορά το πολύ 60 ημέρες.'],
+  'Deze periode is al voorbij.': ['Bu süre çoktan geçti.', 'Αυτή η περίοδος έχει ήδη περάσει.'],
+  'Er staat al een sitteraanvraag open. Pas die aan.': ['Zaten açık bir temsilci isteği var. Onu düzenle.', 'Υπάρχει ήδη ανοιχτό αίτημα για sitter. Άλλαξε εκείνο.'],
+  'Iemand anders past al op dit account.': ['Bu hesabı zaten başka biri üstlendi.', 'Κάποιος άλλος είναι ήδη sitter σε αυτόν τον λογαριασμό.'],
+  'Je kunt alleen jezelf als sitter opgeven, en niet voor je eigen account.': ['Yalnızca kendini temsilci olarak önerebilirsin, kendi hesabın için değil.', 'Μπορείς να προτείνεις μόνο τον εαυτό σου ως sitter, και όχι για τον δικό σου λογαριασμό.'],
+  'Er is nog geen sitter.': ['Henüz temsilci yok.', 'Δεν υπάρχει ακόμη sitter.'],
+  'Dit kan alleen wie de sitter vroeg of de sitter zelf.': ['Bunu yalnızca temsilciyi isteyen kişi veya temsilcinin kendisi yapabilir.', 'Μπορεί να το κάνει μόνο όποιος ζήτησε τον sitter ή ο ίδιος ο sitter.'],
   'Je rol mag dit niet wijzigen.': ['Rolün bunu değiştiremez.', 'Ο ρόλος σου δεν μπορεί να το αλλάξει.'],
   'Ongeldige invoer.': ['Geçersiz giriş.', 'Μη έγκυρη καταχώριση.'],
   'Onbekend veld {k}.': ['Bilinmeyen alan: {k}.', 'Άγνωστο πεδίο: {k}.'],

@@ -6,6 +6,7 @@ import { installCoalition } from './coalition.js';
 import { installWorld } from './worldview.js';
 import { installTools } from './toolsview.js';
 import { installArtefacts } from './artefacts.js';
+import { installSitters } from './sitters.js';
 import { installDuals } from './duals.js';
 import { installPlans } from './plans.js';
 import { installCoordination } from './coordinationview.js';
@@ -376,7 +377,7 @@ function badges() {
   return {
     verdediging: openDefense().length,
     aanvallen: openOps().length,
-    leden: role() === 'leider' ? pending().length : 0,
+    leden: (role() === 'leider' ? pending().length : 0) + SIT.open().length,
     discord:role()==='leider'?S.discordPending || 0:0,
     grondstoffen: openReqs().length,
     prikbord: myTasks().length + T.unread().length, overleg: T.newMessages(),
@@ -396,7 +397,7 @@ const VIEW_KEYS = [
 // tabblad in het adres opent het eerste. Elke rij: [naam, label, aantal open zaken?].
 const PAGE_TABS = {
   aanvallen: () => [['operaties', t('tab.ops'), openOps().length], ['groepsplannen', t('nav.plans')], ['inlichtingen', t('intel.title')], ['doelwitten', t('tab.targets')], ...(ART.shown() ? [['artefacten', t('art.title')]] : [])],
-  leden: () => [['lijst', t('tab.roster'), role() === 'leider' ? pending().length : 0], ['deelname', t('tab.part')], ['werving', t('mem.recruit')]],
+  leden: () => [['lijst', t('tab.roster'), role() === 'leider' ? pending().length : 0], ['sitters', t('sit.title'), SIT.open().length], ['deelname', t('tab.part')], ['werving', t('mem.recruit')]],
   wereld: () => WV.tabs()
 };
 // Pagina's die een tabblad zijn geworden. Oude links en bladwijzers blijven werken.
@@ -1482,7 +1483,7 @@ V.leden = () => {
   return `<section class="band"><div class="wrap">
     <div class="head"><h1>${t('nav.members')}</h1>${tab === 'lijst' ? `<p>${t('mem.lead')}</p>` : ''}</div>
     ${tabNav('leden', t('nav.members'))}
-    ${tab === 'deelname' ? PERF.membersPanel() : tab === 'werving' ? recruitHTML() : rosterHTML()}
+    ${tab === 'sitters' ? SIT.html() : tab === 'deelname' ? PERF.membersPanel() : tab === 'werving' ? recruitHTML() : rosterHTML()}
   </div></section>`;
 };
 function rosterHTML() {
@@ -2357,7 +2358,7 @@ function profileForm(id = S.me) {
       <div class="fgrid">${fld('f-tribe', t('form.tribe'), `<select id="f-tribe" name="tribe">${opt('', t('prof.fromMap'), m.tribe || '')}${C.PLAYABLE.map(tr => opt(tr, tribeLabel(tr), m.tribe || '')).join('')}</select>`)}${fld('f-ts', t('prof.tsCap'), tsInput(m.ts))}</div>
       <div class="fgrid">${fld('f-status', t('form.status'), `<select id="f-status" name="status">${Object.entries(STATUS).map(([k, l]) => opt(k, l, m.status || 'actief')).join('')}</select>`)}${fld('f-hours', t('form.online'), `<input id="f-hours" name="activeHours" maxlength="40" value="${esc(m.activeHours || '')}" placeholder="${t('form.onlinePh')}">`)}</div>
       ${fld('f-sitter', t('form.sitter'), `<input id="f-sitter" name="sitter" list="dl-players" maxlength="40" value="${esc(m.sitter || '')}">`, t('prof.sitterHint'))}
-      ${id === S.me && m.approved ? DUALS.button(id) : ''}
+      ${id === S.me && m.approved ? `<div class="row">${SIT.button()}${DUALS.button(id)}</div>` : ''}
       ${fld('f-villages', t('prof.manualVills'), `<textarea id="f-villages" name="villages" rows="3" placeholder="${t('prof.villPh')}">${esc(manual)}</textarea>`, t('prof.villHint'))}
       ${fld('f-note', t('prof.noteAlly'), `<input id="f-note" name="note" maxlength="120" value="${esc(m.note || '')}">`)}`,
     async onSubmit(fd) {
@@ -2702,6 +2703,8 @@ const PERF = installPerformance({...dashboard,partTimes,tribeOfMember,avatar});
 const THREATS = installThreats({...dashboard,defForm,helpForm,intelRow,intelSummary,intelForm});
 const LINK = installAccountLink(dashboard);
 T.link = LINK;
+const SIT = installSitters(dashboard);
+T.sitters = SIT;
 const START = installStart({...dashboard,link:LINK,discord:T.discord,cloud:!!CLOUD,enabled:!DEMO});
 T.start = START;
 installPaste({...dashboard,readReport,provision:PROVISION,link:LINK});

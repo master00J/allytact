@@ -131,7 +131,41 @@ try {
   await visit('leden/deelname');
   assert.ok(await page.locator('#perf-rows tr').count());
   assert.equal(await page.locator('#perf-tab-army').count(),0);
+  // Sitters: aanvragen, overnemen, instellen en afhaken, met de juiste knoppen per lid.
+  const snap = name => process.env.SHOTS ? page.screenshot({path:process.env.SHOTS+'/'+name+'.png',fullPage:true}) : null;
+  await visit('leden/sitters');
+  await snap('sitters-page');
+  assert.equal(await page.locator('article.call').count(),2);
+  await action('sit-new');
+  assert.match(await page.innerText('#f-span'),/2 dagen/);
+  const inDays = n => new Date(Date.now()+n*86400000).toISOString().slice(0,16);
+  await page.fill('#f-start',inDays(1));
+  await page.fill('#f-end',inDays(6));
+  assert.match(await page.innerText('#f-span'),/5 dagen/);
+  await page.check('[name=do-crop]');
+  await page.fill('#f-note','Eerst <b>Thebe</b>');
+  await snap('sitters-form');
+  await submit();
+  const mine = page.locator('article.call').filter({hasText:'Eerst <b>Thebe</b>'});
+  assert.match(await mine.innerText(),/Fenna[^]*5 dagen[^]*Nog geen sitter[^]*Graan op peil/);
+  assert.deepEqual([await mine.locator('[data-act=sit-take]').count(),await page.locator('[data-act=sit-new]').count()],[0,0],'je eigen aanvraag neem je niet over');
+  await change('luna','Luna');
+  await mine.locator('[data-act=sit-take]').click();
+  await mine.locator('[data-act=sit-drop]').waitFor();
+  assert.match(await mine.innerText(),/Luna neemt het over[^]*Fenna moet je nog instellen/);
+  assert.equal(await mine.locator('[data-act=sit-close], [data-act=sit-edit]').count(),0);
+  await change('finn','Fenna');
+  await visit('overzicht');
+  assert.match(await page.textContent('.queue'),/Stel Luna in als je sitter/);
+  await visit('leden/sitters');
+  assert.match(await mine.innerText(),/Voeg Luna toe in Travian: Voorkeuren → Sitter/);
+  await snap('sitters-step');
+  await mine.locator('[data-act=sit-set]').click();
+  await mine.getByText('Luna is ingesteld als sitter').waitFor();
+  await mine.locator('[data-act=sit-close]').click();
+  await page.locator('[data-key=sit-past]').waitFor();
   await change('lea','Aurelia');
+  await visit('leden/deelname');
   await page.click('#perf-tab-army');
   assert.ok(await page.locator('#perf-rows tr').count());
   // Portretten zijn gedeelde afbeeldingen; lange troepenlijsten blijven zo snel.
@@ -140,9 +174,9 @@ try {
   assert.equal(await page.locator('main .unit-art use').count(),0);
   for (const width of [1280,390,320]) {
     await page.setViewportSize({width,height:850});
-    for (const view of ['farmlijsten','aanvallen','aanvallen/inlichtingen','aanvallen/doelwitten','aanvallen/artefacten','aanvallen/groepsplannen','verdediging','troepen','grondstoffen','leden','leden/deelname','leden/werving','wereld','wereld/dagrapport','wereld/veroveringen','wereld/allianties','wereld/volglijst']) {
+    for (const view of ['farmlijsten','aanvallen','aanvallen/inlichtingen','aanvallen/doelwitten','aanvallen/artefacten','aanvallen/groepsplannen','verdediging','troepen','grondstoffen','leden','leden/sitters','leden/deelname','leden/werving','wereld','wereld/dagrapport','wereld/veroveringen','wereld/allianties','wereld/volglijst']) {
       await visit(view);
-      assert.doesNotMatch(await page.innerText('main'),/\b(?:farm|th|prov|perf|plan|nav|labels|intel|tools|form|common)\.\w+|\{[a-zA-Z]+\}|NaN|undefined/);
+      assert.doesNotMatch(await page.innerText('main'),/\b(?:farm|th|prov|perf|plan|nav|labels|intel|tools|form|common|sit)\.\w+|\{[a-zA-Z]+\}|NaN|undefined/);
       const overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       assert.ok(overflow <= 1,`${view} at ${width}px: ${overflow}px overflow`);
       const cells = await page.evaluate(()=>[...document.querySelectorAll('.stack td')].filter(c=>c.offsetParent && c.scrollWidth>c.clientWidth+1).map(c=>c.dataset.l+': '+c.textContent.trim().slice(0,40)));

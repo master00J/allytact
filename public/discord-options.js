@@ -10,6 +10,7 @@ export const TOPICS = {
   defense: ['Verdediging','Speler, dorp, coördinaten, deadline en tekort'],
   ops: ['Operaties','Operatienaam, doel, landing en aantal geplande golven'],
   resreq: ['Grondstoffen','Ontvanger, dorp en nog benodigde hoeveelheden'],
+  sitters: ['Sitters','Wie een sitter zoekt, met een knop om het over te nemen'],
   goals: ['Alliantiebonussen','Donatiedoel, voortgang en resterend bedrag'],
   report: ['Dagbericht','Totalen van leden, kaart en planning'],
   members: ['Aanmeldingen','Wie lid wil worden, met knoppen om toe te laten of te weigeren']
@@ -18,7 +19,7 @@ export const TOPICS = {
 // TOPICS en in start schrijft alleen de bot. In de andere praten de leden; de categorie lead is alleen voor de leiding.
 export const LAYOUT = {
   info: ['start','announcements','events','polls','report'],
-  talk: ['chat','questions','battles','voice'],
+  talk: ['chat','questions','sitters','battles','voice'],
   war: ['defense','ops','warchat','warvoice'],
   eco: ['resreq','tasks','goals'],
   lead: ['leaders','members','diplomacy']

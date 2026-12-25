@@ -2,7 +2,8 @@ import { shipment } from '../public/calc.js';
 import { TOPICS,LAYOUT } from '../public/discord-options.js';
 import { message,signature,stamp,clean,gameButton,button } from './cards.mjs';
 import { callouts,callCard,callKey } from './callout.mjs';
-import { ATTACK } from './window.mjs';
+import { sitterNews } from './sitter.mjs';
+import { ATTACK,DO,SITTER } from './window.mjs';
 
 // Het onderwerp van een bewijs: hulpvragen van partners volgen het verdedigingskanaal.
 export const topicOf=key=>key.startsWith('day:')?'report':key.startsWith('coal:')?'defense':key.split(':')[/^(remind|start):/.test(key)?1:0];
@@ -15,8 +16,6 @@ export const strayed=(c,key,receipt)=>{
   const topic=topicOf(key);
   return !key.startsWith('day:') && (topic==='start' || Object.hasOwn(TOPICS,topic)) && channelOf(c,topic)!==receipt.channel;
 };
-// Knoppen die hetzelfde doen als een commando (zie respond.mjs).
-export const DO={link:'ah:doe:koppel',warn:'ah:doe:meldingen',help:'ah:doe:help'};
 // Rollen die een lid zelf kiest om vermeld te worden (zie chooseRank in bot.mjs).
 export const RANK='ah:rol:',CHOICE=['defense','offense'];
 
@@ -27,14 +26,16 @@ export const shareable=(topic,d)=>!!d && topic!=='report' && Object.hasOwn(TOPIC
 // Vaste kaarten: de uitleg in Start hier en de knop om een aanval te melden bij Verdediging.
 function fixedCards(v,c) {
   const L=v.L,at=topic=>{const id=channelOf(c,topic);return c.reach?.has(id)?id:'';},cards=[];
-  const warn=button(L('start.warn'),DO.warn),attack=button(L('at.btn'),ATTACK,4);
+  const warn=button(L('start.warn'),DO.warn),attack=button(L('at.btn'),ATTACK,4),sitter=button(L('si.btn'),SITTER);
   const picks=CHOICE.filter(k=>c.ranks?.[k]),pick=k=>button(L('dc.rank.'+k),RANK+k);
   if (at('start')) {
     const list=Object.entries(LAYOUT).filter(([g])=>g!=='lead').map(([,keys])=>keys.filter(k=>k!=='start' && at(k)).map(k=>'<#'+at(k)+'> · '+L('dc.topic.'+k+'.p')).join('\n')).filter(Boolean);
     cards.push({topic:'start',channel:at('start'),payload:message(L('start.title',{name:clean(v.s.name || L('alliance'),50)}),
       [L('start.p',{link:L('start.link'),warn:L('start.warn'),attack:L('at.btn')}),...(picks.length?[L('start.ranks',{list:picks.map(k=>'**'+L('dc.rank.'+k)+'**').join(' · ')})]:[]),...(list.length?['**'+L('start.where')+'**\n'+list.join('\n\n')]:[])].join('\n\n'),
-      [button(L('start.link'),DO.link,3),{...warn,style:1},attack,button(L('start.help'),DO.help),...picks.map(pick)])});
+      [button(L('start.link'),DO.link,3),{...warn,style:1},attack,sitter,button(L('start.help'),DO.help),...picks.map(pick)])});
   }
+  if (at('sitters')) cards.push({topic:'sitters',channel:at('sitters'),
+    payload:message(L('si.askT'),L('si.askP',{btn:L('si.btn'),warn:L('start.warn')})+'\n\n'+L('si.rule'),[{...sitter,style:1},warn],0x725ec0)});
   if (at('defense')) cards.push({topic:'defense',channel:at('defense'),
     payload:message(L('start.defTitle'),L('start.defP',{attack:L('at.btn'),warn:L('start.warn')})+(picks.includes('defense')?'\n\n'+L('start.defRank',{role:L('dc.rank.defense')}):''),
       [attack,warn,...picks.filter(k=>k==='defense').map(pick)],0xc95145)});
@@ -136,6 +137,7 @@ export function* deliveries(base,c) {
       const key=base+p.key+':'+p.id+':'+p.time;
       if (soon(p.time) && !receipts[key]) yield sendOnce(key,dest,message(L('depSoon'),p.title+'\n'+stamp(p.time)+'\n'+L('checkSend'),gameButton(p.link,me.lang)),p.time+86400000);
     }
+    for (const [key,payload,expires] of sitterNews(me,link.memberId,link.dm)) if (!receipts[base+key]) yield sendOnce(base+key,dest,payload,expires);
     for (const p of v.list('respledge').filter(p=>!p.received)) {
       const r=v.get('resreq',p.reqId),sender=p.memberId || p.by;
       if (!v.current('resreq',r) || ![sender,r.memberId || r.by].includes(link.memberId)) continue;

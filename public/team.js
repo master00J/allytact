@@ -135,6 +135,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     if (unreadPosts.length) feed.push({ic:'prikbord',href:'#prikbord',title:unreadPosts[0].title,sub:t('dash.newAnn'),small:t('dash.toRead')});
     for (const d of list('defense_resp').filter(d => (d.memberId || d.by) === S.me && !d.sent && openDefense().some(o => o.id === d.callId))) feed.push({ic:'verdediging',href:'#verdediging',t:d.sendAt,title:t('dash.sendHelp'),sub:troopText(d) || storedUnit(d.unit, d.memberId || d.by),small:when(d.sendAt)});
     for (const p of list('respledge').filter(p => (p.memberId || p.by) === S.me && !p.sent && !p.received && openReqs().some(r => r.id === p.reqId))) feed.push({ic:'grondstoffen',href:'#grondstoffen',title:t('dash.sendRes'),sub:t('dash.openPledge'),small:t('game.market')});
+    feed.push(...shared.sitters?.feed() || []);
     feed.sort((a,b) => Number(!!b.cls)-Number(!!a.cls) || (a.t || Infinity)-(b.t || Infinity));
     const metric = (key,ic,label,value,small='') => `<a href="#${key}"><span class="symbol">${icon(ic)}</span><span><small>${label}</small><b>${value}</b> ${small}</span></a>`;
     const cap = C.embassyCapacity(s.embassy);
@@ -169,7 +170,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     </div></section>`;
   };
   A.quick = () => {
-    const actions = [['paste-all',t('pa.button')],['req-new',t('quick.req')],['troop-new',t('quick.troops')],['event-new',t('quick.event'),'events'],['task-new',t('quick.task'),'tasks'],['ann-new',t('quick.ann'),'announcements'],['op-new',t('quick.op'),'ops'],['poll-new',t('quick.poll'),'polls'],['recruit-new',t('quick.recruit')]];
+    const actions = [['paste-all',t('pa.button')],['req-new',t('quick.req')],['sit-new',t('sit.ask')],['troop-new',t('quick.troops')],['event-new',t('quick.event'),'events'],['task-new',t('quick.task'),'tasks'],['ann-new',t('quick.ann'),'announcements'],['op-new',t('quick.op'),'ops'],['poll-new',t('quick.poll'),'polls'],['recruit-new',t('quick.recruit')]];
     openForm({title:t('dash.quickAdd'),submit:'',body:`<div class="quick">${actions.filter(([, ,c]) => !c || canCreate(c)).map(([a,l]) => button(a,icon('plus')+l)).join('')}</div>`});
   };
   A.rotate = async () => {
@@ -238,6 +239,8 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     for (const p of list('polls')) if (p.deadline && !p.closed) put('overleg',p.id,p.deadline,t('agenda.voteCloses'),p.title,!mine('polls',p));
     for (const d of list('diplo')) if (d.review) put('diplomatie',d.id,byDate(d.review),t('agenda.reviewTreaty',{tag:d.tag}),d.contact || d.name,['leider','diplomaat'].includes(role()));
     for (const r of list('recruits')) if (r.followup && !['ja','nee'].includes(r.status)) put('leden',r.id,byDate(r.followup),t('agenda.contact',{name:r.name}),t('agenda.recruit'),(r.owner || r.by)===S.me,{to:'leden/werving'});
+    // Alleen voor wie weg is en voor de sitter: van dan tot dan.
+    for (const r of shared.sitters?.live() || []) if ([r.memberId,r.sitter].includes(S.me)) put('leden','sitter-'+r.id,r.start,t(r.memberId===S.me?'sit.agenda':'sit.feedSit',{name:mname(r.memberId)}),r.sitter?mname(r.sitter):t('sit.none'),true,{end:r.end,to:'leden/sitters'});
     for (const g of list('goals')) if (g.deadline) put('doelen',g.id,byDate(g.deadline),g.title,t('agenda.growthGoal'),role()==='leider');
     return items.sort((a,b) => a.time-b.time);
   }

@@ -9,13 +9,15 @@ import { slash, TRANSLATE_NAMES } from '../public/discord-options.js';
 import { SERVER_MORE } from './text-server.mjs';
 import { FORM_TEXT } from './text-forms.mjs';
 import { CARD_TEXT } from './text-cards.mjs';
+import { SITTER_TEXT } from './text-sitters.mjs';
 
 export const BOT_LANGS = ['nl', 'en', 'de', 'it', 'es', 'tr', 'el'];
 export const BOT_TEXT = {}, MORE_TEXT = {};
-const EXTRA = ['tr', 'el'], NUMBERS = { ...LOCALES, tr: 'tr-TR', el: 'el-GR' };
+export const NUMBERS = { ...LOCALES, tr: 'tr-TR', el: 'el-GR' };
+const EXTRA = ['tr', 'el'];
 const add = (key, ...row) => { BOT_TEXT[key] = row; };
 const more = (key, ...row) => { MORE_TEXT[key] = row; };
-Object.assign(BOT_TEXT, FORM_TEXT, CARD_TEXT);
+Object.assign(BOT_TEXT, FORM_TEXT, CARD_TEXT, SITTER_TEXT);
 
 export function botLang(code) {
   const c = String(code || '').slice(0, 2).toLowerCase();
@@ -257,6 +259,13 @@ more('dc.topic.ops', 'Operasyonlar', 'Επιχειρήσεις');
 more('dc.topic.ops.p', 'Operasyon adı, hedef, vuruş ve planlanan dalgalar', 'Όνομα επιχείρησης, στόχος, χτύπημα και προγραμματισμένα κύματα');
 more('dc.topic.resreq', 'Hammaddeler', 'Πρώτες ύλες');
 more('dc.topic.resreq.p', 'Alıcı, köy ve kalan miktarlar', 'Παραλήπτης, χωριό και ποσότητες που απομένουν');
+more('dc.topic.sitters', 'Temsilciler', 'Sitters');
+more('dc.topic.sitters.p', 'Kim temsilci arıyor, üstlenmek için bir düğmeyle', 'Ποιος ψάχνει sitter, με κουμπί για να το αναλάβεις');
+more('sit.do.watch', 'Saldırıları takip etmek', 'Προσοχή για επιθέσεις');
+more('sit.do.build', 'İnşa etmek', 'Χτίσιμο');
+more('sit.do.train', 'Asker eğitmek', 'Εκπαίδευση στρατευμάτων');
+more('sit.do.raid', 'Yağma göndermek', 'Αποστολή επιδρομών');
+more('sit.do.crop', 'Tahılı eksik bırakmamak', 'Να μη λείψει το σιτάρι');
 more('dc.topic.goals', 'Birlik bonusları', 'Μπόνους συμμαχίας');
 more('dc.topic.goals.p', 'Bağış hedefi, ilerleme ve kalan miktar', 'Στόχος δωρεών, πρόοδος και υπόλοιπο');
 more('dc.topic.report', 'Günlük rapor', 'Ημερήσια αναφορά');

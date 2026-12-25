@@ -5,8 +5,7 @@ import { applyOps,requireThat } from '../domain.mjs';
 import { button,clean,message } from './cards.mjs';
 import { execute,help,autocomplete } from './commands.mjs';
 import { askForm,open,reopen,submit } from './forms.mjs';
-import { ATTACK,FORM,isForm } from './window.mjs';
-import { DO } from './plan.mjs';
+import { ATTACK,DO,FORM,isForm } from './window.mjs';
 import { say,botLang,BOT_LANGS,cmd } from './text.mjs';
 import { BOT_LANGUAGES } from '../public/discord-options.js';
 

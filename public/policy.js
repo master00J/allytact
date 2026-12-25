@@ -17,7 +17,7 @@ export const RULES = {
   troops: rule('all', COMMAND),
   intel: rule('all', COMMAND), heroes: rule('all', COMMAND), supply: rule(defense, defense), supply_route: rule('all', defense),
   farms: rule('all', []),
-  watch: rule('all', LEADS), artefacts: rule(attack, attack)
+  watch: rule('all', LEADS), artefacts: rule(attack, attack), sitters: rule()
 };
 export const LABELS = {
   members: 'Lid', settings: 'Instellingen', announcements: 'Aankondiging', tasks: 'Taak',
@@ -27,12 +27,15 @@ export const LABELS = {
   claims: 'Plek', marks: 'Markering', recruits: 'Kandidaat', events: 'Afspraak',
   donations: 'Bijdrage', polls: 'Stemming', messages: 'Bericht', responses: 'Reactie', troops: 'Troepenopgave',
   farms: 'Farmlijst',
-  intel: 'Inlichting', heroes: 'Heldwaarneming', supply: 'Bevoorrading', supply_route: 'Handelsroute', watch: 'Volglijst', artefacts: 'Artefact'
+  intel: 'Inlichting', heroes: 'Heldwaarneming', supply: 'Bevoorrading', supply_route: 'Handelsroute', watch: 'Volglijst', artefacts: 'Artefact', sitters: 'Sitteraanvraag'
 };
 // Artefacten: klein (één dorp), groot (alle dorpen) of uniek; de werking zoals in de schatkamer.
 export const ARTEFACT_SIZES = ['klein', 'groot', 'uniek'];
 export const ARTEFACT_EFFECTS = ['bouw', 'snelheid', 'oog', 'graan', 'training', 'opslag', 'verwarring', 'dwaas', 'plan'];
 export const ARTEFACT_STATUS = ['open', 'gepland', 'veroverd'];
+// Wat een lid van een sitter vraagt. Welke rechten de sitter krijgt, kiest het lid zelf in Travian.
+export const SITTER_DUTIES = ['watch', 'build', 'train', 'raid', 'crop'];
+export const SITTER_DAYS = 60;
 // Handelsroutes (Gold Club): het spel kent deze herhalingen in uren, en één tot drie leveringen per keer.
 export const ROUTE_EVERY = [1, 2, 3, 4, 6, 8, 12, 24];
 // Travian staat routes alleen toe naar eigen dorpen en naar wereldwonder- of artefactdorpen van de alliantie of confederatie.
@@ -47,7 +50,7 @@ export function editable(col, role, me, d) {
   const r = RULES[col];
   if (!r || !d) return false;
   if (r.manage.includes(role)) return true;
-  if (['troops','ops_part','defense_resp','resreq','respledge','donations','supply_route'].includes(col)) return (d.memberId || d.by) === me;
+  if (['troops','ops_part','defense_resp','resreq','respledge','donations','supply_route','sitters'].includes(col)) return (d.memberId || d.by) === me;
   if (col === 'claims' && d.for) return d.for === me;
   return allowed(col,role) && d.by === me;
 }
