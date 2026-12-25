@@ -25,7 +25,7 @@ const codesIn=state=>({
   delete:pin=>{ if (state.secret?.discordCodes) delete state.secret.discordCodes[hash(pin)]; }
 });
 const entry=(guildId,allianceId,row={})=>({guildId,allianceId,team:null,receipts:row.receipts || {},failed:new Map(),
-  lastSent:row.status?.lastSent || 0,problem:'',nameProblem:'',shown:'',unsaved:false,busy:new Set(),refused:new Map(),dressing:null,dressAt:0});
+  lastSent:row.status?.lastSent || 0,problem:'',nameProblem:'',shown:'',unsaved:false,busy:new Set(),refused:new Map(),dressing:null,dressAt:0,spoken:null});
 
 // translate vertaalt een bericht (zie translate.mjs). Zonder die functie bestaat Vertalen niet in Discord.
 // site is het adres van het dashboard, voor de knop waarmee een lid zijn Discord-account koppelt.
@@ -84,6 +84,8 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     for (let attempt=0;attempt<4;attempt++) {
       const team=attempt || fresh || !g.team ? await store.load(g.allianceId) : g.team;
       requireThat(team,'Deze alliantie bestaat niet meer.',404);
+      // Na een fout is g.team leeg. De foutmelding moet dan nog steeds in de taal van deze server.
+      g.spoken=team.state.discord;
       let out;
       try { out=fn(team.state,team) || {}; }
       catch(e) { g.team=null;throw e; }
@@ -166,7 +168,7 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     if (e.key===ROOMS+'taal') return mutate(g,state=>{
       mine(state.discord);
       saveLang(state.discord,e.values?.[0]);
-      return {dirty:true,value:welcome(g,state.discord,state.docs.settings?.alliance?.data?.name || '',lang)};
+      return {dirty:true,value:welcome(g,state.discord,state.docs.settings?.alliance?.data?.name || '',replyLang(e,state.discord))};
     },true);
     const roleId=e.key===ROOMS+'rol'?e.values?.[0]:'';
     const routes=await rooms(g,{topics:Object.keys(TOPICS),roleId,by:clean(e.name,60)+' · Discord',
@@ -227,11 +229,11 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     if (e.joined>g.receipts[who(e.userId)]?.at && !g.dressing) delete g.receipts[who(e.userId)];
     return result;
   }
-  // Iemand koos Vertalen in het menu van een bericht. De vertaling is in de Discord-taal van dat lid, ook als
-  // de bot die taal zelf niet spreekt.
+  // Iemand koos Vertalen in het menu van een bericht. De vertaling is in de eigen taal van dat lid: zijn keuze bij de bot
+  // of anders zijn Discord-taal, ook als de bot die taal zelf niet spreekt. Het hele antwoord volgt die taal.
   async function translated(g,e) {
     const team=g && (g.team || await store.load(g.allianceId)),c=team?.state.discord;
-    const lang=replyLang(e,c),L=(k,vars)=>say(lang,k,vars),only=k=>message(L('tr.name'),L(k));
+    const chosen=c?.links?.[e.userId]?.speaks,lang=chosen || botLang(e.locale) || replyLang(e,c),L=(k,vars)=>say(lang,k,vars),only=k=>message(L('tr.name'),L(k));
     if (!c || c.guildId!==e.guildId) return message(L('hq'),L('srv.notLinked',{cmd:cmd(lang,'koppel')}));
     if (!hasAccess(team)) return only('expired');
     if (!c.enabled) return only('paused');
@@ -239,7 +241,7 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     if (!canTranslate(c)) return only('tr.off');
     const {text,url}=e.translate;
     if (!text.trim()) return only('tr.empty');
-    const to=localeLang(e.locale || lang);
+    const to=chosen || localeLang(e.locale || lang);
     let result;
     try { result=await translate({text,locale:to,allianceId:g.allianceId,userId:e.userId}); }
     catch(err) { return only('tr.'+(['wait','day'].includes(err.why)?err.why:'fail')); }
@@ -287,15 +289,14 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     return reply;
   }
   async function interact(e) {
-    let lang=botLang(e.locale) || 'en';
     try {
       if (!linksAt) await sync(true);
       const g=guilds.get(e.guildId);
-      lang=replyLang(e,g?.team?.state.discord);
       if (e.translate) return await translated(g,e);
       if (g && e.key?.startsWith(ROOMS)) return await pickRooms(g,e);
       return await (g?linked(g,e):unlinked(e));
     } catch(err) {
+      const g=guilds.get(e.guildId),lang=replyLang(e,g?.team?.state.discord || g?.spoken);
       return e.autocomplete?[]:message(say(lang,'hq'),err.status && err.status<500?clean(sayServer(lang,err.message)):say(lang,'failed'),[],0xb13c31);
     }
   }

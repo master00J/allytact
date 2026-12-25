@@ -483,6 +483,65 @@ function alliance(tag,world='ts5.x1.europe.travian.com') {
   return {team:{id:randomUUID(),world,state,trial_until:tomorrow,owner_id:users.lead},users};
 }
 
+test('The invitation link shows one alliance, and approval hands over an existing profile', async()=>{
+  const { createTeam, joinTeam } = await import('../cloud/teams.mjs');
+  const vars = {SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:'sb_publishable_public',SUPABASE_SERVICE_ROLE_KEY:'server-example'};
+  const db = memory();
+  db.tables.alliances = [];
+  const {id} = await createTeam(db,'lead',{name:'Legio',tag:'LEG',playerName:'Ada',world:'ts5.x1.europe.travian.com'});
+  const row = () => db.tables.alliances[0];
+  row().revision = 0;
+  const code = row().invite_code;
+  const api = createApi({env:vars,connect:()=>db});
+  const ask = async query => {
+    const res = {statusCode:200,setHeader(){},end(body){this.body=JSON.parse(body);}};
+    await api({url:'/api/invite'+query,method:'GET',headers:{}},res);
+    return [res.statusCode,res.body];
+  };
+  const about = {id,name:'Legio',tag:'LEG',world:'ts5.x1.europe.travian.com',active:true};
+  assert.deepEqual(await ask('?code='+code.toLowerCase()),[200,about],'nothing else, also without an account');
+  for (const bad of ['','?code=','?code=-','?code='+'A'.repeat(24),'?code='+id]) assert.equal((await ask(bad))[0],404,bad);
+
+  const save = (user,...ops) => { const team = structuredClone(row()); const out = writeState(team.state,member(team.state,team.state.auth[user].memberId),ops,'lead'); Object.assign(row(),team); return out; };
+  const people = () => Object.fromEntries(Object.entries(row().state.docs.members).filter(([,m])=>!m.del).map(([k,m])=>[k,m.data]));
+  const [{id:own}] = save('lead',{op:'set',col:'members',data:{name:'Boris',uid:77,tribe:3}}).results;
+  save('lead',{op:'merge',col:'members',id:own,data:{role:'verdedigingsleider'}});
+  save('lead',{op:'set',col:'tasks',data:{title:'Muur',assignee:own}});
+  assert.equal((await joinTeam(db,'boris',{code,playerName:' boris '})).id,id);
+  const asked = row().state.auth.boris.memberId;
+  assert.notEqual(asked,own,'asking gives no access to the profile');
+  assert.equal(syncState(row().state,member(row().state,asked),new URLSearchParams()).changes.length,1);
+  await assert.rejects(joinTeam(db,'other',{code,playerName:'Boris'}),{status:409},'one request per name');
+  await assert.rejects(joinTeam(db,'other',{code,playerName:'Ada'}),{status:409},'a player with an account');
+  // Een open aanvraag met dezelfde naam zit de leider en de dagkaart niet in de weg.
+  save('lead',{op:'merge',col:'members',id:own,data:{tribe:2}});
+  assert.throws(()=>save('lead',{op:'set',col:'members',data:{name:'Boris'}}),{status:409});
+  assert.throws(()=>save('boris',{op:'merge',col:'members',id:asked,data:{approved:true}}),{status:403},'nobody admits themselves');
+  save('lead',{op:'merge',col:'members',id:asked,data:{approved:true}});
+  assert.deepEqual(Object.keys(people()).length,2);
+  assert.deepEqual(row().state.auth.boris,{memberId:own});
+  const {role,tribe,uid,managed,approved} = people()[own];
+  assert.deepEqual({role,tribe,uid,managed,approved},{role:'verdedigingsleider',tribe:2,uid:77,managed:false,approved:true});
+  assert.deepEqual(await joinTeam(db,'boris',{code}),{id},'a member who opens the link again just goes in');
+  await assert.rejects(joinTeam(db,'other',{code,playerName:'Boris'}),{status:409},'the profile now has an owner');
+
+  // Zonder bestaand profiel blijft het een gewone aanmelding, en weigeren haalt alles weg.
+  await joinTeam(db,'cleo',{code,playerName:'Cleo'});
+  const cleo = row().state.auth.cleo.memberId;
+  save('lead',{op:'merge',col:'members',id:cleo,data:{approved:true}});
+  assert.equal(people()[cleo].role,'lid');
+  save('lead',{op:'set',col:'members',data:{name:'Dora'}});
+  await joinTeam(db,'dora',{code,playerName:'Dora'});
+  save('lead',{op:'delete',col:'members',id:row().state.auth.dora.memberId});
+  assert.equal(row().state.auth.dora,undefined);
+  assert.equal(Object.values(people()).filter(m=>m.name==='Dora' && m.managed).length,1,'the profile itself stays');
+
+  await dashboard(db,structuredClone(row()),'lead','rotate');
+  assert.equal((await ask('?code='+code))[0],404,'a new link ends the old one');
+  row().trial_until = yesterday;
+  assert.equal((await ask('?code='+row().invite_code))[1].active,false);
+});
+
 test('Coalitions: one-time invitations, same world, roles and leaders-only access', async()=>{
   const { coalitionApi } = await import('../cloud/coalitions.mjs');
   const db = memory();

@@ -107,7 +107,7 @@ export async function discordApi(db,team,userId,body,env,{store=discordStore(db)
     delete joins[key];
     if (c.pending) delete c.pending[r.uid];
     for (const [k,x] of Object.entries(state.secret.discordCodes || {})) if (x.memberId===me.id) delete state.secret.discordCodes[k];
-    c.links[r.uid]={memberId:me.id,name:r.name,at:now,dm:0,...(r.lang?{lang:r.lang}:{})};
+    c.links[r.uid]={memberId:me.id,name:r.name,at:now,dm:0};
     await save('Discord gekoppeld',me.name);
     return show();
   }

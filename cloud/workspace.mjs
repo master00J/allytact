@@ -15,8 +15,9 @@ export function addPlayer(db, userId, playerName, creator=false) {
     'Kies een spelernaam van 2 tot 40 tekens.');
   const name = playerName.trim();
   const members = Object.values(db.docs.members || {}).filter(m=>!m.del);
-  requireThat(!members.some(m=>m.data.name.toLowerCase()===name.toLowerCase()),
-    'Deze speler bestaat al. Vraag je leider om een persoonlijke koppelcode.',409);
+  // Een beheerprofiel met deze naam mag: laat de leider deze speler toe, dan krijgt die dat profiel (zie applyOps).
+  requireThat(members.every(m=>m.data.name.toLowerCase()!==name.toLowerCase() || m.data.managed && m.data.approved),
+    'Deze spelernaam is hier al aangemeld. Log in met het e-mailadres van toen of vraag je leider om hulp.',409);
   requireThat(members.length < 3000, 'De ledenlijst is vol.');
   const id = newId(), now = Date.now();
   put(db,'members',id,{name, role:creator?'leider':'lid', approved:creator,

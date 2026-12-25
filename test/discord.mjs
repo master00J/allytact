@@ -304,9 +304,15 @@ try {
     await assert.rejects(request(L,'lang',{lang:'xx'}),/Kies een taal/);
     assert.equal((await request(L,'lang',{lang:'tr'})).lang,'tr');
     assert.equal(renamed[0].find(r=>r.id===created[0].id).name,'savunma');
-    // De commando's gaan mee. Een antwoord in een andere taal noemt ze zoals ze op deze server heten.
+    // De commando's en de antwoorden gaan mee, welke taal iemand ook in Discord heeft gekozen.
     assert.deepEqual([named[0],named.at(-1)],['nl','tr']);
-    assert.match(text(event('help',{},{locale:'nl'})),/^Gebruik \*\*\/birlik bağla\*\*[^]*\*\*destek\*\* · Plan verdediging/);
+    assert.match(text(event('help',{},{locale:'nl'})),/^Paneldeki Discord kodunla \*\*\/birlik bağla\*\*/);
+    // Kiest een lid zelf een taal, dan noemt het antwoord de commando's zoals ze op deze server heten.
+    if (db.discord.links[uid]) {
+      const own=event(undefined,{},{key:'ah:taal:help',values:['nl']});
+      assert.match(text(own),/^Gebruik \*\*\/birlik bağla\*\*[^]*\*\*destek\*\* · Plan verdediging/);
+      event(undefined,{},{key:'ah:taal:help',values:['tr']});assert.equal(db.discord.links[uid].speaks,undefined);
+    }
     assert.match(text(event('overzicht',{},{locale:'de',userId:'999999999999999999'})),/\*\*\/birlik bağla\*\*/);
     roomError=Object.assign(new Error('geheim'),{code:50013,status:403});
     await request(L,'lang',{lang:'el'});
@@ -408,11 +414,13 @@ try {
     assert.equal(v.as('en'),v.as('en'),'één weergave per taal');
     const soon=at+6*3600000-Math.round(Math.hypot(6,11)/3*3600)*1000-60000;
     const later=viewOf(db,world,soon,'ts1.x1.europe.travian.com');
-    const jobs=[...deliveries(later,{lang:'en',routes:{defense:{channel:'c1',since:0}},links:{u1:{memberId:'m1',dm:1,lang:'it'}},minutes:10,receipts:{}})];
+    const jobs=[...deliveries(later,{lang:'en',routes:{defense:{channel:'c1',since:0}},links:{u1:{memberId:'m1',dm:1,speaks:'it'}},minutes:10,receipts:{}})];
     assert.equal(jobs.find(j=>j.channel==='c1').payload.embeds[0].title,'Defense · Ada');
     const dm=jobs.find(j=>j.uid==='u1');
     assert.equal(dm.payload.embeds[0].title,'Il tuo orario di partenza si avvicina');
     assert.equal(dm.payload.components[0].components[0].label,'Apri in Travian');
+    const plain=[...deliveries(later,{lang:'en',routes:{},links:{u1:{memberId:'m1',dm:1,lang:'it'}},minutes:10,receipts:{}})];
+    assert.equal(plain[0].payload.embeds[0].title,'Your departure time is near','zonder eigen keuze de taal van de server');
     const dutch=[...deliveries(later,{routes:{defense:{channel:'c1',since:0}},links:{},minutes:10,receipts:{}})];
     assert.equal(dutch[0].payload.embeds[0].title,'Verdediging · Ada','zonder keuze blijft het Nederlands');
   });
@@ -424,18 +432,21 @@ try {
     assert.ok(n>0);
     await service.pump();
     assert.equal(sent.filter(s=>s.payload.embeds[0].title.startsWith('Test ·')).length,n);
-    const it=event('oproep',{dorp:'99|99',aankomst:future(3600)},{locale:'it'});
+    event(undefined,{},{key:'ah:taal:help',values:['it']});
+    const it=event('oproep',{dorp:'99|99',aankomst:future(3600)},{locale:'nl'});
     assert.equal(text(it),'Usa le coordinate di un villaggio collegato al tuo profilo.');
     assert.equal(it.embeds[0].title,'QG dell’alleanza');
-    assert.equal(db.discord.links[uid].lang,'it');
-    const help=event('help',{},{locale:'en-US'});
+    assert.equal(db.discord.links[uid].speaks,'it');
+    event(undefined,{},{key:'ah:taal:help',values:['en']});
+    const help=event('help');
     assert.match(text(help),/^Use \*\*\/alliantie koppel\*\* with a Discord code/,'Engels antwoord, commando in de taal van de server');
     assert.match(text(help),/\*\*hulp\*\* · Plan/);
+    event(undefined,{},{key:'ah:taal:help',values:['nl']});assert.equal(db.discord.links[uid].speaks,undefined);
     assert.match(text(event('help',{},{locale:'fr'})),/^Gebruik \*\*\/alliantie koppel\*\*/);
     write(patch('members','member',{approved:false}));service.afterWrite();
     assert.equal((await request(L)).links.length,1);
     assert.match(text(event('overzicht')),/Discord-code/);
-    assert.match(text(event('overzicht',{},{locale:'de'})),/^Nutze deinen persönlichen Discord-Code mit \*\*\/alliantie koppel\*\*/);
+    assert.match(text(event('overzicht',{},{locale:'de'})),/^Gebruik je persoonlijke Discord-code via \*\*\/alliantie koppel\*\*/);
     await request(L,'pause');assert.ok(!connected);
     await request(L,'forget');assert.equal(secretValue,'');assert.equal((await request(L)).links.length,0);
   });

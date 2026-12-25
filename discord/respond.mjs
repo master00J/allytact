@@ -5,35 +5,53 @@ import { applyOps,requireThat } from '../domain.mjs';
 import { button,clean,message } from './cards.mjs';
 import { execute,help,autocomplete } from './commands.mjs';
 import { FORM,askForm,isForm,open,reopen,submit } from './forms.mjs';
-import { say,botLang,cmd } from './text.mjs';
+import { say,botLang,BOT_LANGS,cmd } from './text.mjs';
+import { BOT_LANGUAGES } from '../public/discord-options.js';
 
 export const fresh=()=>({enabled:false,guildId:'',routes:{},links:{},receipts:{},minutes:10,digest:'08:00',roleId:'',pingRole:'',reminders:false,chat:false,allowRequests:false,pending:{}});
 export const pinCode=()=>randomBytes(8).toString('hex').toUpperCase();
 // own is de taal waarin de commando's op deze server staan.
 export const denied=(lang='nl',own=lang)=>message(say(lang,'hq'),say(lang,'denied',{cmd:cmd(own,'koppel')}),[],0xa84335);
 // Antwoorden volgen de Discord-taal van het lid, anders de taal van de alliantie.
-export const replyLang=(e,c)=>botLang(e.locale) || (c?c.lang || 'nl':'en');
+// Op een gekoppelde server spreekt de bot de taal die de leider koos, net als de commando's. Een lid kan voor zichzelf een
+// andere taal kiezen (speaks). Zonder koppeling telt de Discord-taal van wie iets vraagt.
+export const speaks=(c,uid)=>c.links?.[uid]?.speaks || c.lang || 'nl';
+export const replyLang=(e,c)=>c?speaks(c,e.userId):botLang(e.locale) || 'en';
+const TONGUE='ah:taal:';
+// Een keuzelijst voor de eigen taal, onder de hulp en direct na het koppelen. where zegt welk antwoord erboven staat.
+function withTongue(reply,lang,where) {
+  reply.components.push({type:1,components:[{type:3,custom_id:TONGUE+where,placeholder:say(lang,'tongue'),
+    options:Object.entries(BOT_LANGUAGES).map(([value,label])=>({label,value,default:value===lang}))}]});
+  return reply;
+}
 export const canUse=(c,e,snowflake)=>e.guildId===c.guildId && snowflake(e.userId) && (!c.roleId || !!e.roles?.includes(c.roleId));
 
 // ctx: db (werkruimte), c (Discord-instellingen), v (weergave in de antwoordtaal), now (ms),
 // codes (Map-achtig: get en delete), limited (Map met pogingen per Discord-account),
 // once(id) (false als deze interactie al verwerkt is), save() na een kleine wijziging,
-// changed(who,what,label) na een gelogde wijziging en wrote() na nieuwe alliantiegegevens. join({uid,name,lang}) geeft,
+// changed(who,what,label) na een gelogde wijziging en wrote() na nieuwe alliantiegegevens. join({uid,name}) geeft,
 // alleen online, een persoonlijke link naar het dashboard om het Discord-account te koppelen, of niets.
 // e.instant: de knop vraagt om een venster en Discord wacht op antwoord. null betekent: vraag het straks gewoon opnieuw.
 // translate is waar als leden berichten kunnen laten vertalen.
 export function respond(e,ctx) {
   const {db,c,v,now}=ctx,lang=v.lang,L=v.L,uid=e.userId,link=c.links[uid];
-  // Privéberichten gebruiken de laatst bekende Discord-taal van het lid.
-  if (link && !e.instant && !e.autocomplete && botLang(e.locale) && link.lang!==botLang(e.locale)) { link.lang=botLang(e.locale);ctx.save(); }
   const m=link && v.get('members',link.memberId);
   const me=m?.approved?{id:link.memberId,...m}:null;
   if (e.autocomplete) return me?autocomplete(v,me,e.cmd,e.autocomplete.field,e.autocomplete.input):[];
-  if (e.cmd==='help') return help(lang,ctx.translate,c.lang || 'nl');
   const own=c.lang || 'nl',asking=e.key===FORM+'ask';
+  const greet=x=>message(x.L('linked',{name:clean(v.get('members',c.links[uid].memberId).name)}),x.L('linkedP',{overview:x.run('overzicht'),dm:x.run('meldingen')}));
+  if (e.cmd==='help') return me?withTongue(help(lang,ctx.translate,own),lang,'help'):help(lang,ctx.translate,own);
+  if (me && e.key?.startsWith(TONGUE)) {
+    const next=e.values?.[0];
+    requireThat(BOT_LANGS.includes(next),'Kies een taal voor de bot.');
+    // Dezelfde taal als de server is geen eigen keuze: die verandert dan mee als de leider een andere kiest.
+    if (next===own) delete link.speaks; else link.speaks=next;
+    ctx.save();
+    return withTongue(e.key===TONGUE+'help'?help(next,ctx.translate,own):greet(v.as(next)),next,e.key.slice(TONGUE.length));
+  }
   // Nog geen koppeling: met de knop open je het dashboard, waar je bevestigt wie je bent.
   const offer=()=>{
-    const url=ctx.join?.({uid,name:clean(e.name,60),...(botLang(e.locale)?{lang:botLang(e.locale)}:{})});
+    const url=ctx.join?.({uid,name:clean(e.name,60)});
     const ask=c.allowRequests?[button(L('f.ask'),FORM+'ask')]:[];
     if (!url) return {...denied(lang,own),components:message('','',ask).components};
     return message(L('f.linkTitle'),L('f.linkP',{n:15})+(ask.length?'\n\n'+L('f.askP'):''),[{type:2,style:5,label:L('f.linkBtn'),url},...ask]);
@@ -71,9 +89,9 @@ export function respond(e,ctx) {
     requireThat(target?.approved && request.until>now && !Object.values(c.links).some(l=>l.memberId===request.memberId),'Deze Discord-code is ongeldig of verlopen.');
     ctx.codes.delete(pin);ctx.limited.delete(uid);
     if (c.pending) delete c.pending[uid];
-    c.links[uid]={memberId:request.memberId,name:clean(e.name,60),at:now,dm:0,...(botLang(e.locale)?{lang:botLang(e.locale)}:{})};
+    c.links[uid]={memberId:request.memberId,name:clean(e.name,60),at:now,dm:0};
     ctx.changed(target.name,'Discord gekoppeld',target.name);
-    return message(L('linked',{name:clean(target.name)}),L('linkedP',{overview:v.run('overzicht'),dm:v.run('meldingen')}));
+    return withTongue(greet(v),lang,'welkom');
   }
   if (!me) return offer();
   if (e.cmd==='ontkoppel') {

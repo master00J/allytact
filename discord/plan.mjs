@@ -78,7 +78,7 @@ export function* deliveries(base,c) {
   for (const [uid,link] of Object.entries(links)) {
     if (!link.dm || !v.get('members',link.memberId)?.approved) continue;
     const dest={uid,memberId:link.memberId},base='dm:'+uid+':';
-    const me=v.as(link.lang || v.lang),L=me.L;
+    const me=v.as(link.speaks || v.lang),L=me.L;
     for (const t of v.tasks(link.memberId)) {
       const key=base+'task:'+t.id+':'+(t.round || 1);
       const created=t.upd || t.at;

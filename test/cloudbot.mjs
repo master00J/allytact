@@ -178,7 +178,7 @@ try {
     // Dezelfde code nog eens, of een tweede alliantie op dezelfde server.
     assert.match(text(await ev('koppel',{code:serverCode},{manage:true,guildId:OTHER_GUILD})),/ongeldig of verlopen/);
     const bears=(await dash(B,leaderOf(B),{action:'server'})).code;
-    assert.match(text(await ev('koppel',{code:bears},{manage:true})),/al aan een alliantie gekoppeld/);
+    assert.match(text(await ev('koppel',{code:bears},{manage:true})),/^Dieser Discord-Server ist bereits/,'een foutmelding volgt de taal van de server');
     await assert.rejects(dash(A,leaderOf(A),{action:'server'}),{status:409});
   });
   await test('de bot meldt kanalen en een teken van leven; alleen de leider ziet de kanalen',async()=>{
@@ -265,9 +265,9 @@ try {
     assert.ok(!state().discord.links[UID2],'bekijken koppelt nog niets');
     now+=900001;
     await assert.rejects(dash(A,lead,{action:'join',token:token(url),confirm:true}),/ongeldig of verlopen/);
-    const again=token(await link({locale:'de'}));
+    const again=token(await link());
     assert.equal((await dash(A,lead,{action:'join',token:again,confirm:true})).self.name,'Wolf');
-    assert.deepEqual([state().discord.links[UID2].memberId,state().discord.links[UID2].lang],[state().auth[lead].memberId,'de']);
+    assert.equal(state().discord.links[UID2].memberId,state().auth[lead].memberId);
     assert.deepEqual(state().secret.discordJoin,{});
     await assert.rejects(dash(A,lead,{action:'join',token:again,confirm:true}),/ongeldig of verlopen/);
     for (let i=0;i<8;i++) await link({userId:'740000000000000009'});
@@ -405,6 +405,34 @@ try {
     await dash(A,lead,{action:'unlink'});world=null;now=clock;
     Object.assign(inv,{canNick:false,canRoles:false});
   });
+  await test('alles volgt de taal van de server; een lid kan voor zichzelf een andere kiezen',async()=>{
+    const lead=leaderOf(A),link=()=>store.teams.get(A).state.discord.links[UID2];
+    await dash(A,lead,{action:'lang',lang:'en'});
+    // Discord staat bij dit lid in het Nederlands, de bot op deze server in het Engels.
+    const r=await ev('koppel',{code:(await dash(A,lead,{action:'code'})).code},{userId:UID2,name:'Robby'});
+    assert.deepEqual([title(r),text(r)],['Linked to Leider Wolves','Open **/alliance overview** for your planning. Use **/alliance notifications** for direct messages.']);
+    const menu=x=>x.components.at(-1).components[0];
+    assert.deepEqual([menu(r).type,menu(r).custom_id,menu(r).placeholder,menu(r).options.length,menu(r).options.find(o=>o.default).value],[3,'ah:taal:welkom','Language of your replies',7,'en']);
+    assert.match(text(await ev('taken',{},{userId:'740000000000000008',locale:'de'})),/Open Allytact/,'ook zonder koppeling de taal van de server');
+    assert.match(text(await ev('koppel',{code:'FOUT'},{userId:'740000000000000008'})),/^This Discord code is invalid/,'ook een foutmelding');
+    // Een eigen keuze werkt meteen en geldt ook voor privéberichten.
+    const pick=(value,where='welkom')=>ev(undefined,{},{key:'ah:taal:'+where,values:[value],userId:UID2});
+    const nl=await pick('nl');
+    assert.deepEqual([title(nl),menu(nl).options.find(o=>o.default).value,link().speaks],['Gekoppeld aan Leider Wolves','nl','nl']);
+    assert.match(text(nl),/^Open \*\*\/alliance overview\*\* voor je planning/,'commando’s heten zoals ze op de server staan');
+    const help=await ev('help',{},{userId:UID2,locale:'de'});
+    assert.match(text(help),/^Gebruik/);assert.equal(menu(help).custom_id,'ah:taal:help');
+    await ev('meldingen',{keuze:'aan'},{userId:UID2});
+    await write(A,[{op:'set',col:'tasks',id:'taal',data:{title:'Graan sturen',assignee:link().memberId}}]);
+    await bot.tick();
+    assert.equal(direct.at(-1).userId,UID2);assert.match(text(direct.at(-1).payload),/Taak voor jou/);
+    assert.match(text(await pick('xx','help')),/Kies een taal/);assert.equal(link().speaks,'nl');
+    // Terug naar de taal van de server is geen eigen keuze meer en verandert daarna weer mee.
+    assert.match(text(await pick('en','help')),/^Use/);assert.equal(link().speaks,undefined);
+    await dash(A,lead,{action:'lang',lang:'es'});
+    assert.match(text(await ev('help',{},{userId:UID2})),/^Usa/);
+    await dash(A,lead,{action:'lang',lang:'nl'});await dash(A,lead,{action:'unlink'});
+  });
   await test('pauzeren, een verlopen abonnement en het wissen van de koppeling stoppen de bot voor die alliantie',async()=>{
     await dash(A,leaderOf(A),{action:'pause'});
     await bot.tick();
@@ -454,11 +482,11 @@ try {
     // De taal van de kanalen staat los van de Discord-taal van wie koppelt.
     const choose=(lang,extra={})=>pick({key:'ah:kanalen:taal',values:[lang],...extra});
     const turkish=await choose('tr');
-    assert.match(text(turkish),/\*\*Türkçe\*\*, zum Beispiel #duyurular · #savunma/);
+    assert.match(text(turkish),/\*\*Türkçe\*\*, örneğin #duyurular · #savunma/,'het antwoord gaat meteen over op de gekozen taal');
     assert.equal(turkish.components[0].components[0].options.find(o=>o.default).value,'tr');
     assert.equal(bears().lang,'tr');
-    assert.match(text(await choose('xx')),/Wähle eine Sprache/);
-    assert.match(text(await choose('en',{userId:UID2})),/abgelaufen/);
+    assert.match(text(await choose('xx')),/Bot için bir dil seç/);
+    assert.match(text(await choose('en',{userId:UID2})),/süresi doldu/);
     assert.equal(bears().lang,'tr');
     await choose('de');
     // Twee keer snel klikken geeft geen dubbele kanalen.
@@ -473,7 +501,7 @@ try {
     // Commando's: een gekoppelde server krijgt zijn eigen taal, een server zonder alliantie geen vaste taal.
     await bot.tick();await bot.settled();
     assert.deepEqual(spoken,{[GUILD]:'',[OTHER_GUILD]:'de'});
-    assert.match(text(await ev('help',{},{locale:'nl',guildId:OTHER_GUILD})),/\/allianz koppeln[^]*\*\*Apps\*\* en dan \*\*Übersetzen\*\*/);
+    assert.match(text(await ev('help',{},{locale:'nl',guildId:OTHER_GUILD})),/\/allianz koppeln[^]*\*\*Apps\*\* und dann \*\*Übersetzen\*\*/);
     assert.match(text(await pick()),/abgelaufen/,'de keuze geldt één keer');
     assert.equal(store.teams.get(B).state.activity[0].action,'Discord-kanalen aangemaakt');
   });
@@ -510,6 +538,10 @@ try {
     // Een taal die de bot zelf niet spreekt: vertaling in die taal, de rest in de taal van de alliantie.
     assert.equal(title(await ask('Bana tahıl gönder',{locale:'pl'})),'Türkisch → Polnisch');
     assert.equal(asked.at(-1).locale,'pl');
+    // Koos dit lid bij de bot zelf een taal, dan telt die.
+    store.teams.get(B).state.discord.links[UID2]={memberId:store.teams.get(B).state.auth[memberOf(B)].memberId,name:'x',at:1,dm:0,speaks:'es'};store.teams.get(B).revision++;await bot.tick();
+    assert.equal(title(await ask('Bana tahıl gönder')),'Turco → Español');assert.equal(asked.at(-1).locale,'es');
+    delete store.teams.get(B).state.discord.links[UID2];store.teams.get(B).revision++;await bot.tick();
     translation={source:'nl',text:'Hoi'};
     assert.match(text(await ask('Hoi')),/al in jouw taal/);
     const n=asked.length;

@@ -121,6 +121,18 @@ export function applyOps(db, me, ops) {
     }
   }
 
+  // Wie zich aanmeldt onder de naam van een beheerprofiel, krijgt bij toelating dat profiel, met rol, dorpen en
+  // planning. De losse aanvraag verdwijnt.
+  function claim(id,d) {
+    const [own] = related('members', m => m.managed && m.approved && m.name.toLowerCase() === d.name.toLowerCase());
+    if (!own) return false;
+    const [ownId,row] = own;
+    table('members')[ownId] = { v: row.v+1, rev: ++draft.rev, data: {...row.data,managed:false,lastSeen:d.lastSeen,upd:Date.now()} };
+    draft.auth = Object.fromEntries(Object.entries(draft.auth).map(([k,a]) => [k, a.memberId === id ? {...a,memberId:ownId} : a]));
+    erase('members',id);
+    log(draft,me.name,'members','profiel gekoppeld',row.data.name);
+    return true;
+  }
   function authorize(c,id,d,del,patch) {
     const keys = Object.keys(patch);
     if (me.dualId) permit(c !== 'members' && c !== 'farms' && !(c === 'intel' && patch.personal));
@@ -169,7 +181,9 @@ export function applyOps(db, me, ops) {
         delete draft.skipRoster[next.uid];
       }
       requireThat(next.name.length >= 2, 'Gebruik minstens twee tekens voor je naam.');
-      unique(m => m.name.toLowerCase() === next.name.toLowerCase(), 'Deze naam is al in gebruik.');
+      // Een aanvraag mag dezelfde naam hebben als een beheerprofiel: na toelating is het één profiel (zie claim).
+      const claims = (a,b) => a.managed && a.approved && !b.managed && !b.approved;
+      unique(m => m.name.toLowerCase() === next.name.toLowerCase() && !claims(m,next) && !claims(next,m), 'Deze naam is al in gebruik.');
       permit(Object.hasOwn(ROLES,next.role) && typeof next.approved === 'boolean', 'Ongeldige rol of toelating.');
       if (next.villages != null) {
         const vs = next.villages;
@@ -424,6 +438,10 @@ export function applyOps(db, me, ops) {
     if (o.ifV != null) conflict(o.ifV === prev?.v, 'Dit is intussen gewijzigd. Bekijk de nieuwe versie en probeer opnieuw.');
     const patch = del ? {} : clean(c,o.data);
     authorize(c,id,d,del,patch);
+    if (c === 'members' && d && !d.approved && patch.approved === true && claim(id,d)) {
+      results.push({id,deleted:true});
+      continue;
+    }
     let next;
     if (del) {
       if (c === 'responses') {

@@ -1,5 +1,5 @@
 import {connect} from './client.js';
-import {waitingJoin} from './join.js';
+import {waitingJoin,keepInvite,waitingInvite,dropInvite} from './join.js';
 import {plan,price} from '../cloud/plan.mjs';
 import {t, getLang, langPicker, bindLangPicker, applyDom, onLang, numberLocale} from '../public/i18n.js';
 
@@ -15,6 +15,11 @@ const submit = text => `<button type="submit" class="btn gold">${text}</button>`
 const back = () => `<button type="button" data-action="home" class="link">${t('account.back')}</button>`;
 const note = () => t('account.signupLead',{days:plan.trialDays,price});
 let client, email, screen = 'login';
+// De alliantie van een geopende uitnodigingslink, of de reden waarom die link niet werkt.
+let invite = null, inviteProblem = '';
+const inviteTitle = () => t('account.inviteTitle',{name:escape(invite.name)+(invite.tag?' ['+escape(invite.tag)+']':'')});
+const inviteWorld = () => `<p class="info">${t('account.world')}: ${escape(invite.world)}</p>`;
+const inviteNote = () => inviteProblem ? '<p class="info">'+t(inviteProblem)+'</p>' : '';
 
 const privacyUrl = () => getLang() === 'en' ? '/privacy/' : `/${getLang()}/privacy/`;
 function translateAccount() {
@@ -29,6 +34,7 @@ onLang(() => {
   if (screen === 'home') home();
   else if (screen === 'create') create();
   else if (screen === 'join') invitation();
+  else if (screen === 'invited') invited();
   else if (screen === 'code' && email) showCode();
   else if (screen === 'error') show(t('account.err.conn'),`<p>${t('account.retryP')}</p><a href="/account/" class="btn glass">${t('account.retry')}</a>`);
   else login();
@@ -45,15 +51,15 @@ function error(text) {
 
 function login() {
   screen = 'login';
-  const title = signup ? t('account.startAlliance') : t('account.welcomeBack');
-  const description = signup ? note() : t('account.loginLead');
+  const title = invite ? inviteTitle() : signup ? t('account.startAlliance') : t('account.welcomeBack');
+  const description = invite ? t('account.inviteLogin') : signup ? note() : t('account.loginLead');
   const form = client ? `<form data-action="email">
     ${field('email',t('account.email'),t('account.emailPh'),'type="email" autocomplete="email"')}
     ${submit(t('account.sendCode'))}
     <small>${t('account.mailNote')} <a href="${privacyUrl()}">${t('action.privacy')}</a>.</small>
   </form>` : `<p class="info">${t('account.preview')}</p>
     <a class="btn gold" href="/demo/">${t('account.openDemo')}</a>`;
-  show(title,`<p>${description}</p>${form}`,signup?t('account.tryTag'):t('account.loginTag'));
+  show(title,`<p>${description}</p>${invite?inviteWorld():inviteNote()}${form}`,signup?t('account.tryTag'):t('account.loginTag'));
 }
 
 function showCode() {
@@ -110,6 +116,14 @@ async function home(first=false) {
   let teams = await client.api('/api/teams');
   const bill = params.get('billing');
   let message = '';
+  // Kwam iemand hier via een uitnodigingslink, dan ontbreekt alleen nog de spelernaam. Wie al lid is, gaat meteen door.
+  if (invite && !bill) {
+    const known = teams.find(team=>team.id===invite.id);
+    if (!known) return invited();
+    dropInvite();
+    invite = null;
+    if (known.active) return location.replace('/app/?id='+known.id);
+  }
   // Kwam iemand hier via de koppelknop in Discord, dan gaat het na het inloggen meteen verder in het dashboard.
   const join = waitingJoin();
   if (join && !bill) {
@@ -130,7 +144,7 @@ async function home(first=false) {
     }
   }
   if (first && signup && !teams.length) return create();
-  show(t('account.myAlliances'),`<p>${escape(user.email)}</p>
+  show(t('account.myAlliances'),`<p>${escape(user.email)}</p>${inviteNote()}
     ${message?'<p class="info">'+message+'</p>':''}
     ${teams.map(trow=>`<article>
       <h3>${escape(trow.name)} [${escape(trow.tag)}]</h3>
@@ -172,6 +186,29 @@ function invitation() {
   };
 }
 
+// Zoekt op bij welke alliantie de link hoort. Een storing laat de link staan; een ongeldige link vervalt.
+async function loadInvite() {
+  const code = waitingInvite();
+  if (!code || signup || params.has('billing')) return;
+  const response = await fetch('/api/invite?code='+encodeURIComponent(code),{cache:'no-store'});
+  if (response.ok) invite = await response.json();
+  else if (response.status!==404) throw new Error();
+  if (invite?.active) return;
+  inviteProblem = invite ? 'account.inviteClosed' : 'account.inviteBad';
+  invite = null;
+  dropInvite();
+}
+
+function invited() {
+  screen = 'invited';
+  show(inviteTitle(),`<p>${t('account.inviteLead')}</p>${inviteWorld()}
+    <form data-action="accept">
+      ${field('playerName',t('account.playerName'),'Maximus','minlength="2" maxlength="40" autocomplete="off" spellcheck="false"')}
+      ${submit(t('account.joinSubmit'))}
+    </form><button type="button" data-action="decline" class="link">${t('account.inviteSkip')}</button>`);
+  root.querySelector('input').focus();
+}
+
 async function run(action,data={}) {
   if (root.getAttribute('aria-busy')==='true') return;
   root.setAttribute('aria-busy','true');
@@ -186,6 +223,16 @@ async function run(action,data={}) {
     if (action==='home') await home();
     if (action==='new') create();
     if (action==='invitation') invitation();
+    if (action==='decline') {
+      dropInvite();
+      invite = null;
+      await home();
+    }
+    if (action==='accept') {
+      const team = await client.api('/api/join',{...data,code:waitingInvite()});
+      dropInvite();
+      location.assign('/app/?id='+team.id);
+    }
     if (['create','join'].includes(action)) {
       const team = await client.api('/api/'+action,data);
       location.assign('/app/?id='+team.id);
@@ -206,8 +253,10 @@ root.addEventListener('submit',e=>{
   run(e.target.dataset.action,Object.fromEntries(new FormData(e.target)));
 });
 
+keepInvite();
 try {
   client=await connect();
+  if (client) await loadInvite();
   if (client) await home(true);
   else login();
 } catch {

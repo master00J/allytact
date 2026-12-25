@@ -35,12 +35,23 @@ export async function listTeams(db,userId) {
   }));
 }
 
+const invalid = 'De uitnodiging is ongeldig of verlopen.';
+const shared = code => /^[A-Fa-f0-9]{24}$/.test(code);
+
+// Voor de uitnodigingslink /j/CODE, ook zonder account. Wie de code heeft, ziet alleen om welke alliantie het gaat.
+export async function inviteInfo(db,code) {
+  requireThat(shared(code),invalid,404);
+  const team = await result(db.from('alliances').select('id,name,tag,world,trial_until,stripe_state,paid_until')
+    .eq('invite_code',code.toUpperCase()).maybeSingle());
+  requireThat(team,invalid,404);
+  return {id:team.id,name:team.name,tag:team.tag,world:team.world,active:hasAccess(team)};
+}
+
 export async function joinTeam(db,userId,body) {
   const code = String(body.code || '').trim();
   const parts = code.split('.');
-  const invalid = 'De uitnodiging is ongeldig of verlopen.';
   const personal = parts.length===2 && uuid(parts[0]);
-  requireThat(personal || /^[A-Fa-f0-9]{24}$/.test(code),invalid);
+  requireThat(personal || shared(code),invalid);
   const team = await result(db.from('alliances').select('*')
     .eq(personal?'id':'invite_code',personal?parts[0]:code.toUpperCase()).maybeSingle());
   requireThat(team,invalid);

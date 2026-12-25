@@ -766,6 +766,7 @@ function unitName(name, memberId) {
   const s = String(name || '');
   if (OWN_SPEED.includes(s)) return t('common.ownSpeed');
   if (s === 'Handelaren') return t('def.merchants');
+  if (s === 'Exacte looptijd') return t('form.exact');
   const u = C.findUnit(s, Number(members().find(m => m.id === memberId)?.tribe) || 0);
   return u ? C.unitSpec(u.tribe, u.i).name : s;
 }
@@ -1488,9 +1489,16 @@ function rosterHTML() {
   const ms = members(), waiting = role() === 'leider' ? pending() : [];
   const s = settings();
   const inGame = s.aid && S.idx && S.idx.byAid.get(Number(s.aid));
+  // Een aanvraag heeft alleen een naam. Bestaat daar al een beheerprofiel voor, dan krijgt deze speler dat profiel.
+  const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const asks = m => {
+    const own = ms.find(x => x.managed && same(x.name, m.name)), uid = own?.uid || m.uid;
+    const p = S.idx && (uid ? S.idx.byUid.get(Number(uid)) : [...S.idx.byUid.values()].find(x => x.tid !== 5 && same(x.player, m.name)));
+    return [own ? t('mem.takesOver', { role: roleLabel(own.role) }) : '', p ? t('mem.popLine', { tribe: tribeLabel(p.tid), pop: N(p.pop), n: p.villages.length, word: tn(p.villages.length, 'common.villageOne', 'common.villagesWord') }) + (p.tag ? t('mem.nowIn', { tag: esc(p.tag) }) : '') : own ? '' : t('mem.notOnMap')].filter(Boolean).join('<br>');
+  };
   const missing = inGame ? [...inGame.players].filter(uid => !list('members').some(m => Number(m.uid) === uid)).map(uid => S.idx.byUid.get(uid)) : [];
   return `${LINK.card()}${START.team()}${T.memberTools()}
-    ${waiting.length ? `<div class="panel" style="margin-bottom:18px"><h3>${t('mem.waitAdmit')}</h3>${waiting.map(m => { const p = m.uid && S.idx ? S.idx.byUid.get(Number(m.uid)) : null; return `<div class="task"><span>${avatar(m.name)}</span><span><b>${esc(m.name)}</b><small>${p ? t('mem.popLine', { tribe: tribeLabel(p.tid), pop: N(p.pop), n: p.villages.length, word: tn(p.villages.length, 'common.villageOne', 'common.villagesWord') }) + (p.tag ? t('mem.nowIn', { tag: esc(p.tag) }) : '') : t('mem.notOnMap')}</small></span><span class="row"><button class="btn primary small" type="button" data-act="approve" data-id="${m.id}">${t('action.admit')}</button><button class="btn small quiet" type="button" data-act="reject" data-id="${m.id}">${t('action.refuse')}</button></span></div>`; }).join('')}</div>` : ''}
+    ${waiting.length ? `<div class="panel" style="margin-bottom:18px"><h3>${t('mem.waitAdmit')}</h3>${waiting.map(m => `<div class="task"><span>${avatar(m.name)}</span><span><b>${esc(m.name)}</b><small>${asks(m)}</small></span><span class="row"><button class="btn primary small" type="button" data-act="approve" data-id="${m.id}">${t('action.admit')}</button><button class="btn small quiet" type="button" data-act="reject" data-id="${m.id}">${t('action.refuse')}</button></span></div>`).join('')}</div>` : ''}
     <div class="panel"><div class="tbl"><table class="stack"><thead><tr><th>${t('mem.csvPlayer')}</th><th>${t('form.role')}</th><th>${t('form.tribe')}</th><th class="r">${t('mem.csvVillages')}</th><th class="r">${t('form.pop')}</th><th>${t('mem.inGame')}</th><th>${t('form.inTool')}</th><th>${t('form.status')}</th></tr></thead>
     <tbody>${ms.map(m => `<tr class="click${m.id === S.me ? ' mine' : ''}" data-act="member" data-id="${m.id}" tabindex="0"><td><div class="who">${avatar(m.name)}<span>${esc(m.name)}${m.managed ? `<br><span class="tag dim">${t('common.managed')}</span>` : m.uid ? '' : `<br>${LINK.cell(m)}`}</span></div></td>
       <td><span class="tag ${m.role === 'leider' ? 'role-leider' : ''}">${esc(roleLabel(m.role) || t('roles.lid'))}</span></td><td>${tribeBadge(m.tribe)}</td>
@@ -2677,7 +2685,7 @@ function route() {
 window.addEventListener('hashchange', route);
 
 const T = installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,unitName,troopText,
-  firstRows,add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm});
+  firstRows,add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm,copyText});
 const CO = installCoalition({S,V,A,CHG,$,esc,icon,N,avatar,api,store,toast,render,rerender,openForm,fld,opt,confirmBox,copyText,
   when,cd,xy,mapGo,game,sendBtn,tz,role,me,isLead,dateLabel,ago,list,helpForm,joinForm,partTimes,enabled:!!CLOUD});
 const WV = installWorld({S,V,A,CHG,$,esc,icon,N,list,add,remove,canCreate,canEdit,settings,relations,mapGo,xy,dateLabel,toast,render,meInfo,activityTag,when,tabNav,pageTab,reportHTML:T.reportHTML});

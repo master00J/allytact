@@ -82,7 +82,7 @@ export function installCoalition(x) {
   const mine = p => p.from === K.team && p.mid === S.me;
   const unitOf = p => {
     const u = C.findUnit(p.unit, Number(p.tribe) || 0);
-    return u ? C.unitSpec(u.tribe, u.i).name : p.unit === 'Handelaren' ? t('def.merchants') : String(p.unit || '');
+    return u ? C.unitSpec(u.tribe, u.i).name : p.unit === 'Handelaren' ? t('def.merchants') : p.unit === 'Exacte looptijd' ? t('form.exact') : String(p.unit || '');
   };
   const troopsOf = p => {
     const u = C.plannedUnits(p);

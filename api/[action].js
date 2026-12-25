@@ -1,13 +1,13 @@
 import { gzipSync } from 'node:zlib';
 import { requireThat } from '../domain.mjs';
 import { database, loadTeam, uuid } from '../cloud/db.mjs';
-import { createTeam, joinTeam, listTeams, dashboard } from '../cloud/teams.mjs';
+import { createTeam, inviteInfo, joinTeam, listTeams, dashboard } from '../cloud/teams.mjs';
 import { billingReady, stripeClient, billing, webhook, checkCheckout } from '../cloud/billing.mjs';
 import { getWorld } from '../cloud/maps.mjs';
 import { discordApi } from '../cloud/discord.mjs';
 import { coalitionApi } from '../cloud/coalitions.mjs';
 
-const gets = ['config','teams','sync','world','joincode','discord','coalition'];
+const gets = ['config','invite','teams','sync','world','joincode','discord','coalition'];
 const posts = ['create','join','write','rotate','linkcode','duals','backup','checkout','portal','refresh','webhook','discord','coalition'];
 
 // Fail closed if a privileged key was entered in the public configuration slot.
@@ -84,6 +84,7 @@ export function createApi({env=process.env,connect=database,payments=stripeClien
       // Stripe must receive the original bytes. Do not access req.body.
       return webhook(db,billingReady(env)?payments(env):null,env,await rawBody(req,1000000),req.headers['stripe-signature']);
     }
+    if (action==='invite') return inviteInfo(db,searchParams.get('code') || '');
     const bearer = /^Bearer (\S+)$/.exec(req.headers.authorization || '');
     requireThat(bearer,'Log opnieuw in.',401);
     const {data:{user},error} = await db.auth.getUser(bearer[1]);

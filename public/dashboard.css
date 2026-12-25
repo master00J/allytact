@@ -130,6 +130,9 @@ body.inside .workspace{margin-left:var(--rail)}
 .login-link{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
 .login-link summary,details>summary{color:var(--lapis);font-weight:600;font-size:14px}
 .access-code{font-size:22px;text-align:center;margin-top:12px}
+.invite>p{margin-bottom:16px}
+.invite>.field{margin-bottom:10px}
+.invite>.row{margin-bottom:22px}
 body:not(.inside) main{padding-bottom:0}
 body:not(.inside) .gate{min-height:100dvh}
 .quick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}

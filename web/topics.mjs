@@ -311,7 +311,7 @@ export const TOPIC_TEXT = {
       sections: [
         { h: 'Koppelen zonder tokens', p: 'Voeg de bot toe aan je server en koppel hem met een eenmalige servercode uit het dashboard. Je hoeft geen eigen bot te maken of een token te kopiëren. Daarna kies je de taal en wie de meldingen mag lezen, en maakt de bot zelf een kanaal per onderwerp.' },
         { h: 'Reageren met knoppen en commando’s', p: 'Leden stemmen, bevestigen taken en melden zich voor afspraken met knoppen. Met commando’s plannen ze hulp of een golf, zeggen ze grondstoffen toe of werken ze hun troepen bij. Antwoorden ziet alleen het lid zelf.' },
-        { h: 'Herinneringen in de taal van elk lid', p: 'Wie dat wil, krijgt vlak voor zijn vertrektijd een privébericht met een knop naar de verzamelplaats. De bot spreekt Nederlands, Engels, Duits, Italiaans, Spaans, Turks en Grieks, en volgt de Discord-taal van elk lid. Schrijft iemand in een andere taal, dan vertaalt hij dat bericht op verzoek, alleen voor wie erom vraagt.' }
+        { h: 'Herinneringen in je eigen taal', p: 'Wie dat wil, krijgt vlak voor zijn vertrektijd een privébericht met een knop naar de verzamelplaats. De bot spreekt Nederlands, Engels, Duits, Italiaans, Spaans, Turks en Grieks. De leider kiest de taal voor de server, en elk lid kan voor zijn eigen antwoorden een andere kiezen. Schrijft iemand in een andere taal, dan vertaalt hij dat bericht op verzoek, alleen voor wie erom vraagt.' }
       ],
       points: ['Kanalen per onderwerp: verdediging, operaties, agenda, stemmingen en meer', 'Commando’s voor hulp, golven, toezeggingen en troepen', 'Privéherinneringen voor vertrektijden', 'Leest je kanalen en ledenlijst niet'],
       faq: [
@@ -328,7 +328,7 @@ export const TOPIC_TEXT = {
       sections: [
         { h: 'Link it without tokens', p: 'Add the bot to your server and link it with a one-time server code from the dashboard. No need to build your own bot or copy a token. Then choose the language and who may read the notifications, and the bot creates a channel for each topic.' },
         { h: 'Respond with buttons and commands', p: 'Members vote, confirm tasks and sign up for events with buttons. With commands they plan help or a wave, pledge resources or update their troops. Replies are visible only to the member.' },
-        { h: 'Reminders in every member’s language', p: 'Anyone who wants can get a private message right before their departure time, with a button to the rally point. The bot speaks English, Dutch, German, Italian, Spanish, Turkish and Greek, and follows each member’s Discord language. When someone writes in another language, it translates that message on request, only for the member who asks.' }
+        { h: 'Reminders in your own language', p: 'Anyone who wants can get a private message right before their departure time, with a button to the rally point. The bot speaks English, Dutch, German, Italian, Spanish, Turkish and Greek. The leader picks the language for the server, and every member can choose another one for their own replies. When someone writes in another language, it translates that message on request, only for the member who asks.' }
       ],
       points: ['Channels per topic: defense, operations, calendar, polls and more', 'Commands for help, waves, pledges and troops', 'Private reminders for departure times', 'Does not read your channels or member list'],
       faq: [
@@ -345,7 +345,7 @@ export const TOPIC_TEXT = {
       sections: [
         { h: 'Verknüpfen ohne Tokens', p: 'Füge den Bot deinem Server hinzu und verknüpfe ihn mit einem einmaligen Servercode aus dem Dashboard. Du musst keinen eigenen Bot bauen und kein Token kopieren. Danach wählst du die Sprache und wer die Meldungen lesen darf, und der Bot legt für jedes Thema einen Kanal an.' },
         { h: 'Reagieren mit Schaltflächen und Befehlen', p: 'Mitglieder stimmen ab, bestätigen Aufgaben und melden sich mit Schaltflächen für Termine an. Mit Befehlen planen sie Hilfe oder eine Welle, sagen Rohstoffe zu oder aktualisieren ihre Truppen. Antworten sieht nur das Mitglied selbst.' },
-        { h: 'Erinnerungen in der Sprache jedes Mitglieds', p: 'Wer möchte, bekommt kurz vor seiner Abmarschzeit eine private Nachricht mit einem Knopf zum Versammlungsplatz. Der Bot spricht Deutsch, Englisch, Niederländisch, Italienisch, Spanisch, Türkisch und Griechisch und folgt der Discord-Sprache jedes Mitglieds. Schreibt jemand in einer anderen Sprache, übersetzt er diese Nachricht auf Wunsch, nur für den, der danach fragt.' }
+        { h: 'Erinnerungen in deiner eigenen Sprache', p: 'Wer möchte, bekommt kurz vor seiner Abmarschzeit eine private Nachricht mit einem Knopf zum Versammlungsplatz. Der Bot spricht Deutsch, Englisch, Niederländisch, Italienisch, Spanisch, Türkisch und Griechisch. Der Leiter wählt die Sprache für den Server, und jedes Mitglied kann für seine eigenen Antworten eine andere wählen. Schreibt jemand in einer anderen Sprache, übersetzt er diese Nachricht auf Wunsch, nur für den, der danach fragt.' }
       ],
       points: ['Kanäle pro Thema: Verteidigung, Operationen, Kalender, Umfragen und mehr', 'Befehle für Hilfe, Wellen, Zusagen und Truppen', 'Private Erinnerungen für Abmarschzeiten', 'Liest deine Kanäle und die Mitgliederliste nicht'],
       faq: [
@@ -362,7 +362,7 @@ export const TOPIC_TEXT = {
       sections: [
         { h: 'Collegamento senza token', p: 'Aggiungi il bot al tuo server e collegalo con un codice server monouso dalla dashboard. Non serve creare un bot o copiare un token. Poi scegli la lingua e chi può leggere gli avvisi, e il bot crea un canale per ogni argomento.' },
         { h: 'Rispondere con pulsanti e comandi', p: 'I membri votano, confermano compiti e si iscrivono agli appuntamenti con i pulsanti. Con i comandi pianificano aiuti o un’ondata, promettono risorse o aggiornano le truppe. Le risposte le vede solo il membro.' },
-        { h: 'Promemoria nella lingua di ogni membro', p: 'Chi vuole riceve un messaggio privato poco prima del suo orario di partenza, con un pulsante per il punto di raduno. Il bot parla italiano, inglese, tedesco, olandese, spagnolo, turco e greco, e segue la lingua Discord di ogni membro. Se qualcuno scrive in un’altra lingua, traduce quel messaggio su richiesta, solo per chi lo chiede.' }
+        { h: 'Promemoria nella tua lingua', p: 'Chi vuole riceve un messaggio privato poco prima del suo orario di partenza, con un pulsante per il punto di raduno. Il bot parla italiano, inglese, tedesco, olandese, spagnolo, turco e greco. Il capo sceglie la lingua per il server e ogni membro può sceglierne un’altra per le proprie risposte. Se qualcuno scrive in un’altra lingua, traduce quel messaggio su richiesta, solo per chi lo chiede.' }
       ],
       points: ['Canali per argomento: difesa, operazioni, agenda, sondaggi e altro', 'Comandi per aiuti, ondate, promesse e truppe', 'Promemoria privati per gli orari di partenza', 'Non legge i tuoi canali né l’elenco dei membri'],
       faq: [
@@ -379,7 +379,7 @@ export const TOPIC_TEXT = {
       sections: [
         { h: 'Vinculación sin tokens', p: 'Añade el bot a tu servidor y vincúlalo con un código de servidor de un solo uso del panel. No hace falta crear tu propio bot ni copiar un token. Después eliges el idioma y quién puede leer los avisos, y el bot crea un canal por tema.' },
         { h: 'Responder con botones y comandos', p: 'Los miembros votan, confirman tareas y se apuntan a eventos con botones. Con comandos planifican ayuda o una oleada, prometen recursos o actualizan sus tropas. Las respuestas solo las ve el propio miembro.' },
-        { h: 'Recordatorios en el idioma de cada miembro', p: 'Quien quiera recibe un mensaje privado justo antes de su hora de salida, con un botón al punto de reunión. El bot habla español, inglés, alemán, italiano, neerlandés, turco y griego, y sigue el idioma de Discord de cada miembro. Si alguien escribe en otro idioma, traduce ese mensaje a petición, solo para quien lo pide.' }
+        { h: 'Recordatorios en tu propio idioma', p: 'Quien quiera recibe un mensaje privado justo antes de su hora de salida, con un botón al punto de reunión. El bot habla español, inglés, alemán, italiano, neerlandés, turco y griego. El líder elige el idioma del servidor y cada miembro puede elegir otro para sus propias respuestas. Si alguien escribe en otro idioma, traduce ese mensaje a petición, solo para quien lo pide.' }
       ],
       points: ['Canales por tema: defensa, operaciones, agenda, encuestas y más', 'Comandos para ayuda, oleadas, promesas y tropas', 'Recordatorios privados para horas de salida', 'No lee tus canales ni la lista de miembros'],
       faq: [

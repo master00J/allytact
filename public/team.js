@@ -8,7 +8,7 @@ import { t, tn, unitLabel, tribeLabel, roleLabel, getLang } from './i18n.js';
 import { slash } from './discord-options.js';
 
 export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,unitName:storedUnit,troopText,
-  firstRows,add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm}) {
+  firstRows,add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm,copyText}) {
   const button = (action, label, cls='', id='', data='') => `<button type="button" class="btn ${cls}" data-act="${action}" data-id="${esc(id)}" ${data}>${label}</button>`;
   const empty = (title,sub='') => `<div class="empty"><b>${esc(title)}</b>${esc(sub)}</div>`;
   const head = (title, sub, actions='') => `<div class="head"><h1>${esc(title)}</h1>${actions}<p>${esc(sub)}</p></div>`;
@@ -177,13 +177,23 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     toast(t('toast.codeRevoked'));
     await A.invite();
   };
+  A['invite-link'] = () => copyText($('#inv-link').value,t('invite.linkCopied'),t('invite.link'));
+  A['invite-text'] = () => copyText($('#inv-text').value,t('invite.textCopied'),t('invite.message'));
   A.invite = async () => {
     try {
       if (CLOUD?.demo) return openForm({title:t('invite.title'),submit:'',body:`<p>${t('invite.demo')}</p>`});
       const r = await api('/api/joincode');
-      if (CLOUD) return openForm({title:t('invite.title'),submit:'',body:`<p>${t('invite.cloud',{host:esc(location.host)})}</p>
-        <div class="calc access-code">${esc(r.joinCode)}</div>
-        <details><summary>${t('invite.rotate')}</summary><p>${t('invite.rotateP')}</p>${button('rotate',t('invite.newCode'),'small')}</details>`});
+      if (CLOUD) {
+        // Rechte haken horen bij de opmaak van Travian; in de naam van de alliantie zouden ze de link breken.
+        const url = location.origin+'/j/'+r.joinCode, name = (settings().name || settings().tag || 'Allytact').replace(/[[\]]/g,'');
+        return openForm({title:t('invite.title'),submit:'',body:`<div class="invite"><p>${t('invite.cloud')}</p>
+          ${fld('inv-link',t('invite.link'),`<input id="inv-link" readonly value="${esc(url)}">`)}
+          <div class="row">${button('invite-link',icon('kopie')+t('invite.copyLink'),'small')}</div>
+          ${fld('inv-text',t('invite.message'),`<textarea id="inv-text" rows="9">${esc(t('invite.text',{name,url}))}</textarea>`,t('invite.tip'))}
+          <div class="row">${button('invite-text',icon('kopie')+t('invite.copyText'),'primary')}</div>
+          <details><summary>${t('invite.rotate')}</summary><p>${t('invite.codeP',{host:esc(location.host)})}</p>
+            <div class="calc access-code">${esc(r.joinCode)}</div><p>${t('invite.rotateP')}</p>${button('rotate',t('invite.newCode'),'small')}</details></div>`});
+      }
       openForm({title:t('invite.title'),submit:'',body:`<p>${t('invite.local')}</p>
         <div class="calc access-code">${esc(r.joinCode || t('invite.practice'))}</div>
         <p class="muted small">${t('invite.localHint')}</p>`});

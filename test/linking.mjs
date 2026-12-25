@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 import { serve } from '../web/serve.mjs';
 import { createApi } from '../api/[action].js';
 import { addPlayer, emptyState, put } from '../cloud/workspace.mjs';
-import { dashboard } from '../cloud/teams.mjs';
+import { dashboard, inviteInfo, joinTeam } from '../cloud/teams.mjs';
 import { getWorld } from '../cloud/maps.mjs';
 import { discordApi, hash } from '../cloud/discord.mjs';
 import { fresh as discordFresh } from '../discord/respond.mjs';
@@ -36,12 +36,17 @@ const lead = addPlayer(state,'owner','ROBIN',true);
 put(state,'settings','alliance',{name:'Test',tag:'LEG',worldSpeed:1,tzOffset:0,checklist:{}});
 const join = (user,name) => { const id = addPlayer(state,user,name); state.docs.members[id].data.approved = true; return id; };
 const selma = join('selma','Selma'), tarik = join('tarik','Tarik'), nieuw = join('nieuw','Nieuweling'), vera = join('vera','Vera'), noor = join('noor','Noor');
-const team = {id:'local',state,owner_id:'owner',world:'ts1.x1.europe.travian.com',revision:0,trial_until:new Date(Date.now()+86400000).toISOString()};
+const team = {id:'local',state,owner_id:'owner',world:'ts1.x1.europe.travian.com',revision:0,trial_until:new Date(Date.now()+86400000).toISOString(),invite_code:'AB12'.repeat(6)};
 const world = {day:gameDay(Date.now(),0),source:team.world,villages,growth:{},fetchedAt:Date.now(),changes:[]};
 const snapshot = gzipSync(JSON.stringify({world,history:{days:{}}})).toString('base64');
 let table;
 const db = {from(name){table=name;return this;},update(data){Object.assign(team,data);return this;},eq(){return this;},select(){return this;},
   maybeSingle:async()=>({data:table==='day_maps'?{snapshot}:{id:'local'}})};
+// Voor de uitnodigingslink zoekt de server de alliantie op haar code.
+const invited = {from(){ let hit = true, patch; return {
+  select(){return this;}, update(p){patch=p;return this;}, eq(k,v){hit &&= team[k]===v;return this;},
+  maybeSingle:async()=>{ if (hit && patch) Object.assign(team,patch); return {data:hit?team:null}; }
+}; }};
 const data = id => state.docs.members[id].data;
 // Een gekoppelde Discord-server, met koppelknoppen die de bot al aan twee leden gaf.
 const guild = '710000000000000001', key = n => String(n).repeat(32);
@@ -55,7 +60,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined});
 try {
   const errors = [];
-  async function open(user,size={width:1280,height:880},hash='#overzicht',login=true) {
+  async function open(user,size={width:1280,height:880},hash='#overzicht',login=true,path='/app/?id=local') {
     const page = await (await browser.newContext({viewport:size})).newPage();
     page.setDefaultTimeout(5000);
     page.on('pageerror', e => errors.push(e.message));
@@ -63,11 +68,11 @@ try {
     await page.route('**/api/**',async route=>{
       const req = route.request(), url = new URL(req.url()), key = url.pathname.split('/').at(-1);
       if (key==='config') return route.fulfill({json:{url:'https://example.supabase.co',key:'sb_publishable_test',discord:true}});
-      if (key==='teams') return route.fulfill({json:[{id:'local',name:'Test',tag:'LEG',world:team.world,active:true,trial:team.trial_until}]});
+      if (key==='teams') return route.fulfill({json:!state.auth[user]?[]:[{id:'local',name:'Test',tag:'LEG',world:team.world,active:true,trial:team.trial_until}]});
       if (key==='coalition') return route.fulfill({json:{ids:[],coalitions:[],team:team.id}});
       try {
         const body = req.method()==='POST' ? req.postDataJSON() : {};
-        await route.fulfill({json:key==='world' ? await getWorld(db,team,user)
+        await route.fulfill({json:key==='invite' ? await inviteInfo(invited,url.searchParams.get('code')) : key==='join' ? await joinTeam(invited,user,body) : key==='world' ? await getWorld(db,team,user)
           : key==='discord' ? await discordApi(null,team,user,req.method()==='POST' ? body : null,{DISCORD_APP_ID:'700000000000000001'},{store}) : await dashboard(db,team,user,key,url.searchParams,body)});
       } catch (e) { await route.fulfill({status:e.status || 500,json:{error:e.message}}); }
     });
@@ -77,7 +82,7 @@ try {
       localStorage.setItem('allytact.session',JSON.stringify({access_token:'example',refresh_token:'example',
         expires_at:Math.floor(Date.now()/1000)+3600,user:{id,email:'lid@example.com'}}));
     },{id:user,login});
-    await page.goto(base+'/app/?id=local'+hash);
+    await page.goto(base+path+hash);
     if (!login) return page;
     await page.waitForSelector('#paste-btn:visible');
     return page;
@@ -265,8 +270,66 @@ try {
   await tour.waitForSelector('main tbody tr');
   assert.equal(await tour.locator('#start-team').count(),0);
 
+  // De uitnodigingslink: de leider kopieert hem met een bericht voor Travian.
+  const code = team.invite_code, link = base+'/j/'+code;
+  await page.goto(base+'/app/?id=local#leden');
+  await page.reload();
+  await page.click('main [data-act=invite]');
+  assert.equal(await page.inputValue('#inv-link'),link);
+  const letter = await page.inputValue('#inv-text');
+  assert.ok(letter.includes('[url='+link+']Aanmelden bij Test[/url]') && letter.endsWith('\n'+link),letter);
+  if (shots) await page.screenshot({path:shots+'/invite-dialog.png'});
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await page.fill('#inv-text',letter+'\nTot zo');
+  await page.click('[data-act=invite-text]');
+  await page.waitForFunction(()=>/Bericht gekopieerd/.test(document.body.innerText));
+  assert.equal((await page.evaluate(()=>navigator.clipboard.readText())).replace(/\r/g,''),letter+'\nTot zo','ook met eigen tekst erbij');
+  await page.click('[data-act=invite-link]');
+  await page.waitForFunction(()=>/Link gekopieerd/.test(document.body.innerText));
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),link);
+  await page.keyboard.press('Escape');
+
+  // Een nieuw lid opent de link op een telefoon. De naam staat al als beheerprofiel in de lijst.
+  put(state,'members','kas1',{name:'Kasimir',role:'aanvalsleider',approved:true,managed:true,tribe:3,status:'actief',joined:1,lastSeen:1,by:lead,at:1,villages:[{x:40,y:41,name:'Weide'}]});
+  const guest = await open('kas',{width:375,height:760},'',false,'/j/'+code.toLowerCase());
+  await guest.waitForSelector('input[name=email]');
+  assert.ok(guest.url().endsWith('/account/'),'de code verdwijnt uit de adresbalk');
+  assert.match(await guest.innerText('.box'),/Word lid van Test \[LEG\].*Je leider heeft je uitgenodigd.*ts1\.x1\.europe/s);
+  if (shots) await guest.screenshot({path:shots+'/invite-login.png'});
+  await guest.evaluate(()=>localStorage.setItem('test.login','ja'));
+  await guest.reload();
+  await guest.waitForSelector('input[name=playerName]');
+  assert.equal(await guest.locator('input[name=code]').count(),0,'de code hoeft niemand over te typen');
+  if (shots) await guest.screenshot({path:shots+'/invite-name.png'});
+  await guest.fill('input[name=playerName]','Kasimir');
+  await guest.click('form button[type=submit]');
+  await guest.waitForURL('**/app/?id=local**');
+  await guest.waitForSelector('.gate');
+  assert.equal(await guest.evaluate(()=>localStorage.getItem('allytact.invite')),null);
+  await page.reload();
+  await page.waitForSelector('[data-act=approve]');
+  assert.match(await page.innerText('main'),/Krijgt het bestaande profiel met deze naam\. Rol: Aanvalsleider\./);
+  if (shots) await page.screenshot({path:shots+'/invite-approve.png'});
+  await page.click('[data-act=approve]');
+  await page.waitForSelector('[data-act=approve]',{state:'detached'});
+  assert.deepEqual(state.auth.kas,{memberId:'kas1'});
+  assert.equal(data('kas1').managed,false);
+  await guest.waitForSelector('#tabs a[href="#aanvallen"], #tabs a',{timeout:16000,state:'attached'});
+  await guest.waitForFunction(()=>document.getElementById('me-name').textContent==='Kasimir',null,{timeout:16000});
+  // Wie al lid is, gaat met dezelfde link meteen naar het dashboard. Een oude link zegt wat er mis is.
+  await guest.goto(link);
+  await guest.waitForURL('**/app/?id=local**');
+  team.invite_code = 'CD34'.repeat(6);
   assert.deepEqual(errors,[]);
-  console.log('Koppelen: vanzelf bij dezelfde naam, met één klik, via een geplakte verzamelplaats, met de hand, met de knop uit Discord en via Aan de slag geslaagd.');
+  const late = await open('laat',{width:1280,height:880},'',false,'/j/'+code);
+  await late.waitForSelector('input[name=email]');
+  assert.match(await late.innerText('.box'),/werkt niet meer.*Welkom terug|Welkom terug.*werkt niet meer/s);
+  if (shots) await late.screenshot({path:shots+'/invite-old.png'});
+  // De browser meldt zelf de verwachte 404 van de oude link.
+  assert.match(errors.splice(0,1)[0] || '',/404/);
+
+  assert.deepEqual(errors,[]);
+  console.log('Koppelen: vanzelf bij dezelfde naam, met één klik, via een geplakte verzamelplaats, met de hand, met de knop uit Discord, via Aan de slag en via de uitnodigingslink geslaagd.');
 } finally {
   await browser.close();
   server.close();
