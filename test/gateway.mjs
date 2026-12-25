@@ -6,7 +6,8 @@ import { commandsFor } from '../discord/commands.mjs';
 import { message } from '../discord/cards.mjs';
 import { planRooms,renamePlan } from '../discord/settings.mjs';
 import { BOT_LANGS } from '../discord/text.mjs';
-import { TOPICS,BOT_PERMISSIONS } from '../public/discord-options.js';
+import { tribeRole } from '../discord/people.mjs';
+import { TOPICS,BOT_PERMISSIONS,CLOUD_PERMISSIONS } from '../public/discord-options.js';
 
 const gid='111111111111111111',appId='222222222222222222',roomId='333333333333333333',roleId='444444444444444444',userId='555555555555555555';
 const log=[],events=[],calls=[];
@@ -296,6 +297,38 @@ try {
     assert.equal(Object.keys(rest.made).length,9);assert.equal(posts.length,10);
     assert.equal(rest.made.announcements,half.made.announcements);
 
+    // Namen en volksrollen: alleen met de extra rechten uit de online uitnodiging.
+    assert.equal(BigInt(CLOUD_PERMISSIONS),BigInt(BOT_PERMISSIONS)|P.ManageNicknames|P.ManageRoles);
+    await assert.rejects(all.role(gid,tribeRole('nl',3)),{code:50013});
+    assert.deepEqual([all.inventory(gid).canNick,all.inventory(gid).canRoles],[false,false]);
+    g=join(BigInt(CLOUD_PERMISSIONS));
+    const have=(id,name,position,permissions=0n)=>g.roles._add({...role(id,name,permissions),position});
+    g.roles.cache.get(botRole).rawPosition=5;
+    assert.deepEqual([all.inventory(gid).canNick,all.inventory(gid).canRoles,all.inventory(gid).owner],[true,true,boss]);
+    const wire=[];
+    Object.assign(bot3.rest,{post:async(path,{body})=>{wire.push(['POST',path,body]);return {id:'888888888888888881'};},
+      patch:async(path,{body})=>{wire.push(['PATCH',path,body]);return {};},put:async path=>{wire.push(['PUT',path]);},delete:async path=>{wire.push(['DELETE',path]);}});
+    // Een rol met extra rechten of boven de bot wordt nooit uitgedeeld, ook niet met de juiste naam.
+    have('888888888888888882','Galliërs',2,P.ManageMessages);have('888888888888888883','Gauls',9);
+    assert.deepEqual(await all.role(gid,tribeRole('nl',3)),{id:'888888888888888881',own:true});
+    assert.deepEqual(wire,[['POST',Routes.guildRoles(gid),{name:'Galliërs',color:tribeRole('nl',3).color,permissions:'0'}]]);
+    // Een gewone bestaande rol, in welke bottaal ook, wordt hergebruikt en niet hernoemd.
+    have('888888888888888884','Romans',2);wire.length=0;
+    assert.deepEqual(await all.role(gid,tribeRole('nl',1)),{id:'888888888888888884',own:false});
+    assert.deepEqual(await all.role(gid,{...tribeRole('de',1),id:'888888888888888884',own:false}),{id:'888888888888888884',own:false});
+    assert.deepEqual(wire,[]);
+    // Een eigen rol volgt de taal, tenzij iemand hem zelf hernoemde.
+    await all.role(gid,{...tribeRole('de',1),id:'888888888888888884',own:true});
+    assert.deepEqual(wire,[['PATCH',Routes.guildRole(gid,'888888888888888884'),{name:'Römer'}]]);
+    g.roles.cache.get('888888888888888884').name='Legioen';wire.length=0;
+    await all.role(gid,{...tribeRole('nl',1),id:'888888888888888884',own:true});
+    assert.equal(await all.role(gid,{...tribeRole('nl',2),id:'1',own:true,renameOnly:true}),null);
+    assert.deepEqual(wire,[]);
+    await all.nick(gid,member,'Zilverwolf');await all.give(gid,member,'888888888888888884');await all.give(gid,member,'888888888888888884',false);
+    assert.deepEqual(wire,[['PATCH',Routes.guildMember(gid,member),{nick:'Zilverwolf'}],['PUT',Routes.guildMemberRole(gid,member,'888888888888888884')],['DELETE',Routes.guildMemberRole(gid,member,'888888888888888884')]]);
+    await assert.rejects(all.nick('999999999999999999',member,'x'),{code:10003});
+    console.log('  ok  Travian-namen en volksrollen: alleen veilige rollen, geen dubbele en de eigen naam van een rol blijft');
+
     // Het keuzemenu voor een rol komt als gewone keuze bij de bot binnen.
     bot3.emit(Events.InteractionCreate,{id:'666666666666666668',user:{bot:false,id:userId,username:'Gebruiker'},guildId:gid,applicationId:appId,token:'dummy',
       member:{roles:{cache:new Map()}},memberPermissions:{has:()=>true},isButton:()=>false,isRoleSelectMenu:()=>true,isAutocomplete:()=>false,isChatInputCommand:()=>false,
@@ -311,4 +344,4 @@ for (const lang of BOT_LANGS) {
   assert.equal(new Set(rooms.map(r=>r.name)).size,9,lang);
   for (const r of rooms) { assert.match(r.name,/^[\p{Ll}\p{N}]+(-[\p{Ll}\p{N}]+)*$/u);assert.ok(r.about.length<=1024); }
 }
-console.log('\n5 Gateway-tests geslaagd');
+console.log('\n6 Gateway-tests geslaagd');

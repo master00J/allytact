@@ -38,6 +38,7 @@ function inventoryOf(g,P,ChannelType) {
     return {
       guildName:g.name,
       canCreate:!!g.members.me?.permissions?.has(P.ManageChannels),
+      canNick:!!g.members.me?.permissions?.has(P.ManageNicknames),canRoles:!!g.members.me?.permissions?.has(P.ManageRoles),owner:g.ownerId || '',
       roles:[...g.roles.cache.values()].filter(r=>r.id!==g.id && !r.managed).map(r=>({id:r.id,name:r.name,mentionable:r.mentionable})),
       channels:[...g.channels.cache.values()].filter(canSend).map(c=>({id:c.id,name:c.name,
         category:c.parent?.name || '',public:!!c.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)}))
@@ -84,6 +85,22 @@ async function renameRooms(g,{PermissionFlagsBits:P},rooms) {
     await ch.edit({...next,reason:'Allytact'});
   }
 }
+// De rol voor een volk. Zonder eerdere rol telt een bestaande rol met die naam, maar alleen als die geen extra rechten
+// geeft: anders zou een gekozen volk iemand ongemerkt meer laten mogen. own: de bot heeft hem zelf gemaakt.
+async function roleFor(g,{PermissionFlagsBits:P,Routes},rest,{id,own,name,color,known,renameOnly}) {
+  const me=g?.members.me;
+  if (!me?.permissions?.has(P.ManageRoles)) throw gone(50013);
+  const roles=[...g.roles.cache.values()],below=r=>me.roles.highest.comparePositionTo(r)>0;
+  const plain=r=>r.id!==g.id && !r.managed && !(r.permissions.bitfield & ~g.roles.everyone.permissions.bitfield);
+  const mine=id && roles.find(r=>r.id===id);
+  if (mine && !below(mine)) throw gone(50013);
+  if (renameOnly && !mine) return null;
+  const role=mine || roles.find(r=>known.includes(r.name) && plain(r) && below(r));
+  if (!role) return {id:(await rest.post(Routes.guildRoles(g.id),{body:{name,color,permissions:'0'},reason:'Allytact'})).id,own:true};
+  // Na een andere taal krijgt een eigen rol de nieuwe naam, tenzij iemand hem zelf hernoemde.
+  if (mine && own && role.name!==name && known.includes(role.name)) await rest.patch(Routes.guildRole(g.id,role.id),{body:{name},reason:'Allytact'});
+  return {id:role.id,own:!!(mine && own)};
+}
 // De tekst van een bericht. Bij gewone leden tellen alleen hun eigen woorden, geen voorbeelden van links.
 const textOf=m=>[m.content,
   ...(m.author?.bot || m.webhookId?m.embeds || []:[]).flatMap(e=>[e.title,e.description,...(e.fields || []).flatMap(f=>[f.name,f.value])]),
@@ -92,7 +109,7 @@ const textOf=m=>[m.content,
 function describe(i,target,extra) {
   const data=target?null:i.options?.data?.[0],focused=data?.options?.find(o=>o.focused);
   return {
-    id:i.id,guildId:i.guildId,userId:i.user.id,name:i.user.username,locale:i.locale,roles:i.member?.roles?.cache?[...i.member.roles.cache.keys()]:i.member?.roles || [],
+    id:i.id,guildId:i.guildId,userId:i.user.id,name:i.user.username,locale:i.locale,roles:i.member?.roles?.cache?[...i.member.roles.cache.keys()]:i.member?.roles || [],joined:i.member?.joinedTimestamp || Date.parse(i.member?.joined_at) || 0,
     cmd:data?.name,key:i.customId,values:i.values,
     // Een ingevuld venster: per veld de tekst of de gekozen optie.
     ...(i.isModalSubmit?.()?{fields:Object.fromEntries([...i.fields.fields].map(([id,x])=>[id,x.values?x.values[0]:x.value]))}:{}),
@@ -292,6 +309,18 @@ export async function connectAll({token,translate=false,onInteraction,onGuilds=(
     async rename(guildId,rooms) {
       if (closed || !guild(guildId)) throw gone(10003);
       return renameRooms(guild(guildId),discord,rooms);
+    },
+    async nick(guildId,userId,nick) {
+      if (closed || !guild(guildId)) throw gone(10003);
+      await bot.rest.patch(Routes.guildMember(guildId,userId),{body:{nick},reason:'Allytact'});
+    },
+    async role(guildId,want) {
+      if (closed || !guild(guildId)) throw gone(10003);
+      return roleFor(guild(guildId),discord,bot.rest,want);
+    },
+    async give(guildId,userId,roleId,on=true) {
+      if (closed || !guild(guildId)) throw gone(10003);
+      await bot.rest[on?'put':'delete'](Routes.guildMemberRole(guildId,userId,roleId),{reason:'Allytact'});
     },
     async send(guildId,channel,payload,{id,nonce}={}) {
       if (closed || !inventoryOf(guild(guildId),P,ChannelType).canSend(guild(guildId)?.channels.cache.get(channel))) throw gone(10003);

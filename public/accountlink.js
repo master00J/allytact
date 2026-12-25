@@ -20,14 +20,19 @@ export function installAccountLink({ S, A, $, esc, N, icon, list, doc, patch, op
     return { at, player: v ? human(S.idx.byUid.get(v.uid)) : null, taken: v?.tid === 5 };
   }
 
+  // De vraag wie je bent, met een voorstel als je naam op de kaart staat.
+  function ask() {
+    const p = human(byName(me().name)), free = p && !owner(p, S.me);
+    return { text: free ? t('ml.guess', { name: esc(p.player), about: esc(about(p)) }) : t('ml.lead'),
+      buttons: free ? `<button class="btn primary" type="button" data-act="map-link-me" data-uid="${p.uid}">${t('ml.yes')}</button><button class="btn" type="button" data-act="map-link">${t('ml.other')}</button>`
+        : `<button class="btn primary" type="button" data-act="map-link">${t('ml.pick')}</button>` };
+  }
   // Het blok bovenaan voor wie nog geen koppeling heeft.
   function card() {
-    const m = me();
-    if (!missing(m) || m.villages?.length) return '';
-    const p = human(byName(m.name)), free = p && !owner(p, S.me);
-    return `<div class="panel first-steps" id="map-link-card"><div><b>${t('ml.title')}</b><p class="muted small">${free ? t('ml.guess', { name: esc(p.player), about: esc(about(p)) }) : t('ml.lead')}</p></div>
-      <div class="row">${free ? `<button class="btn primary" type="button" data-act="map-link-me" data-uid="${p.uid}">${t('ml.yes')}</button><button class="btn" type="button" data-act="map-link">${t('ml.other')}</button>`
-        : `<button class="btn primary" type="button" data-act="map-link">${t('ml.pick')}</button>`}</div></div>`;
+    if (!missing(me()) || me().villages?.length) return '';
+    const { text, buttons } = ask();
+    return `<div class="panel first-steps" id="map-link-card"><div><b>${t('ml.title')}</b><p class="muted small">${text}</p></div>
+      <div class="row">${buttons}</div></div>`;
   }
   // In de ledenlijst: een knop voor jezelf en voor de leider, anders alleen de melding.
   const cell = m => m.id === S.me && !S.dual || role() === 'leider'
@@ -78,5 +83,5 @@ export function installAccountLink({ S, A, $, esc, N, icon, list, doc, patch, op
       }
     });
   };
-  return { card, cell, missing: () => missing(me()), find };
+  return { card, ask, about, cell, missing: () => missing(me()), find };
 }

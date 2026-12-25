@@ -21,7 +21,8 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
   const code=sub=>'<code>'+slash(own(),sub)+'</code>';
   const howTo=()=>t('dc.tr.how',{name:TRANSLATE_NAMES[own()]});
   const self=()=>S.scope+'|'+S.me;
-  const page=()=>S.view==='discord' && S.token && me().approved;
+  // Ook Aan de slag toont of iemands Discord gekoppeld is.
+  const page=()=>['discord','start'].includes(S.view) && S.token && me().approved;
   const post=body=>api('/api/discord',body);
   const channelTitle=c=>(c.category?c.category+' / ':'')+'#'+c.name+(c.public?t('dc.public'):'');
   const label=id=>state.channels.find(c=>c.id===id);
@@ -87,6 +88,15 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       <p class="muted small">${t('dc.linkP2')}</p>
       ${links.length<members().length?button('dc-pick',t('action.codeForMember'),'small'):''}${linked}</div>`;
   }
+  // Naam en volksrol op de server: wat de bot doet, welk recht nog ontbreekt en bij wie het niet lukte.
+  function names() {
+    const s=state,on=s.nicks || s.tribes,lacks=s.nicks && !s.canNick || s.tribes && !s.canRoles;
+    const why=k=>s.stuck.filter(x=>x.why===k).map(x=>mname(x.memberId)).join(', ');
+    return `<div class="panel" id="dc-names">${section(t('dc.names.h'),on && !lacks?`<span class="tag ally">${t('dc.names.tag')}</span>`:'')}
+      <div class="stack-sm"><p class="muted small">${on?t('dc.names.on'):t('dc.names.off')}</p>
+      ${on && lacks?`<p class="note small">${t('dc.names.right')}</p>${s.invite?`<div class="row"><a class="btn primary" href="${esc(s.invite)}" target="_blank" rel="noopener noreferrer">${t('dc.names.allow')}</a></div>`:''}`:''}
+      ${['owner','above','gone','full'].filter(k=>why(k)).map(k=>`<p class="note small">${t('dc.names.'+k,{names:`<b>${esc(why(k))}</b>`})}</p>`).join('')}</div></div>`;
+  }
   function banner() {
     const s=state;
     const url=invite();
@@ -127,7 +137,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       ${s.online && s.chat?`<p class="note small">${t('dc.chatNote',{cmd:code('overleg')})}</p>`:''}
       ${s.unsent?`<div class="panel first-steps"><div><b>${t('dc.waitingN',{n:s.unsent})}</b><p class="small">${esc(s.error)}</p></div>${button('dc-retry',t('action.retry'),'small')}</div>`:manage && s.error?`<p class="note">${esc(s.error)}</p>`:''}
       <div class="grid2 dc-stack">
-        <div class="stack-sm">${manage?requests()+routes():leader()?(cloud?cloudGuide():guide()):account()}${manage?profiles():''}${controls()}</div>
+        <div class="stack-sm">${manage?requests()+routes():leader()?(cloud?cloudGuide():guide()):account()}${manage?profiles():''}${manage && cloud?names():''}${controls()}</div>
         <div class="stack-sm">${manage?account():leader()?preview():''}${commands()}</div>
       </div>`;
   }
@@ -149,9 +159,12 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       }
     } finally { if (loading===attempt) {loading=null;last=Date.now();} }
   }
-  V.discord=()=>{
+  function ensure() {
     if (owner!==self()) { state=null;owner=self();loading=null;last=0;error=''; }
     if (!loading && !state && !error) refresh();
+  }
+  V.discord=()=>{
+    ensure();
     return `<section class="band"><div class="wrap">${head(t('nav.discord'),t('dc.lead'),button('dc-refresh',t('action.refresh'),'small'))}${show()}</div></section>`;
   };
   setInterval(()=>{if(!document.hidden && page() && Date.now()-last>(state?.making?2500:['verbinden','uitnodigen','koppelen'].includes(state?.state)?(cloud?5000:2500):12000)) refresh();},1500);
@@ -270,13 +283,15 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       <p class="muted small">${t('dc.chatHint')}</p>
       ${s.canTranslate?`<label class="check"><input type="checkbox" name="translate" ${s.translate?'checked':''}>${t('dc.tr.opt')}</label>
       <p class="muted small">${howTo()} ${t('dc.tr.privacy')}</p>`:''}
+      ${cloud?`<label class="check"><input type="checkbox" name="nicks" ${s.nicks?'checked':''}>${t('dc.names.nicks')}</label>
+      <label class="check"><input type="checkbox" name="tribes" ${s.tribes?'checked':''}>${t('dc.names.tribes')}</label>`:''}
       <div id="dc-public" hidden><label class="check note"><input type="checkbox" name="publicOK">${t('dc.publicOK')}</label></div>`,
       onInput(fd) {
         const warning=Object.keys(TOPICS).some(k=>label(fd['to-'+k])?.public);
         $('#dc-public').hidden=!warning;
         $('#dc-public input').required=warning;
       },
-      onSubmit:fd=>act('routes',{lang:fd.lang,roleId:fd.role,pingRole:fd.ping,digest:fd.digest,minutes:Number(fd.minutes),reminders:!!fd.reminders,chat:!!fd.chat,allowRequests:!!fd.allowRequests,publicOK:!!fd.publicOK,...(s.canTranslate?{translate:!!fd.translate}:{}),
+      onSubmit:fd=>act('routes',{lang:fd.lang,...(cloud?{nicks:!!fd.nicks,tribes:!!fd.tribes}:{}),roleId:fd.role,pingRole:fd.ping,digest:fd.digest,minutes:Number(fd.minutes),reminders:!!fd.reminders,chat:!!fd.chat,allowRequests:!!fd.allowRequests,publicOK:!!fd.publicOK,...(s.canTranslate?{translate:!!fd.translate}:{}),
         channelsByTopic:Object.fromEntries(Object.keys(TOPICS).map(k=>[k,fd['to-'+k]]))},t('toast.channelsSaved'))});
   };
   A['dc-rooms']=()=>{
@@ -317,5 +332,5 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
         return act('share',{topic,id},cloud?t('toast.queued'):t('toast.sharedDc'));
       }});
   };
-  return {join};
+  return {join,code,howTo,status(){ensure();return {state,error};}};
 }

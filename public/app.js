@@ -12,6 +12,7 @@ import { installCoordination } from './coordinationview.js';
 import { installFarms } from './farmview.js';
 import { installPaste } from './pasteview.js';
 import { installAccountLink } from './accountlink.js';
+import { installStart } from './start.js';
 import { installProvision } from './provisionview.js';
 import { installPerformance } from './performanceview.js';
 import { installThreats } from './threatview.js';
@@ -73,6 +74,7 @@ const IC = {
   download: '<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>',
   dicht: '<path d="M6 6l12 12M18 6L6 18"/>',
   scherm: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  start: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/>',
   kopie: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'
 };
 const icon = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
@@ -385,7 +387,7 @@ function badges() {
 
 // ---------- weergave ----------
 const VIEW_KEYS = [
-  ['overzicht','nav.overview'],['agenda','nav.agenda'],['prikbord','nav.board'],['overleg','nav.chat'],
+  ['overzicht','nav.overview'],['start','nav.start'],['agenda','nav.agenda'],['prikbord','nav.board'],['overleg','nav.chat'],
   ['verdediging','nav.defense'],['aanvallen','nav.attacks'],['troepen','nav.troops'],['kaart','nav.map'],['wereld','nav.world'],['rekenhulp','nav.tools'],
   ['farmlijsten','nav.farms'],
   ['leden','nav.members'],['grondstoffen','nav.resources'],['diplomatie','nav.diplo'],['coalitie','nav.coalition'],['doelen','nav.goals'],['discord','nav.discord'],['beheer','nav.log']
@@ -414,7 +416,7 @@ const VIEWS = () => VIEW_KEYS.map(([k, key]) => [k, t(key)]);
 const NAV_GROUPS = { overzicht: 'nav.hqGroup', verdediging: 'nav.opsGroup', leden: 'nav.allyGroup' };
 // Coalities verbinden allianties online; de lokale Windows-versie kent er maar één.
 const availableViews = () => VIEWS().filter(([k]) => (!S.dual || !['discord','farmlijsten'].includes(k))
-  && (!CLOUD || CLOUD.discord || k!=='discord') && (CLOUD || k!=='coalitie') && (k !== 'beheer' || role() === 'leider'));
+  && (k!=='start' || START.shown()) && (!CLOUD || CLOUD.discord || k!=='discord') && (CLOUD || k!=='coalitie') && (k !== 'beheer' || role() === 'leider'));
 const BOTTOM = ['overzicht','agenda','verdediging','overleg'];
 const V = {};
 
@@ -458,6 +460,8 @@ function renderNav() {
 }
 
 function render() {
+  // Wie nog moet beginnen, komt bij het openen van de website eerst bij Aan de slag. Een link naar een pagina gaat voor.
+  if (CLOUD && S.token && S.booted && !location.hash && START.due()) { history.replaceState(null,'','#start'); S.view = 'start'; }
   renderHeader();
   renderNav();
   if (!S.token) return renderGate();
@@ -1485,7 +1489,7 @@ function rosterHTML() {
   const s = settings();
   const inGame = s.aid && S.idx && S.idx.byAid.get(Number(s.aid));
   const missing = inGame ? [...inGame.players].filter(uid => !list('members').some(m => Number(m.uid) === uid)).map(uid => S.idx.byUid.get(uid)) : [];
-  return `${LINK.card()}${T.memberTools()}
+  return `${LINK.card()}${START.team()}${T.memberTools()}
     ${waiting.length ? `<div class="panel" style="margin-bottom:18px"><h3>${t('mem.waitAdmit')}</h3>${waiting.map(m => { const p = m.uid && S.idx ? S.idx.byUid.get(Number(m.uid)) : null; return `<div class="task"><span>${avatar(m.name)}</span><span><b>${esc(m.name)}</b><small>${p ? t('mem.popLine', { tribe: tribeLabel(p.tid), pop: N(p.pop), n: p.villages.length, word: tn(p.villages.length, 'common.villageOne', 'common.villagesWord') }) + (p.tag ? t('mem.nowIn', { tag: esc(p.tag) }) : '') : t('mem.notOnMap')}</small></span><span class="row"><button class="btn primary small" type="button" data-act="approve" data-id="${m.id}">${t('action.admit')}</button><button class="btn small quiet" type="button" data-act="reject" data-id="${m.id}">${t('action.refuse')}</button></span></div>`; }).join('')}</div>` : ''}
     <div class="panel"><div class="tbl"><table class="stack"><thead><tr><th>${t('mem.csvPlayer')}</th><th>${t('form.role')}</th><th>${t('form.tribe')}</th><th class="r">${t('mem.csvVillages')}</th><th class="r">${t('form.pop')}</th><th>${t('mem.inGame')}</th><th>${t('form.inTool')}</th><th>${t('form.status')}</th></tr></thead>
     <tbody>${ms.map(m => `<tr class="click${m.id === S.me ? ' mine' : ''}" data-act="member" data-id="${m.id}" tabindex="0"><td><div class="who">${avatar(m.name)}<span>${esc(m.name)}${m.managed ? `<br><span class="tag dim">${t('common.managed')}</span>` : m.uid ? '' : `<br>${LINK.cell(m)}`}</span></div></td>
@@ -2458,6 +2462,7 @@ const A = {
   more() { const b=badges();openMenu(availableViews().filter(([k]) => !BOTTOM.includes(k)).map(([k, l]) => [b[k]?t('menu.moreOpen',{label:l, n:b[k]}):l, () => { location.hash = k; }]), true); },
   me() {
     const items = [[t('dash.profile'), () => profileForm()]];
+    if (!DEMO && me().approved && !S.dual) items.push([t('nav.start'), () => { location.hash = 'start'; }]);
     if (CLOUD && !DEMO && me().approved && !S.dual) items.push([t('dual.title'), () => DUALS.show().catch(e => toast(e.message,'err'))]);
     if (!CLOUD) items.push([t('action.linkDevice'), () => linkDevice()]);
     if (CLOUD && !DEMO) items.push([t('action.account'), () => location.assign('/account/')]);
@@ -2689,6 +2694,8 @@ const PERF = installPerformance({...dashboard,partTimes,tribeOfMember,avatar});
 const THREATS = installThreats({...dashboard,defForm,helpForm,intelRow,intelSummary,intelForm});
 const LINK = installAccountLink(dashboard);
 T.link = LINK;
+const START = installStart({...dashboard,link:LINK,discord:T.discord,cloud:!!CLOUD,enabled:!DEMO});
+T.start = START;
 installPaste({...dashboard,readReport,provision:PROVISION,link:LINK});
 A['world-choice'] = () => {
   openForm({title:t('world.choose'),submit:t('world.load'),body:

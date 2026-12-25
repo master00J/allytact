@@ -70,6 +70,8 @@ const inventories=new Map([[GUILD,{guildName:'Wolves HQ',channels:[{id:ROOM,name
   [OTHER_GUILD,{guildName:'Bears HQ',canCreate:true,channels:[],roles:[{id:ROLE,name:'Beren',mentionable:true}]}]]);
 let handler=null,translation=null,renameError=null,blockDm=false,roomSeq=750000000000000000n,roomLimit=Infinity,roomGate=null;
 const roomCalls=[],spoken={};
+// Bijnamen en volksrollen op de nagebootste server.
+const nicks={},worn={},tribeRoles=[],people=[],refuse={};
 const adapter=async({onInteraction,onStatus})=>{
   handler=onInteraction;
   onStatus({state:'online',botName:'Allytact',appId:APP});
@@ -94,6 +96,22 @@ const adapter=async({onInteraction,onStatus})=>{
         const ch=inventories.get(guildId).channels.find(c=>c.id===r.id);
         if (ch && r.known.some(k=>k.name===ch.name)) ch.name=r.name;
       }
+    },
+    async nick(guildId,userId,nick) {
+      if (refuse.nick?.[userId]) throw Object.assign(new Error('nee'),{code:refuse.nick[userId],status:403});
+      nicks[userId]=nick;people.push('naam '+userId);
+    },
+    async role(guildId,{id,name,known,renameOnly}) {
+      if (refuse.role) throw refuse.role;
+      const mine=tribeRoles.find(r=>r.id===id);
+      if (renameOnly && !mine) return null;
+      if (mine) { if (known.includes(mine.name)) mine.name=name;return {id,own:true}; }
+      tribeRoles.push({id:String(760000000000000000n+BigInt(tribeRoles.length)),name});
+      return {id:tribeRoles.at(-1).id,own:true};
+    },
+    async give(guildId,userId,roleId,on=true) {
+      const has=worn[userId] ||= new Set();
+      has[on?'add':'delete'](roleId);people.push((on?'rol ':'weg ')+userId);
     },
     async names(langOf){for (const id of inventories.keys()) spoken[id]=langOf(id);},
     async send(guildId,channel,payload,opts={}) {
@@ -135,7 +153,7 @@ try {
   await test('zonder app-ID is Discord online uit, en alleen de leider maakt een servercode',async()=>{
     await assert.rejects(discordApi(null,await store.load(A),leaderOf(A),null,{},{store,now}),{status:503});
     assert.equal((await dash(A,leaderOf(A))).state,'koppelen');
-    assert.match((await dash(A,leaderOf(A))).invite,/client_id=700000000000000001.*permissions=19472/);
+    assert.match((await dash(A,leaderOf(A))).invite,/client_id=700000000000000001.*permissions=402672656/);
     assert.equal((await dash(A,memberOf(A))).invite,undefined);
     await assert.rejects(dash(A,memberOf(A),{action:'server'}),{status:403});
     await assert.rejects(dash(A,memberOf(A),{action:'code'}),/Koppel eerst/);
@@ -320,6 +338,73 @@ try {
     // Terug naar de echte tijd: de volgende test vergelijkt de proefperiode met de klok.
     now=start;
   });
+  await test('gekoppelde leden krijgen hun Travian-naam en een rol voor hun volk, en die volgen vanzelf',async()=>{
+    const inv=inventories.get(GUILD),lid=memberOf(A),lead=leaderOf(A),id=u=>store.teams.get(A).state.auth[u].memberId,clock=now;
+    const rows=(name,tribe)=>({villages:[[3,4,tribe,900,'Dorp',501,name,1,'WOL',300],[5,6,2,901,'Burcht',502,'Oude Beer',1,'WOL',200]]});
+    const round=async()=>{await bot.tick();await bot.settled();await bot.tick();};
+    // Nieuwe dagkaart: de bot leest hem hooguit eens per tien minuten.
+    const fresh=async(name,tribe)=>{world=rows(name,tribe);now+=600001;await round();};
+    const wears=uid=>[...worn[uid] || []].map(r=>tribeRoles.find(x=>x.id===r).name);
+    await write(A,[{op:'merge',col:'members',id:id(lid),data:{uid:501}}]);
+    await dash(A,lead,{action:'lang',lang:'nl'});
+    await fresh('Zilverwolf',3);
+    assert.deepEqual(people,[],'zonder de rechten gebeurt er niets');
+    let s=await dash(A,lead);
+    assert.deepEqual([s.nicks,s.tribes,s.canNick,s.canRoles,s.names,s.stuck],[true,true,false,false,false,[]]);
+    Object.assign(inv,{canNick:true,canRoles:true,owner:ADMIN});
+    await round();
+    assert.deepEqual([nicks[UID],wears(UID)],['Zilverwolf',['Galliërs']]);
+    assert.equal((await dash(A,lid)).names,true);
+    assert.equal((await dash(A,lid)).stuck,undefined,'alleen de leider ziet bij wie het niet lukte');
+    // Niets gewijzigd: geen nieuw verzoek, ook niet na een herstart. Een zelfgekozen bijnaam blijft dus staan.
+    nicks[UID]='Eigen keuze';
+    let n=people.length;
+    await round();await bot.stop();bot=make();await bot.start();await round();
+    assert.equal(people.length,n);assert.equal(nicks[UID],'Eigen keuze');
+    // Een nieuwe naam en een ander volk in Travian volgen vanzelf; de oude rol gaat weg.
+    await fresh('Goudwolf',1);
+    assert.deepEqual([nicks[UID],wears(UID)],['Goudwolf',['Romeinen']]);
+    // Een andere bottaal hernoemt de rollen in plaats van nieuwe te maken.
+    await dash(A,lead,{action:'lang',lang:'de'});await round();
+    assert.deepEqual(tribeRoles.map(r=>r.name),['Gallier','Römer']);
+    // De eigenaar van de server en iemand boven de bot krijgen een uitleg, en de rest gaat gewoon door.
+    await write(A,[{op:'merge',col:'members',id:id(lead),data:{uid:502}}]);
+    const join=async uid=>{
+      const link=await ev(null,{},{key:'ah:invul:sent:x',userId:uid,name:'Baas'});
+      await dash(A,lead,{action:'join',token:link.components[0].components.find(b=>b.style===5).url.split('#discord=')[1],confirm:true});
+    };
+    await join(ADMIN);await round();
+    assert.deepEqual([nicks[ADMIN],wears(ADMIN)],[undefined,['Germanen']]);
+    s=await dash(A,lead);assert.deepEqual(s.stuck,[{memberId:id(lead),why:'owner'}]);
+    await dash(A,lead,{action:'unlink'});await round();
+    assert.deepEqual(wears(ADMIN),[],'na het ontkoppelen gaat de volksrol weg');
+    refuse.nick={[UID2]:50013};
+    await join(UID2);await round();
+    assert.deepEqual([nicks[UID2],wears(UID2)],[undefined,['Germanen']],'de rol lukt ook als de naam niet mag');
+    assert.deepEqual((await dash(A,lead)).stuck,[{memberId:id(lead),why:'above'}]);
+    n=people.length;await round();assert.equal(people.length,n,'niet elke ronde opnieuw proberen');
+    refuse.nick=null;
+    await dash(A,lead,{action:'retry'});await round();
+    assert.equal(nicks[UID2],'Oude Beer');assert.deepEqual((await dash(A,lead)).stuck,[]);
+    // Een onbekende weigering geldt voor één lid; een storing komt een minuut later terug.
+    refuse.nick={[UID2]:50035};
+    world={villages:rows('Bronswolf',1).villages.map(v=>v[5]===502?Object.assign([...v],{6:'Nieuwe Beer'}):v)};now+=600001;await round();
+    assert.deepEqual([nicks[UID],nicks[UID2]],['Bronswolf','Oude Beer']);
+    refuse.nick=null;refuse.role=Object.assign(new Error('storing'),{status:500});
+    await fresh('Bronswolf',7);assert.deepEqual(wears(UID),['Römer']);
+    refuse.role=null;now+=60001;await round();assert.deepEqual(wears(UID),['Hunnen']);
+    // Wie de server verliet en terugkwam, krijgt alles opnieuw bij zijn eerste commando.
+    worn[UID].clear();delete nicks[UID];
+    await ev('taken',{},{joined:now-1e9});await round();assert.equal(nicks[UID],undefined);
+    await ev('taken',{},{joined:now+1000});await round();
+    assert.deepEqual([nicks[UID],wears(UID)],['Bronswolf',['Hunnen']]);
+    // Uitzetten in het dashboard: er verandert niets meer.
+    await dash(A,lead,{...routes,action:'routes',nicks:false,tribes:false});
+    s=await dash(A,lead);assert.deepEqual([s.nicks,s.tribes,s.names],[false,false,false]);
+    n=people.length;await fresh('Stille wolf',2);assert.equal(people.length,n);
+    await dash(A,lead,{action:'unlink'});world=null;now=clock;
+    Object.assign(inv,{canNick:false,canRoles:false});
+  });
   await test('pauzeren, een verlopen abonnement en het wissen van de koppeling stoppen de bot voor die alliantie',async()=>{
     await dash(A,leaderOf(A),{action:'pause'});
     await bot.tick();
@@ -359,7 +444,7 @@ try {
     assert.match(text(reply),/\*\*Deutsch\*\*, zum Beispiel #pinnwand · #verteidigung/);
     assert.deepEqual([menu[0].type,menu[0].custom_id],[6,'ah:kanalen:rol']);
     assert.match(text(reply),/Kanäle verwalten/);
-    assert.match(buttons[1].url,/permissions=19472.*guild_id=710000000000000002/);
+    assert.match(buttons[1].url,/permissions=402672656.*guild_id=710000000000000002/);
     assert.match(text(await pick()),/fehlt das Recht Kanäle verwalten/);
     assert.equal(roomCalls.length,0);
     inventories.get(OTHER_GUILD).canCreate=true;

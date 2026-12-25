@@ -13,7 +13,7 @@ const conflict = (ok, message) => requireThat(ok, message, 409);
 const int = (v, min = 0, max = 1e9) => Number.isSafeInteger(v) && v >= min && v <= max;
 const coord = v => int(v, -200, 200);
 const date = v => int(v, 1, 8640000000000000);
-const self = 'name uid tribe status activeHours sitter note villages ts away';
+const self = 'name uid tribe status activeHours sitter note villages ts away intro';
 const res = ['wood', 'clay', 'iron', 'crop'];
 const fields = {
   members: self + ' role approved',
@@ -44,7 +44,7 @@ const fields = {
   // Artefactplanner: artefacten op de wereld, wie ze houdt en wie de verovering voorbereidt.
   artefacts: 'name size effect x y vName player status assignee note'
 };
-const numbers = new Set(('amount uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every').split(' '));
+const numbers = new Set(('amount intro uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every').split(' '));
 const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active', 'personal']);
 const structures = new Set(['villages', 'checklist', 'options', 'rows', 'provision', 'players', 'commitment']);
 const parents = { defense_resp: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
@@ -63,6 +63,7 @@ const clean = (col, obj) => {
       if (['x','y','fx','fy','tx','ty','ax','ay'].includes(k)) requireThat(coord(v), 'Gebruik coördinaten van −200 tot 200.');
       if (['ts','embassy'].includes(k)) requireThat(int(v,0,20), 'Gebruik een niveau van 0 tot 20.');
       if (['uid','aid'].includes(k)) requireThat(int(v,1), 'Ongeldig spelnummer.');
+      if (k === 'intro') requireThat(int(v,0,9), 'Ongeldige waarde voor ' + k + '.');
     }
     result[k] = v;
   }

@@ -16,8 +16,10 @@ export const TOPICS = {
 // Rechten in de uitnodiging: kanalen bekijken, berichten versturen, links insluiten en kanalen beheren.
 // Het laatste recht gebruikt de bot alleen om op verzoek van de leider kanalen aan te maken.
 export const BOT_PERMISSIONS = '19472';
-export const botInvite = (appId, guildId) => 'https://discord.com/oauth2/authorize?' + new URLSearchParams({
-  client_id: appId, scope: 'bot applications.commands', permissions: BOT_PERMISSIONS,
+// Online komen daar bijnamen beheren en rollen beheren bij: gekoppelde leden krijgen hun Travian-naam en een rol voor hun volk.
+export const CLOUD_PERMISSIONS = '402672656';
+export const botInvite = (appId, guildId, permissions = BOT_PERMISSIONS) => 'https://discord.com/oauth2/authorize?' + new URLSearchParams({
+  client_id: appId, scope: 'bot applications.commands', permissions,
   ...(guildId ? { guild_id: guildId, disable_guild_select: 'true' } : {})
 });
 // Zo schrijft Discord een kanaalnaam: kleine letters en streepjes.

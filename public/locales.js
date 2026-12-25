@@ -10,6 +10,7 @@ import { registerProvision } from './locales-provision.js';
 import { registerPerformance } from './locales-performance.js';
 import { registerThreats } from './locales-threats.js';
 import { registerPaste } from './locales-paste.js';
+import { registerStart } from './locales-start.js';
 const catalogs = { nl: {}, en: {}, de: {}, it: {}, es: {} };
 function add(key, nl, en, de, it, es) {
   catalogs.nl[key] = nl;
@@ -682,4 +683,5 @@ registerProvision(add);
 registerPerformance(add);
 registerThreats(add);
 registerPaste(add);
+registerStart(add);
 export { catalogs };

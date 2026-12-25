@@ -124,7 +124,7 @@ Voer in de SQL Editor [de Discord-migratie](supabase/migrations/20261215120000_d
 1. Maak in de [Discord Developer Portal](https://discord.com/developers/applications) een applicatie **Allytact**. Gebruik een aparte applicatie voor tests.
 2. Open **Bot**. Maak een token via **Reset Token** en bewaar het in een wachtwoordmanager. Laat de drie Privileged Gateway Intents uit. Laat **Public Bot** aan, zodat leiders de bot aan hun eigen server kunnen toevoegen, en **Requires OAuth2 Code Grant** uit.
 3. Open **Installation**. Zet **Guild Install** aan; User Install is niet nodig. Laat het veld **Interactions Endpoint URL** onder General Information leeg: de bot ontvangt commando's via de [Discord Gateway](https://docs.discord.com/developers/events/gateway).
-4. Kopieer het **Application ID** onder General Information. Zet het in Vercel als `DISCORD_APP_ID` en deploy opnieuw. Daarna verschijnt het tabblad Discord in het online dashboard. Het dashboard maakt zelf de uitnodiging met de rechten Kanalen bekijken, Kanalen beheren, Berichten versturen en Links insluiten.
+4. Kopieer het **Application ID** onder General Information. Zet het in Vercel als `DISCORD_APP_ID` en deploy opnieuw. Daarna verschijnt het tabblad Discord in het online dashboard. Het dashboard maakt zelf de uitnodiging met de rechten Kanalen bekijken, Kanalen beheren, Berichten versturen, Links insluiten, Bijnamen beheren en Rollen beheren.
 5. Zet tweestapsverificatie aan op het Discord-account dat eigenaar is van de applicatie. Servers die tweestapsverificatie eisen voor beheer, laten de bot anders [geen kanalen aanmaken](https://docs.discord.com/developers/topics/permissions).
 
 Discord laat een niet-geverifieerde bot op maximaal 100 servers toe. Vraag de verificatie aan in de Developer Portal zodra je richting die grens gaat.
@@ -163,7 +163,16 @@ De leider kiest in het dashboard **Discord → Bot toevoegen aan Discord** en da
 
 Direct na het koppelen vraagt de bot in Discord wie de meldingen mag lezen: een rol of iedereen op de server. Na die keuze maakt hij de categorie **Allytact** met een kanaal per onderwerp, in de taal van de bot, en zet hij de meldingen aan. Alleen wie de server koppelde, kan dit in Discord kiezen, en alleen in het eerste halfuur. In het dashboard kan de leider hetzelfde via **Discord → Kanalen laten aanmaken**, ook voor een deel van de onderwerpen of voor een kanaal dat later is verwijderd. Onderwerpen met een bereikbaar kanaal blijven zoals ze zijn. Eigen kanalen toewijzen kan nog steeds via **Kanalen instellen**.
 
-De bot geeft de rechten mee bij het aanmaken en wijzigt ze daarna niet; daarvoor zou hij het zwaardere recht Rollen beheren nodig hebben. Een server die de bot al had voor deze functie, mist het recht Kanalen beheren. Het dashboard toont dan een link om de uitnodiging opnieuw te openen; de koppeling en de instellingen blijven bestaan. Werk bij een update eerst de bot bij en daarna de website.
+De bot geeft de rechten mee bij het aanmaken van een kanaal en wijzigt ze daarna niet. Een server die de bot al had voor deze functie, mist het recht Kanalen beheren. Het dashboard toont dan een link om de uitnodiging opnieuw te openen; de koppeling en de instellingen blijven bestaan. Werk bij een update eerst de bot bij en daarna de website.
+
+### Travian-namen en volksrollen
+
+Zodra een lid zijn Discord-account koppelt, krijgt het op de server zijn Travian-naam als bijnaam en een rol voor zijn volk. De naam komt van de dagkaart, dus het lid moet in het dashboard ook zijn Travian-account hebben gekozen. Een nieuwe naam of een ander volk volgt vanzelf. Na het ontkoppelen gaat de volksrol weg; de bijnaam blijft staan. De regels staan in `discord/people.mjs`.
+
+- De leider zet namen en rollen los van elkaar aan of uit via **Discord → Kanalen instellen**. Ze staan standaard aan, maar werken pas met de rechten **Bijnamen beheren** en **Rollen beheren**. Een server die de bot al had, mist die rechten. Het dashboard toont dan een link om de uitnodiging opnieuw te openen.
+- Discord staat de bot alleen toe leden te wijzigen van wie de hoogste rol onder de rol van de bot staat. Sleep de rol **Allytact** daarom boven de rollen van je leden. De eigenaar van een server kan door geen enkele bot worden hernoemd. Het dashboard noemt bij wie het niet lukte en waarom.
+- Volksrollen hebben geen rechten en heten zoals het volk in de taal van de bot. Bestaat er al een rol met die naam zonder extra rechten, dan gebruikt de bot die. Een rol met extra rechten deelt hij nooit uit.
+- De bot onthoudt wat hij instelde en wijzigt pas weer iets als de naam of het volk in Travian verandert. Kiest iemand daarna zelf een andere bijnaam, dan blijft die staan.
 
 ### Invullen onder een oproep
 

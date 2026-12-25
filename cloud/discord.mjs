@@ -3,7 +3,7 @@
 // versturen, zoals een testbericht, komt in een wachtrij die de bot binnen enkele seconden afhandelt.
 import { createHash,randomBytes } from 'node:crypto';
 import { log,requireThat,validId } from '../domain.mjs';
-import { TOPICS,BOT_LANGUAGES,botInvite } from '../public/discord-options.js';
+import { TOPICS,BOT_LANGUAGES,CLOUD_PERMISSIONS,botInvite } from '../public/discord-options.js';
 import { viewOf } from '../discord/cards.mjs';
 import { fresh,pinCode } from '../discord/respond.mjs';
 import { saveRoutes,saveLang,planRooms,review,outgoing } from '../discord/settings.mjs';
@@ -44,6 +44,12 @@ export function enqueue(c,item,now) {
 }
 const making=c=>(c.outbox || []).some(i=>i.action==='channels');
 
+// Wie zijn naam of rol nog niet kreeg, en waarom. De eigenaar van de server kan geen enkele bot hernoemen.
+function stuck(c,inv,st,valid) {
+  const why=uid=>c.nicks!==false && inv.canNick && uid===inv.owner?'owner':st.names?.[uid];
+  return Object.entries(c.links || {}).filter(([uid,l])=>valid(l.memberId) && why(uid)).map(([uid,l])=>({memberId:l.memberId,why:why(uid)}));
+}
+
 function summary(state,me,c,row,env,now) {
   const linked=!!row && row.guild_id===c.guildId;
   const live=!!row?.seen_at && now-Date.parse(row.seen_at)<ALIVE;
@@ -54,10 +60,12 @@ function summary(state,me,c,row,env,now) {
   const own=links.find(l=>l.memberId===me.id);
   const base={cloud:true,offline:false,state:name,online:name==='online',enabled:linked && !!c.enabled,linked,minutes:c.minutes,chat:!!c.chat,lang:c.lang || '',
     translate:linked && !!st.translate && c.translate!==false,
+    names:linked && (c.nicks!==false && !!inv.canNick || c.tribes!==false && !!inv.canRoles),
     self:own?{name:own.name,dm:!!own.dm,warning:own.warning}:null};
   if (me.role!=='leider') return base;
   return {...base,guildName:inv.guildName || '',channels:inv.channels || [],roles:inv.roles || [],detail:DETAIL[name],
-    botName:st.botName || '',appId:env.DISCORD_APP_ID,invite:botInvite(env.DISCORD_APP_ID,linked?row.guild_id:''),
+    botName:st.botName || '',appId:env.DISCORD_APP_ID,invite:botInvite(env.DISCORD_APP_ID,linked?row.guild_id:'',CLOUD_PERMISSIONS),
+    nicks:c.nicks!==false,tribes:c.tribes!==false,canNick:!!inv.canNick,canRoles:!!inv.canRoles,stuck:stuck(c,inv,st,valid),
     canCreate:!!inv.canCreate,making:making(c),canTranslate:!!st.translate,
     guildId:linked?row.guild_id:'',roleId:c.roleId,pingRole:c.pingRole,digest:c.digest,reminders:!!c.reminders,
     channelsByTopic:Object.fromEntries(Object.entries(c.routes || {}).map(([k,r])=>[k,r.channel])),

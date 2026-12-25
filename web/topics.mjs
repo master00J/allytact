@@ -315,7 +315,7 @@ export const TOPIC_TEXT = {
       ],
       points: ['Kanalen per onderwerp: verdediging, operaties, agenda, stemmingen en meer', 'Commando’s voor hulp, golven, toezeggingen en troepen', 'Privéherinneringen voor vertrektijden', 'Leest je kanalen en ledenlijst niet'],
       faq: [
-        { q: 'Welke rechten heeft de bot nodig?', a: 'Kanalen bekijken en beheren, berichten versturen en links insluiten. Kanalen beheren gebruikt de bot alleen om op jouw verzoek kanalen aan te maken of te hernoemen. Beheerdersrechten zijn niet nodig, en de bot leest niet mee in je kanalen. Laat een lid een bericht vertalen, dan krijgt de bot alleen dat ene bericht.' },
+        { q: 'Welke rechten heeft de bot nodig?', a: 'Kanalen bekijken en beheren, berichten versturen, links insluiten, en bijnamen en rollen beheren. Kanalen beheren gebruikt de bot alleen om op jouw verzoek kanalen aan te maken of te hernoemen. Met bijnamen en rollen beheren krijgen gekoppelde leden hun Travian-naam en een rol voor hun volk; dat kun je uitzetten. Beheerdersrechten zijn niet nodig, en de bot leest niet mee in je kanalen. Laat een lid een bericht vertalen, dan krijgt de bot alleen dat ene bericht.' },
         { q: 'Wie mag de server koppelen?', a: 'De leider maakt een servercode in het dashboard. Iemand met het recht Server beheren gebruikt die code in Discord. Een code werkt één keer en 30 minuten lang.' },
         { q: 'Kost de bot extra?', a: 'Nee. De Discord-bot zit in het abonnement van je alliantie, net als alle andere functies.' }
       ]
@@ -332,7 +332,7 @@ export const TOPIC_TEXT = {
       ],
       points: ['Channels per topic: defense, operations, calendar, polls and more', 'Commands for help, waves, pledges and troops', 'Private reminders for departure times', 'Does not read your channels or member list'],
       faq: [
-        { q: 'Which permissions does the bot need?', a: 'View and manage channels, send messages and embed links. The bot uses Manage Channels only to create or rename channels when you ask for it. No admin rights are needed, and the bot does not read along in your channels. When a member has a message translated, the bot gets only that one message.' },
+        { q: 'Which permissions does the bot need?', a: 'View and manage channels, send messages, embed links, and manage nicknames and roles. The bot uses Manage Channels only to create or rename channels when you ask for it. Managing nicknames and roles gives linked members their Travian name and a role for their tribe; you can turn that off. No admin rights are needed, and the bot does not read along in your channels. When a member has a message translated, the bot gets only that one message.' },
         { q: 'Who can link the server?', a: 'The leader creates a server code in the dashboard. Someone with the Manage Server permission uses that code in Discord. A code works once, for 30 minutes.' },
         { q: 'Does the bot cost extra?', a: 'No. The Discord bot is part of your alliance’s subscription, like every other feature.' }
       ]
@@ -349,7 +349,7 @@ export const TOPIC_TEXT = {
       ],
       points: ['Kanäle pro Thema: Verteidigung, Operationen, Kalender, Umfragen und mehr', 'Befehle für Hilfe, Wellen, Zusagen und Truppen', 'Private Erinnerungen für Abmarschzeiten', 'Liest deine Kanäle und die Mitgliederliste nicht'],
       faq: [
-        { q: 'Welche Rechte braucht der Bot?', a: 'Kanäle ansehen und verwalten, Nachrichten senden und Links einbetten. Kanäle verwalten nutzt der Bot nur, um auf deinen Wunsch Kanäle anzulegen oder umzubenennen. Adminrechte sind nicht nötig, und der Bot liest in deinen Kanälen nicht mit. Lässt ein Mitglied eine Nachricht übersetzen, bekommt der Bot nur diese eine Nachricht.' },
+        { q: 'Welche Rechte braucht der Bot?', a: 'Kanäle ansehen und verwalten, Nachrichten senden, Links einbetten sowie Nicknamen und Rollen verwalten. Kanäle verwalten nutzt der Bot nur, um auf deinen Wunsch Kanäle anzulegen oder umzubenennen. Mit Nicknamen und Rollen verwalten bekommen verknüpfte Mitglieder ihren Travian-Namen und eine Rolle für ihr Volk; das kannst du abschalten. Adminrechte sind nicht nötig, und der Bot liest in deinen Kanälen nicht mit. Lässt ein Mitglied eine Nachricht übersetzen, bekommt der Bot nur diese eine Nachricht.' },
         { q: 'Wer darf den Server verknüpfen?', a: 'Der Leiter erstellt im Dashboard einen Servercode. Jemand mit dem Recht „Server verwalten“ nutzt diesen Code in Discord. Ein Code gilt einmal und 30 Minuten lang.' },
         { q: 'Kostet der Bot extra?', a: 'Nein. Der Discord-Bot gehört zum Abo deiner Allianz, wie alle anderen Funktionen.' }
       ]
@@ -366,7 +366,7 @@ export const TOPIC_TEXT = {
       ],
       points: ['Canali per argomento: difesa, operazioni, agenda, sondaggi e altro', 'Comandi per aiuti, ondate, promesse e truppe', 'Promemoria privati per gli orari di partenza', 'Non legge i tuoi canali né l’elenco dei membri'],
       faq: [
-        { q: 'Quali permessi servono al bot?', a: 'Vedere e gestire i canali, inviare messaggi e incorporare link. Il bot usa Gestisci canali solo per creare o rinominare canali quando lo chiedi tu. Non servono permessi di amministratore e il bot non legge i tuoi canali. Se un membro fa tradurre un messaggio, il bot riceve solo quello.' },
+        { q: 'Quali permessi servono al bot?', a: 'Vedere e gestire i canali, inviare messaggi, incorporare link e gestire soprannomi e ruoli. Il bot usa Gestisci canali solo per creare o rinominare canali quando lo chiedi tu. Con soprannomi e ruoli i membri collegati ricevono il loro nome Travian e un ruolo per la loro tribù; puoi disattivarlo. Non servono permessi di amministratore e il bot non legge i tuoi canali. Se un membro fa tradurre un messaggio, il bot riceve solo quello.' },
         { q: 'Chi può collegare il server?', a: 'Il capo crea un codice server nella dashboard. Qualcuno con il permesso Gestisci server usa quel codice su Discord. Un codice vale una volta, per 30 minuti.' },
         { q: 'Il bot costa di più?', a: 'No. Il bot Discord è incluso nell’abbonamento dell’alleanza, come tutte le altre funzioni.' }
       ]
@@ -383,7 +383,7 @@ export const TOPIC_TEXT = {
       ],
       points: ['Canales por tema: defensa, operaciones, agenda, encuestas y más', 'Comandos para ayuda, oleadas, promesas y tropas', 'Recordatorios privados para horas de salida', 'No lee tus canales ni la lista de miembros'],
       faq: [
-        { q: '¿Qué permisos necesita el bot?', a: 'Ver y gestionar canales, enviar mensajes e insertar enlaces. El bot usa Gestionar canales solo para crear o renombrar canales cuando tú lo pides. No necesita permisos de administrador y no lee tus canales. Si un miembro pide traducir un mensaje, el bot recibe solo ese mensaje.' },
+        { q: '¿Qué permisos necesita el bot?', a: 'Ver y gestionar canales, enviar mensajes, insertar enlaces y gestionar apodos y roles. El bot usa Gestionar canales solo para crear o renombrar canales cuando tú lo pides. Con apodos y roles, los miembros vinculados reciben su nombre de Travian y un rol para su tribu; puedes desactivarlo. No necesita permisos de administrador y no lee tus canales. Si un miembro pide traducir un mensaje, el bot recibe solo ese mensaje.' },
         { q: '¿Quién puede vincular el servidor?', a: 'El líder crea un código de servidor en el panel. Alguien con el permiso Gestionar servidor usa ese código en Discord. Un código sirve una vez, durante 30 minutos.' },
         { q: '¿El bot cuesta más?', a: 'No. El bot de Discord está incluido en la suscripción de tu alianza, como todas las demás funciones.' }
       ]

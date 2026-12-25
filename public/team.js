@@ -150,7 +150,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
         <div class="row">${button('def-new',icon('verdediging')+t('dash.reportAttack'),'alarm')}${button('quick',icon('plus')+t('dash.quickAdd'),'glass')}</div>
       </div>
         <div class="scoreline">${metric('leden','leden',t('dash.scoreMembers'),ms.length,cap?'/ '+cap:'')}${metric('kaart','dorpen',t('dash.scoreVillages'),vills)}${metric('doelen','doelen',t('dash.scorePop'),pop?N(pop):'–')}${metric('verdediging','verdediging',t('dash.scoreCalls'),openDefense().length)}${metric('aanvallen','aanvallen',t('dash.scoreOps'),openOps().length)}</div>
-      ${shared.link?.card() || ''}
+      ${shared.link?.card() || shared.start?.card() || ''}
       ${!meInfo().vills.length && !shared.link?.missing() || lead && ms.length === 1 ? `<div class="panel first-steps"><div><b>${t('dash.firstTitle')}</b><p class="muted small">${!meInfo().vills.length && !shared.link?.missing() ? t('dash.firstVillages') : t('dash.firstMembers')}</p></div><div class="row">${button('profile',t('dash.profile'),'small')}${lead ? (S.idx ? button('import-roster',t('mem.import'),'small') : '') + button('invite',t('invite.title'),'small primary') + (CLOUD && !CLOUD.discord ? '' : '<a href="#discord" class="btn small">Discord</a>') : ''}</div></div>` : ''}
       ${staleN ? `<div class="panel first-steps"><div><b>${t('troops.stale')}</b><p class="muted small">${t('dash.staleLine', { n: staleN })}</p></div><div class="row">${link('troepen', t('nav.troops'))}${link('kaart', t('dash.openMap'))}</div></div>` : ''}
       <div class="home-grid">
@@ -690,6 +690,6 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
   const auto = installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role,me,isLead,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,
     add,write,openForm,fld,opt,toast,render,openDefense,openOps,openReqs,partTimes,myTasks,pending,button,head,section,empty,link,timeline,ready,names,canEdit,remove,eligible,completed});
   // link komt er later bij, zie installAccountLink.
-  const shared = {joinDiscord:token => discordPage && discordPage.join(token),completed,unread,newMessages,refreshChat,mounted,memberTools,...auto};
+  const shared = {discord:discordPage || null,joinDiscord:token => discordPage && discordPage.join(token),completed,unread,newMessages,refreshChat,mounted,memberTools,...auto};
   return shared;
 }

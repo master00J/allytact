@@ -39,7 +39,7 @@ export function saveRoutes(c,body,inv,now) {
   requireThat(!body.pingRole || routes.defense && find(inv.roles,body.pingRole)?.mentionable,'Kies een vermeldbare rol en een verdedigingskanaal.');
   requireThat([1,5,10,15,30,60].includes(body.minutes) && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.digest),'Kies een geldige tijd en waarschuwingstermijn.');
   if (body.lang) saveLang(c,body.lang);
-  if (typeof body.translate==='boolean') c.translate=body.translate;
+  for (const k of ['translate','nicks','tribes']) if (typeof body[k]==='boolean') c[k]=body[k];
   for (const [k,old] of Object.entries(c.routes)) if (old.channel!==routes[k]?.channel) forgetCards(c,k);
   Object.assign(c,{routes,lang:c.lang || 'nl',roleId:body.roleId || '',pingRole:body.pingRole || '',minutes:body.minutes,digest:body.digest,
     reminders:!!body.reminders,chat:body.chat===true,allowRequests:body.allowRequests===true});

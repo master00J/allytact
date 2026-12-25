@@ -1,6 +1,6 @@
 // Wie zich online aanmeldt heeft alleen een naam. Deze test volgt zo iemand tot volk en dorpen kloppen:
 // vanzelf bij een zekere match, met één klik bij een vermoeden, of via een geplakte verzamelplaats.
-// Daarna de koppelknop uit Discord, ook voor wie eerst nog moet inloggen.
+// Daarna de koppelknop uit Discord, ook voor wie eerst nog moet inloggen, en de rondleiding Aan de slag.
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
@@ -17,7 +17,8 @@ const shots = process.env.SHOTS;
 // [x, y, volk, dorp-id, dorp, speler-id, speler, alliantie-id, tag, inwoners, hoofddorp]
 const villages = [
   [-31,15,1,1,'01 | Kust',501,'Wolfram',7,'LEG',812,1],[-30,15,1,2,'02 | Duin',501,'Wolfram',7,'LEG',344,0],
-  [4,4,3,3,'Bos',502,'Selma',7,'LEG',500,1],[9,9,2,4,'Rots',503,'Tarik',9,'RAV',410,1],[0,0,5,5,'Natar',1,'Natars',0,'',900,0]
+  [4,4,3,3,'Bos',502,'Selma',7,'LEG',500,1],[9,9,2,4,'Rots',503,'Tarik',9,'RAV',410,1],[0,0,5,5,'Natar',1,'Natars',0,'',900,0],
+  [6,6,1,6,'Heuvel',504,'Vera',7,'LEG',700,1],[7,6,1,7,'Dal',504,'Vera',7,'LEG',120,0]
 ];
 // De regels zonder browser: alleen dezelfde naam in dezelfde alliantie is zeker genoeg.
 const person = (id,name,more={}) => ({id,name,approved:true,_v:1,...more});
@@ -34,7 +35,7 @@ const state = emptyState();
 const lead = addPlayer(state,'owner','ROBIN',true);
 put(state,'settings','alliance',{name:'Test',tag:'LEG',worldSpeed:1,tzOffset:0,checklist:{}});
 const join = (user,name) => { const id = addPlayer(state,user,name); state.docs.members[id].data.approved = true; return id; };
-const selma = join('selma','Selma'), tarik = join('tarik','Tarik'), nieuw = join('nieuw','Nieuweling');
+const selma = join('selma','Selma'), tarik = join('tarik','Tarik'), nieuw = join('nieuw','Nieuweling'), vera = join('vera','Vera'), noor = join('noor','Noor');
 const team = {id:'local',state,owner_id:'owner',world:'ts1.x1.europe.travian.com',revision:0,trial_until:new Date(Date.now()+86400000).toISOString()};
 const world = {day:gameDay(Date.now(),0),source:team.world,villages,growth:{},fetchedAt:Date.now(),changes:[]};
 const snapshot = gzipSync(JSON.stringify({world,history:{days:{}}})).toString('base64');
@@ -188,8 +189,84 @@ try {
   await submit(beer);
   await closed(beer);
   assert.equal(links().length,2);
+
+  // Aan de slag gaat vanzelf open wanneer iemand de website zonder pagina in het adres opent.
+  const heading = (p,key) => p.locator('#start-'+key+' .start-head');
+  const active = (p,key) => p.waitForSelector('#start-'+key+' .start-head[aria-expanded=true]');
+  const small = await open('noor',{width:375,height:760},'');
+  await active(small,'account');
+  assert.ok(small.url().endsWith('#start'));
+  assert.ok(await heading(small,'troops').isDisabled(),'zonder Travian-account kan de rest nog niet');
+  if (shots) await small.screenshot({path:shots+'/start-tel.png',fullPage:true});
+  await small.click('#start-account [data-act=map-link]');
+  await small.fill('#ml-who','(30|-30)');
+  await small.selectOption('#ml-tribe','3');
+  await submit(small);
+  await closed(small);
+  await small.waitForSelector('#start-account .start-villages');
+  await small.click('#start-account [data-act=start-next]');
+  await active(small,'troops');
+  assert.equal(data(noor).intro,1);
+  // Later verdergaan: het overzicht wijst de weg terug, ook op een ander toestel.
+  await small.click('.head a[href="#overzicht"]');
+  assert.match(await small.innerText('#start-card'),/1 van 4 stappen klaar.*Je troepen/s);
+  assert.equal(await small.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+
+  const tour = await open('vera',{width:1280,height:880},'');
+  await active(tour,'account');
+  await tour.waitForFunction(()=>/Heuvel.*Dal/s.test(document.querySelector('#start-account').innerText));
+  assert.match(await tour.innerText('#start-account'),/Vera.*Romeinen.*2 dorpen/s);
+  if (shots) await tour.screenshot({path:shots+'/start-account.png'});
+  await tour.click('#start-account [data-act=start-next]');
+  await active(tour,'troops');
+  if (shots) await tour.screenshot({path:shots+'/start-troops.png'});
+  await tour.click('#start-troops [data-act=paste-all]');
+  await tour.fill('#pa-text',['Verzamelplaats','Troepen in dit dorp en bijbehorende oases. (1)','Heuvel\tEigen troepen',
+    '(6|6)\tLegionair\tPraetoriaan\tImperiaan\tEquites Legati\tEquites Imperatoris\tEquites Caesaris\tRam\tVuurkatapult\tSenator\tKolonist\tHeld',
+    'Eenheden\t10\t20'+'\t0'.repeat(9)].join('\n'));
+  await submit(tour);
+  await tour.waitForSelector('#import-result .note');
+  await submit(tour);
+  await closed(tour);
+  await tour.waitForFunction(()=>/Nog niet: Dal/.test(document.querySelector('#start-troops').innerText));
+  await tour.click('#start-troops [data-act=start-next]');
+  await active(tour,'discord');
+  await tour.waitForSelector('#start-discord [data-act=dc-code]');
+  assert.match(await tour.innerText('#start-discord'),/\/alliantie koppel/);
+  if (shots) await tour.screenshot({path:shots+'/start-discord.png'});
+  await tour.click('#start-discord [data-act=dc-code]');
+  await tour.waitForSelector('#dc-code');
+  await tour.keyboard.press('Escape');
+  // Zodra de koppeling in Discord gelukt is, ziet deze pagina dat vanzelf.
+  state.discord.links['740000000000000009'] = {memberId:vera,name:'Vera op Discord',dm:false};
+  await tour.waitForFunction(()=>/Vera op Discord is gekoppeld/.test(document.querySelector('#start-discord').innerText),null,{timeout:16000});
+  await tour.click('#start-discord [data-act=start-next]');
+  await active(tour,'how');
+  assert.match(await tour.innerText('#start-how'),/Je wordt aangevallen.*Knoppen onder een bericht/s);
+  if (shots) await tour.screenshot({path:shots+'/start-how.png',fullPage:true});
+  await tour.click('#start-how [data-act=start-next]');
+  await tour.waitForFunction(()=>location.hash==='#overzicht');
+  assert.equal(data(vera).intro,4);
+  assert.equal(await tour.locator('#start-card').count(),0);
+  assert.equal(await tour.locator('#tabs [href="#start"]').count(),0,'wie klaar is, ziet de pagina niet meer in het menu');
+  await tour.goto(base+'/app/?id=local');
+  await tour.waitForSelector('#paste-btn:visible');
+  assert.ok(!tour.url().endsWith('#start'),'daarna gaat ze niet meer vanzelf open');
+  await tour.click('#me-btn');
+  await tour.click('#menu >> text=Aan de slag');
+  await active(tour,'how');
+  assert.equal(await tour.locator('.start-steps li.done').count(),4);
+  // De leider ziet wie nog bezig is. Een lid ziet dat niet.
+  await page.reload();
+  await page.waitForSelector('#start-team');
+  assert.match(await page.innerText('#start-team'),/1 van 6 leden.*Noor/s);
+  if (shots) await page.screenshot({path:shots+'/start-team.png'});
+  await tour.evaluate(()=>{location.hash='leden';});
+  await tour.waitForSelector('main tbody tr');
+  assert.equal(await tour.locator('#start-team').count(),0);
+
   assert.deepEqual(errors,[]);
-  console.log('Koppelen: vanzelf bij dezelfde naam, met één klik, via een geplakte verzamelplaats, met de hand en met de knop uit Discord geslaagd.');
+  console.log('Koppelen: vanzelf bij dezelfde naam, met één klik, via een geplakte verzamelplaats, met de hand, met de knop uit Discord en via Aan de slag geslaagd.');
 } finally {
   await browser.close();
   server.close();

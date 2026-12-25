@@ -5,12 +5,13 @@ import { randomBytes } from 'node:crypto';
 import { log,requireThat } from '../domain.mjs';
 import { hasAccess } from '../cloud/db.mjs';
 import { hash,tidy,enqueue } from '../cloud/discord.mjs';
-import { TOPICS,BOT_LANGUAGES,botInvite } from '../public/discord-options.js';
+import { TOPICS,BOT_LANGUAGES,CLOUD_PERMISSIONS,botInvite } from '../public/discord-options.js';
 import { viewOf,clean,message } from './cards.mjs';
 import { help,howToTranslate } from './commands.mjs';
 import { deliveries,topicOf } from './plan.mjs';
 import { partnerCalls } from '../cloud/coalition.mjs';
 import { connectAll,reason,roomReason,snowflake } from './gateway.mjs';
+import { peoplePlan,tribeRole,tribeKey,who } from './people.mjs';
 import { fresh,replyLang,canUse,respond } from './respond.mjs';
 import { outgoing,planRooms,adoptRooms,renamePlan,roomExample,saveLang } from './settings.mjs';
 import { say,sayServer,botLang,localeLang,languageName,cmd } from './text.mjs';
@@ -24,7 +25,7 @@ const codesIn=state=>({
   delete:pin=>{ if (state.secret?.discordCodes) delete state.secret.discordCodes[hash(pin)]; }
 });
 const entry=(guildId,allianceId,row={})=>({guildId,allianceId,team:null,receipts:row.receipts || {},failed:new Map(),
-  lastSent:row.status?.lastSent || 0,problem:'',nameProblem:'',shown:'',unsaved:false,busy:new Set()});
+  lastSent:row.status?.lastSent || 0,problem:'',nameProblem:'',shown:'',unsaved:false,busy:new Set(),refused:new Map(),dressing:null,dressAt:0});
 
 // translate vertaalt een bericht (zie translate.mjs). Zonder die functie bestaat Vertalen niet in Discord.
 // site is het adres van het dashboard, voor de knop waarmee een lid zijn Discord-account koppelt.
@@ -145,9 +146,9 @@ export function createBot({store,token,site='https://www.allytact.com',translate
   function welcome(g,c,name,lang) {
     const L=(k,vars)=>say(lang,k,vars),allowed=api.inventory(g.guildId)?.canCreate;
     const reply=message(L('srv.linked',{name:clean(name,50)}),[L('srv.lang',{lang:BOT_LANGUAGES[c.lang],ex:roomExample(c.lang)}),
-      L('srv.linkedP',{cmd:cmd(c.lang,'koppel')}),...(allowed?[]:[L('rooms.right')])].join('\n\n'),[
+      L('srv.linkedP',{cmd:cmd(c.lang,'koppel')}),L('srv.people'),...(allowed?[]:[L('rooms.right')])].join('\n\n'),[
       {type:2,style:2,label:L('rooms.everyone'),custom_id:ROOMS+'iedereen'},
-      ...(allowed?[]:[{type:2,style:5,label:L('rooms.allow'),url:botInvite(api.appId(),g.guildId)}])
+      ...(allowed?[]:[{type:2,style:5,label:L('rooms.allow'),url:botInvite(api.appId(),g.guildId,CLOUD_PERMISSIONS)}])
     ],0x277f78);
     reply.components.unshift(
       {type:1,components:[{type:3,custom_id:ROOMS+'taal',options:Object.entries(BOT_LANGUAGES).map(([value,label])=>({label,value,default:value===c.lang}))}]},
@@ -222,6 +223,8 @@ export function createBot({store,token,site='https://www.allytact.com',translate
       return {dirty:flags.dirty,value};
     },true);
     interactions.set(e.id,now()+900000);
+    // Wie de server verliet en terugkwam, is naam en rol kwijt. Dan mag de bot ze opnieuw geven.
+    if (e.joined>g.receipts[who(e.userId)]?.at && !g.dressing) delete g.receipts[who(e.userId)];
     return result;
   }
   // Iemand koos Vertalen in het menu van een bericht. De vertaling is in de Discord-taal van dat lid, ook als
@@ -335,7 +338,7 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     if (!direct.length) return;
     const v=viewOf(team.state,await mapFor(team),now(),team.world,c.lang || 'nl');
     for (const item of direct) {
-      if (item.action==='retry') { g.failed.clear();g.problem=g.nameProblem='';continue; }
+      if (item.action==='retry') { g.failed.clear();g.refused.clear();g.dressAt=0;g.problem=g.nameProblem='';continue; }
       try {
         const {dest,payload,key,hash:sig}=outgoing(v,c,inv,item);
         const old=key && g.receipts[key];
@@ -347,6 +350,69 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     }
     await unqueue(g,new Set(direct.map(i=>i.id)));
   }
+  // Naam en volksrol van gekoppelde leden. Dit loopt los van de ronde langs alle allianties, want Discord laat zulke
+  // wijzigingen maar langzaam toe. Per keer een paar leden; de volgende ronde pakt de rest.
+  function dressLater(g,world,inv) {
+    const {state}=g.team,c=state.discord;
+    if (g.dressing || g.dressAt>now()) return;
+    for (const [uid,r] of g.refused) if (r.until<=now() || !c.links?.[uid]) g.refused.delete(uid);
+    const jobs=peoplePlan(state,world,c,g.receipts,inv).filter(j=>!g.refused.has(j.uid)).slice(0,10);
+    const lang=c.lang || 'nl',old=c.tribes!==false && inv.canRoles?Object.keys(g.receipts).filter(k=>k.startsWith('tribe:') && g.receipts[k].own && g.receipts[k].lang!==lang):[];
+    if (!jobs.length && !old.length) return;
+    g.dressing=dress(g,jobs,lang,old.map(k=>Number(k.slice(6)))).catch(e=>{
+      g.dressAt=now()+60000;
+      logger.warn('Namen en rollen bijwerken mislukt:',e?.code || e?.status || e?.name);
+    }).finally(()=>{g.dressing=null;});
+  }
+  async function dress(g,jobs,lang,old) {
+    const roles=new Map();
+    async function role(tribe) {
+      if (!roles.has(tribe)) {
+        const had=g.receipts[tribeKey(tribe)];
+        const r=await api.role(g.guildId,{...tribeRole(lang,tribe),id:had?.id,own:had?.own});
+        roles.set(tribe,r.id);
+        g.receipts[tribeKey(tribe)]={id:r.id,own:r.own,lang};
+      }
+      return roles.get(tribe);
+    }
+    // Een weigering geldt voor dit lid en blokkeert de anderen niet; een storing stopt de ronde en komt later terug.
+    const no=e=>[10007,10011,10013,30005,50013].includes(e?.code) || e?.status>=400 && e.status<500 && ![401,429].includes(e.status);
+    const WHY={50013:'above',30005:'full',10007:'gone',10013:'gone'};
+    async function attempt(uid,fn) {
+      try { await fn();return true; }
+      catch(e) {
+        if (!no(e)) throw e;
+        g.refused.set(uid,{until:now()+600000,why:WHY[e.code] || ''});
+        if (!WHY[e.code]) logger.warn('Discord weigerde een naam of rol:',e.code || e.status);
+        return false;
+      }
+    }
+    try {
+      for (const tribe of old) {
+        const had=g.receipts[tribeKey(tribe)];
+        try { await api.role(g.guildId,{...tribeRole(lang,tribe),id:had.id,own:true,renameOnly:true}); } catch(e) { if (!no(e)) throw e; }
+        had.lang=lang;
+      }
+      for (const {uid,nick,tribe,leave,role:last} of jobs) {
+        if (stopped) return;
+        if (leave) {
+          if (last) await attempt(uid,()=>api.give(g.guildId,uid,last,false));
+          delete g.receipts[who(uid)];
+          await persist(g);
+          continue;
+        }
+        const done=x=>Object.assign(g.receipts[who(uid)] ||= {},x,{at:now()});
+        if (nick && await attempt(uid,()=>api.nick(g.guildId,uid,nick))) done({nick});
+        if (tribe && g.refused.get(uid)?.why!=='gone') await attempt(uid,async()=>{
+          const next=await role(tribe),before=g.receipts[who(uid)]?.role;
+          await api.give(g.guildId,uid,next);
+          done({tribe,role:next});
+          if (before && before!==next) await api.give(g.guildId,uid,before,false);
+        });
+        await persist(g);
+      }
+    } finally { if (old.length) await persist(g); }
+  }
   async function pump(g) {
     const usable=team=>{const c=team?.state.discord;return !!c?.enabled && c.guildId===g.guildId && hasAccess(team);};
     if (!api?.ready() || !usable(g.team)) return;
@@ -356,7 +422,8 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     if (g.team?.state.discord?.outbox?.length) await outbox(g,inv);
     const team=g.team,c=team?.state.discord;
     if (!usable(team)) return;
-    const v=viewOf(team.state,await mapFor(team),now(),team.world,c.lang || 'nl');
+    const world=await mapFor(team),v=viewOf(team.state,world,now(),team.world,c.lang || 'nl');
+    dressLater(g,world,inv);
     // Verlopen bewijzen en kaarten in een kanaal dat niet meer voor dit onderwerp gekozen is.
     let stale=false;
     for (const [k,r] of Object.entries(g.receipts)) {
@@ -413,7 +480,8 @@ export function createBot({store,token,site='https://www.allytact.com',translate
       if (g.unsaved) await persist(g);
       const inventory=api.inventory(g.guildId) || {missing:true,guildName:'',channels:[],roles:[]};
       const first=[...g.failed.values()][0];
-      const status={unsent:g.failed.size,error:first?.reason || g.problem || g.nameProblem || '',lastSent:g.lastSent || 0,botName:api.botName(),translate:!!translate};
+      const status={unsent:g.failed.size,error:first?.reason || g.problem || g.nameProblem || '',lastSent:g.lastSent || 0,botName:api.botName(),translate:!!translate,
+        names:Object.fromEntries([...g.refused].filter(([uid,r])=>uid && r.why).map(([uid,r])=>[uid,r.why]))};
       const shown=JSON.stringify([inventory,status]);
       if (shown===g.shown) continue;
       await store.status(g.guildId,{inventory,status,seen_at:at});
@@ -464,7 +532,7 @@ export function createBot({store,token,site='https://www.allytact.com',translate
   }
   // Wacht tot lopende aanvragen voor kanalen en commando's klaar zijn.
   const settled=async()=>{
-    while (making.size || [...guilds.values()].some(g=>g.busy.size)) await new Promise(r=>setTimeout(r,5));
+    while (making.size || [...guilds.values()].some(g=>g.busy.size || g.dressing)) await new Promise(r=>setTimeout(r,5));
     await naming;
   };
   return {start,stop,tick,sync,interact,settled,pump:id=>pump(guilds.get(id)),guilds};

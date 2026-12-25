@@ -201,11 +201,27 @@ try {
   await action('dc-routes');
   assert.ok(await page.isChecked('[name=translate]'));
   assert.equal(await page.inputValue('#dc-lang'),'el');
+  // Namen en volksrollen: standaard aan, met een link zolang de bot de rechten mist en een uitleg als het bij iemand niet lukt.
+  const names = page.locator('#dc-names');
+  assert.ok(await page.isChecked('[name=nicks]') && await page.isChecked('[name=tribes]'));
+  await page.uncheck('[name=nicks]');
   if (process.env.SCREENSHOTS==='1') await page.locator('[name=translate]').scrollIntoViewIfNeeded().then(()=>page.screenshot({path:'../dc-translate.png'}));
   await page.uncheck('[name=translate]');
   await submit();
   assert.equal(state.discord.translate,false);
+  assert.deepEqual([state.discord.nicks,state.discord.tribes],[false,true]);
+  assert.match(await names.locator('a').getAttribute('href'),/permissions=402672656/);
+  if (process.env.SHOTS) await names.screenshot({path:process.env.SHOTS+'/names-right.png'});
   await how.waitFor({state:'detached'});
+  // Met de rechten verdwijnt de link. Bij wie de botrol te laag staat, vertelt het dashboard wat te doen.
+  Object.assign(guild.inventory,{canNick:true,canRoles:true});
+  state.discord.links['740000000000000001']={memberId:state.auth.owner.memberId,name:'aurelia',at:1,dm:0};
+  guild.status.names={'740000000000000001':'above'};
+  await page.reload();
+  await names.locator('.note').waitFor();
+  assert.equal(await names.locator('a').count(),0);
+  assert.match(await names.innerText(),/Aurelia.*boven de rollen/s);
+  if (process.env.SHOTS) await names.screenshot({path:process.env.SHOTS+'/names.png'});
   for (const width of [390,320]) {
     await page.setViewportSize({width,height:850});
     const overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
