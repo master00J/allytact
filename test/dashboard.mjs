@@ -227,6 +227,80 @@ try {
     const overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
     assert.ok(overflow <= 1,`discord at ${width}px: ${overflow}px overflow`);
   }
+  // Rollen laten aanmaken. Een nieuwe server: de bot stelt Leden en Leiding voor, met rechten naar keuze.
+  await page.setViewportSize({width:1280,height:900});
+  const shot = async name => { if (process.env.SHOTS) await page.screenshot({path:process.env.SHOTS+'/'+name+'.png'}); };
+  const dialog = page.locator('#dlg'), value = s => page.inputValue(s), shown = s => dialog.locator(s).isVisible();
+  Object.assign(state.discord,{routes:{},outbox:[],lang:'nl'});
+  Object.assign(guild.inventory,{channels:[],roles:[{id:'730000000000000001',name:'Vrienden',mentionable:false}],rights:['nicknames','channels']});
+  await page.reload();
+  await names.waitFor();
+  await action('dc-rooms');
+  assert.deepEqual([await value('#dc-audience'),await value('#dc-lead')],['new:member','new:lead']);
+  assert.deepEqual([await page.isChecked('[name=rank-defense]'),await page.isChecked('[name=rank-offense]'),await page.isChecked('[name=rank-own]')],[true,true,false]);
+  assert.deepEqual([await shown('#dc-member-new'),await shown('[data-rights=lead]'),await shown('[data-rights=own]'),await shown('#dc-own'),await shown('#dc-lack')],[true,true,false,false,false]);
+  await shot('ranks-form');
+  await page.selectOption('#dc-lead','');
+  assert.equal(await shown('[data-rights=lead]'),false);
+  await page.selectOption('#dc-lead','new:lead');
+  await page.selectOption('#dc-audience','*');
+  assert.equal(await shown('#dc-member-new'),false);
+  await page.selectOption('#dc-audience','new:member');
+  // Een recht dat de bot zelf mist: eerst toestaan, met alles wat hij al had erbij.
+  assert.equal(await shown('[name=right-lead-kick]'),false,'extra rechten staan eerst ingeklapt');
+  await dialog.locator('[data-rights=lead] summary').click();
+  await page.check('[name=right-lead-channels]');
+  assert.equal(await shown('#dc-lack'),false);
+  await page.check('[name=right-lead-kick]');
+  assert.equal(await shown('#dc-lack'),true);
+  const wanted = BigInt(new URL(await dialog.locator('#dc-lack a').getAttribute('href')).searchParams.get('permissions'));
+  assert.equal(wanted,402672656n | 2n);
+  await page.click('#dlg-form button[type=submit]');
+  await dialog.getByText('De bot heeft deze rechten nog niet').waitFor();
+  assert.deepEqual(state.discord.outbox,[]);
+  await dialog.locator('#dc-lack').scrollIntoViewIfNeeded();
+  await shot('ranks-lack');
+  await dialog.locator('[data-rights=lead]').scrollIntoViewIfNeeded();
+  await shot('ranks-rights');
+  for (const width of [390,320]) {
+    await page.setViewportSize({width,height:850});
+    const over = await dialog.evaluate(el=>el.scrollWidth-el.clientWidth);
+    assert.ok(over <= 1,`rollen at ${width}px: ${over}px overflow`);
+    if (width===390) await shot('ranks-390');
+  }
+  await page.setViewportSize({width:1280,height:900});
+  // Na het toestaan slaagt dezelfde knop, zonder het venster te sluiten.
+  guild.inventory.rights.push('kick');
+  await submit();
+  assert.deepEqual(state.discord.outbox.map(i=>[i.action,i.roleId,i.leadRole,i.ranks]),[['channels','new:member','new:lead',
+    [{key:'member',name:'Leden',rights:[]},{key:'lead',name:'Leiding',rights:['channels','kick']},{key:'defense',name:'Verdedigers',rights:[]},{key:'offense',name:'Aanvallers',rights:[]}]]]);
+  assert.equal(await page.locator('[data-act=dc-ranks]').count(),0,'zolang de bot bezig is, staat de knop er niet');
+  // Later: een eigen rol erbij. De rollen die er al zijn, staan in het overzicht met wie ze krijgt.
+  Object.assign(state.discord,{outbox:[],ranks:{member:{id:'730000000000000002'},lead:{id:'730000000000000003'}}});
+  guild.inventory.roles.push({id:'730000000000000002',name:'Leden'},{id:'730000000000000003',name:'Leiding',extra:true});
+  await page.reload();
+  await page.locator('[data-act=dc-ranks]').waitFor();
+  assert.match(await names.innerText(),/Leden\s+Wie zijn profiel koppelt[^]*Leiding\s+Deze rol heeft extra rechten/);
+  if (process.env.SHOTS) await names.screenshot({path:process.env.SHOTS+'/ranks-panel.png'});
+  await action('dc-ranks');
+  assert.deepEqual([await page.locator('[name=rank-member]').count(),await page.locator('[name=rank-lead]').count(),await page.locator('[name=rank-defense]').count()],[0,0,1]);
+  await page.click('#dlg-form button[type=submit]');
+  await dialog.getByText('Kies minstens één rol.').waitFor();
+  await page.check('[name=rank-own]');
+  await page.fill('#dc-own-name','Officier <b>');
+  await page.check('[name=right-own-channels]');
+  await shot('ranks-own');
+  await submit();
+  assert.deepEqual(state.discord.outbox.map(i=>[i.action,i.topics,i.ranks.map(r=>[r.key,r.rights])]),[['channels',[],[['own',['channels']]]]]);
+  // Het uitdelen van Leden en Leiding kan uit.
+  state.discord.outbox=[];
+  await page.reload();
+  await names.waitFor();
+  await action('dc-routes');
+  assert.ok(await page.isChecked('[name=handout]'));
+  await page.uncheck('[name=handout]');
+  await submit();
+  assert.equal(state.discord.handout,false);
   assert.deepEqual(errors,[]);
   console.log('Dashboard: import, privérapport, map, held, voorraad, groepsplan, dual, ledenrechten, Discord-taal en vertalen en drie schermbreedtes geslaagd.');
 } finally {

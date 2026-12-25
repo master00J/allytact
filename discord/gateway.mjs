@@ -6,6 +6,7 @@ import { message,signature } from './cards.mjs';
 import { isForm } from './window.mjs';
 import { pastes } from './respond.mjs';
 import { say,botLang } from './text.mjs';
+import { RIGHTS,permissionsFor } from '../public/discord-options.js';
 
 export const snowflake=id=>typeof id==='string' && /^[1-9]\d{15,19}$/.test(id);
 export function reason(e) {
@@ -19,8 +20,12 @@ export function reason(e) {
   if (e?.status===400) return 'Discord weigerde de inhoud. Controleer het gekozen kanaal en de invoer.';
   return 'Discord is niet bereikbaar. Controleer de internetverbinding en probeer opnieuw.';
 }
-// Waarom kanalen aanmaken niet lukte.
+// Waarom kanalen of rollen (ranks) aanmaken niet lukte.
 export function roomReason(e) {
+  if (e?.code==='ROLE_NAME') return 'Er bestaat al een rol met deze naam. Kies een andere naam.';
+  if (e?.code===30005) return 'Deze Discord-server zit aan het maximum aantal rollen. Verwijder er eerst een paar.';
+  if (e?.ranks && (e.code===50013 || e.code===50001)) return 'De bot mist het recht Rollen beheren. Open de uitnodiging opnieuw en sta het toe.';
+  if (e?.ranks && e.code===60003) return 'Discord vraagt hier tweestapsverificatie van de eigenaar van de bot. Maak de rol zelf en kies hem in het dashboard.';
   if (e?.code===50013 || e?.code===50001) return 'De bot mist het recht Kanalen beheren. Open de uitnodiging opnieuw en sta het toe.';
   if (e?.code===30013) return 'Deze Discord-server zit aan het maximum van 500 kanalen. Verwijder er eerst een paar.';
   if (e?.code===60003) return 'Discord vraagt hier tweestapsverificatie van de eigenaar van de bot. Maak de kanalen zelf en kies ze in het dashboard.';
@@ -29,7 +34,10 @@ export function roomReason(e) {
 function gone(code) { return Object.assign(new Error('Niet beschikbaar'),{code}); }
 const clientOptions=GatewayIntentBits=>({intents:[GatewayIntentBits.Guilds],allowedMentions:{parse:[],repliedUser:false},
   rest:{timeout:12000,retries:1},presence:{status:'online'}});
-// Kanalen waarin de bot mag lezen en schrijven, en de rollen die de leider kan kiezen.
+// Rechten die een rol geeft boven op wat iedereen op de server al mag.
+const extras=(g,bits)=>BigInt(bits ?? 0) & ~BigInt(g.roles.everyone?.permissions?.bitfield ?? 0);
+// Kanalen waarin de bot mag lezen en schrijven, en de rollen die de leider kan kiezen. extra: een rol met extra rechten,
+// die de bot nooit uitdeelt.
 function inventoryOf(g,P,ChannelType) {
   const permissions=[P.ViewChannel,P.SendMessages,P.EmbedLinks];
   const canSend=ch=>ch && ch.guild?.id===g?.id && [ChannelType.GuildText,ChannelType.GuildAnnouncement].includes(ch.type)
@@ -40,7 +48,8 @@ function inventoryOf(g,P,ChannelType) {
       guildName:g.name,
       canCreate:!!g.members.me?.permissions?.has(P.ManageChannels),
       canNick:!!g.members.me?.permissions?.has(P.ManageNicknames),canRoles:!!g.members.me?.permissions?.has(P.ManageRoles),owner:g.ownerId || '',
-      roles:[...g.roles.cache.values()].filter(r=>r.id!==g.id && !r.managed).map(r=>({id:r.id,name:r.name,mentionable:r.mentionable})),
+      rights:Object.keys(RIGHTS).filter(k=>g.members.me?.permissions?.has(BigInt(permissionsFor([k])))),
+      roles:[...g.roles.cache.values()].filter(r=>r.id!==g.id && !r.managed).map(r=>({id:r.id,name:r.name,mentionable:r.mentionable,...(extras(g,r.permissions?.bitfield)?{extra:true}:{})})),
       voice:[...g.channels.cache.values()].filter(c=>c.type===ChannelType.GuildVoice && c.permissionsFor(g.members.me)?.has(P.ViewChannel)).map(c=>({id:c.id,name:c.name})),
       channels:[...g.channels.cache.values()].filter(canSend).map(c=>({id:c.id,name:c.name,
         category:c.parent?.name || '',public:!!c.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)}))
@@ -48,31 +57,56 @@ function inventoryOf(g,P,ChannelType) {
   };
   return {canSend,inventory};
 }
-// Maak de categorieën en de gevraagde kanalen (zie planRooms). Lezen mag de gekozen rol of iedereen; schrijven mogen leden
+// Maak een rol met de gekozen rechten (zie planRanks). Een bestaande rol met die naam neemt de bot nooit over: die kan toegang
+// geven tot kanalen waar Allytact niets mee te maken heeft.
+async function createRank(g,P,{key,name,permissions,color,hoist=false,mentionable=false}) {
+  if (!g.members.me?.permissions?.has(P.ManageRoles)) throw gone(50013);
+  const taken=[...g.roles.cache.values()].some(r=>r.name.toLowerCase()===name.toLowerCase());
+  if (taken && key==='own') throw gone('ROLE_NAME');
+  const role=await g.roles.create({name:taken?'Allytact '+name:name,permissions:BigInt(permissions),...(color?{colors:{primaryColor:color}}:{}),hoist,mentionable,reason:'Allytact'});
+  return role.id;
+}
+// Dempen, hernoemen en verwijderen werkt in Discord alleen bij leden van wie de hoogste rol lager staat. Zet rollen met zulke
+// rechten daarom vlak onder de bot. Lukt dat niet, dan kan een beheerder ze zelf slepen.
+async function raise(g,{Routes},ids) {
+  const top=g.members.me.roles.highest,below=[...g.roles.cache.values()].filter(r=>r.id!==g.id && top.comparePositionTo(r)>0).sort((a,b)=>a.comparePositionTo(b));
+  const order=[...below.filter(r=>!ids.includes(r.id)),...below.filter(r=>ids.includes(r.id))];
+  if (!ids.length || order.every((r,i)=>r===below[i])) return;
+  await g.client.rest.patch(Routes.guildRoles(g.id),{body:order.map((r,i)=>({id:r.id,position:i+1})),reason:'Allytact'}).catch(()=>{});
+}
+// Maak eerst de gevraagde rollen, en dan de categorieën en kanalen (zie planRooms). Lezen mag de gekozen rol of iedereen; schrijven mogen leden
 // alleen in de kanalen om te praten (talk). Wat van de leiding is (lead), ziet alleen de leidingrol. Bestaat een passend
 // kanaal al in de categorie, bijvoorbeeld na een onderbroken poging, dan gebruikt de bot dat. Bij een fout halverwege tellen
 // de kanalen die er al zijn gewoon mee.
-async function createRooms(g,{PermissionFlagsBits:P,ChannelType,OverwriteType},{groups,rooms,moves=[],roleId,leadRole,everyone}) {
-  const me=g?.members.me;
-  if (!me?.permissions?.has(P.ManageChannels)) throw gone(50013);
+async function createRooms(g,discord,{groups,rooms,ranks=[],moves=[],roleId,leadRole,everyone}) {
+  const {PermissionFlagsBits:P,ChannelType,OverwriteType}=discord,me=g?.members.me,made={},homes={},ranked={};
+  try {
+    for (const r of ranks) ranked[r.key]=await createRank(g,P,r);
+    await raise(g,discord,ranks.filter(r=>r.rights.length).map(r=>ranked[r.key]));
+  } catch(e) { return {made,groups:homes,ranks:ranked,error:Object.assign(e,{ranks:true})}; }
+  if (ranks.length && !rooms.length && !moves.length) return {made,groups:homes,ranks:ranked};
+  [roleId,leadRole]=[roleId,leadRole].map(id=>id?.startsWith('new:')?ranked[id.slice(4)]:id);
+  if (!me?.permissions?.has(P.ManageChannels)) {
+    if (!ranks.length) throw gone(50013);
+    return {made,groups:homes,ranks:ranked,error:gone(50013)};
+  }
   const {canSend}=inventoryOf(g,P,ChannelType);
   const sees=(ch,who)=>!!ch.permissionsFor(who)?.has(P.ViewChannel);
   const role=id=>id && g.roles.cache.get(id),V=P.ViewChannel,S=P.SendMessages;
   // Wat van de leiding is, mag niet per ongeluk zichtbaar zijn voor de leden.
-  const fits=(ch,{lead,voice})=>(voice?ch.type===ChannelType.GuildVoice && sees(ch,me):canSend(ch))
+  const fits=(ch,{lead,voice,open=everyone})=>(voice?ch.type===ChannelType.GuildVoice && sees(ch,me):canSend(ch))
     && (lead?!sees(ch,g.roles.everyone) && (!role(leadRole) || sees(ch,role(leadRole))) && (!role(roleId) || !sees(ch,role(roleId)))
-      :sees(ch,g.roles.everyone)===everyone && (everyone || !!role(roleId) && sees(ch,role(roleId))));
+      :sees(ch,g.roles.everyone)===open && (open || !!role(roleId) && sees(ch,role(roleId))));
   const existing=test=>[...g.channels.cache.values()].find(test);
   // Discord staat alleen rechten toe die de bot zelf heeft. Verbinden en spreken volgen dus de gewone rechten van de server.
-  function permissionOverwrites({lead,voice,talk}) {
-    const open=everyone && !lead,who=lead?leadRole:roleId,may=talk?[V,S]:[V],shut=voice || talk && open?[]:[S];
+  function permissionOverwrites({lead,voice,talk,open:all=everyone}) {
+    const open=all && !lead,who=lead?leadRole:roleId,may=talk?[V,S]:[V],shut=voice || talk && open?[]:[S];
     return [
       {id:g.id,type:OverwriteType.Role,allow:open?may:[],deny:open?shut:voice?[V]:[V,S]},
       ...(!open && who?[{id:who,type:OverwriteType.Role,allow:may,deny:[]}]:[]),
       {id:me.id,type:OverwriteType.Member,allow:[V,S,P.EmbedLinks],deny:[]}
     ];
   }
-  const made={},homes={};
   try {
     for (const {group,id,name,...kind} of groups) {
       const usable=ch=>ch.type===ChannelType.GuildCategory && ch.permissionsFor(me)?.has([V,P.ManageChannels]);
@@ -95,8 +129,8 @@ async function createRooms(g,{PermissionFlagsBits:P,ChannelType,OverwriteType},{
           ...(topic==='start'?{position:0}:{})});
       made[topic]=room.id;
     }
-    return {made,groups:homes};
-  } catch(error) { return {made,groups:homes,error}; }
+    return {made,groups:homes,ranks:ranked};
+  } catch(error) { return {made,groups:homes,ranks:ranked,error}; }
 }
 // Hernoem kanalen die nog een automatische naam hebben (zie renamePlan). Een eigen omschrijving blijft staan.
 async function renameRooms(g,{PermissionFlagsBits:P},rooms) {
@@ -115,7 +149,7 @@ async function roleFor(g,{PermissionFlagsBits:P,Routes},rest,{id,own,name,color,
   const me=g?.members.me;
   if (!me?.permissions?.has(P.ManageRoles)) throw gone(50013);
   const roles=[...g.roles.cache.values()],below=r=>me.roles.highest.comparePositionTo(r)>0;
-  const plain=r=>r.id!==g.id && !r.managed && !(r.permissions.bitfield & ~g.roles.everyone.permissions.bitfield);
+  const plain=r=>r.id!==g.id && !r.managed && !extras(g,r.permissions.bitfield);
   const mine=id && roles.find(r=>r.id===id);
   if (mine && !below(mine)) throw gone(50013);
   if (renameOnly && !mine) return null;
@@ -368,7 +402,8 @@ export async function connectAll({token,translate=false,onInteraction,onGuilds=(
     },
     async give(guildId,userId,roleId,on=true) {
       if (closed || !guild(guildId)) throw gone(10003);
-      await bot.rest[on?'put':'delete'](Routes.guildMemberRole(guildId,userId,roleId),{reason:'Allytact'});
+      // Een rol die niet meer bestaat, is ook weg.
+      await bot.rest[on?'put':'delete'](Routes.guildMemberRole(guildId,userId,roleId),{reason:'Allytact'}).catch(e=>{if (on || e?.code!==10011) throw e;});
     },
     async send(guildId,channel,payload,{id,nonce}={}) {
       if (closed || !inventoryOf(guild(guildId),P,ChannelType).canSend(guild(guildId)?.channels.cache.get(channel))) throw gone(10003);

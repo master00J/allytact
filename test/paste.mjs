@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseTroopPaste } from '../public/calc.js';
+import { describeTroops, parseTroopPaste } from '../public/calc.js';
 import { addLinkCoords, copyMoment, linkCoords, readScreen, stockBar, villageIndex } from '../public/paste.js';
 
 const now = Date.parse('2026-12-25T12:00:00Z'), SEC = 1000, MIN = 60000, HOUR = 3600000;
@@ -98,6 +98,97 @@ test('Echte verzamelplaats: eigen troepen tellen op en geven geen oproep', () =>
     assert.deepEqual([r.from.x, r.from.y, r.from.player, r.to.x, r.to.y, r.waves, r.sure, r.arrival], [40, 8, 'Grim', -31, 15, 1, true, Date.parse('2026-12-25T13:24:02Z')], title);
     assert.deepEqual(parseTroopPaste(troops.text).rows[0].u, row.u);
   }
+});
+
+// Een echte kopie van het Plus-overzicht. De 01 in de dorpsnaam telde eerst mee als eerste kolom: 16 legionairs werden
+// praetorianen, een Equites Caesaris werd een ram en de held viel weg.
+const plus = (name, head = 'Dorp\tLegionair\tPraetoriaan\tImperiaan\tEquites Legati\tEquites Imperatoris\tEquites Caesaris\tRam\tVuurkatapult\tSenator\tKolonist\tHeld', total = 'Totaal') => `Privacy settings
+99+
+613
+223.475
+7.800
+2.613
+2.674
+2.586
+6.300
+2.234
+127
+Held
+Servertijd: 21:55:11 (UTC)
+Informatie box
+2×
+Je hebt nog 89:05:11 uur beginnersbescherming over.
+Overzicht van het dorp
+Troepen
+
+Eigen troepen
+
+Training
+
+${head}
+${name}\t16\t0\t0\t0\t0\t1\t0\t0\t0\t0\t1
+${total}\t16\t0\t0\t0\t0\t1\t0\t0\t0\t0\t1
+
+Vayne
+${name}
+Inwoners:: 293
+Loyaliteit: 100%
+
+Dorpen: 1/1
+
+Dorpsgroepen
+(0/20)
+
+${name}
+(${M}31|15)
+
+Opdracht overzicht
+Kampboek
+Romeinen x1
++`;
+const legion = [16, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+test('Cijfers in een dorpsnaam schuiven de troepen niet op', () => {
+  for (const name of ['01 | Vayne', 'Dorp 2', '1.000 zwaarden', '12', '7', 'Haven', '7e | 3 Torens 44', 'Aldea de Vayne']) {
+    const text = plus(name);
+    for (const copy of [text, text.replace(/\t/g, ' \t '), text.replace(/\t/g, ' ')]) {
+      const { kind, rows } = parseTroopPaste(copy);
+      assert.deepEqual([kind, rows.map(r => [r.vName, r.x, r.y, r.u, r.hero])], ['plus', [[name, -31, 15, legion, 1]]], name);
+    }
+    assert.deepEqual(read(text).map(p => p.kind), ['troops']);
+  }
+  assert.equal(describeTroops(1, legion, 1), describeTroops(1, parseTroopPaste(plus('01 | Vayne')).rows[0].u, 1));
+  assert.match(describeTroops(1, legion, 1), /16 Legion.*1 Equites Caesaris/);
+  assert.doesNotMatch(describeTroops(1, legion, 1), /Ram|Praetor/);
+});
+test('Meer dorpen met cijfers in hun naam, met verbruik of zonder kop', () => {
+  const rows = (tail, head) => parseTroopPaste(`${head}01 | Vayne\t1.234\t0\t0\t0\t0\t1\t0\t0\t0\t2${tail}\n02 | Noord\t5\t6\t0\t0\t0\t0\t0\t0\t0\t0${tail}`).rows.map(r => [r.vName, r.u[0], r.u[1], r.u[5], r.u[9], r.hero]);
+  const units = Array.from({ length: 10 }, (_, i) => 'Soort ' + i).join('\t');
+  const want = hero => [['01 | Vayne', 1234, 0, 1, 2, hero], ['02 | Noord', 5, 6, 0, 0, hero]];
+  assert.deepEqual(rows('\t1.698', `Dorp\t${units}\tVerbruik\n`), want(0));
+  assert.deepEqual(rows('', `Dorp\t${units}\n`), want(0));
+  assert.deepEqual(rows('\t1', ''), want(1));
+});
+test('De held telt in elke taal van het spel mee', () => {
+  for (const [village, hero, total] of [['Village', 'Hero', 'Total'], ['Dorf', 'Held', 'Summe'], ['Villaggio', 'Eroe', 'Totale'], ['Aldea', 'Héroe', 'Total'], ['Village', 'Héros', 'Total'], ['Köy', 'Kahraman', 'Toplam'], ['Χωριό', 'Ήρωας', 'Σύνολο']]) {
+    const head = [village, ...Array.from({ length: 10 }, (_, i) => 'x' + 'abcdefghij'[i]), hero].join('\t');
+    for (const copy of [plus('01 | Vayne', head, total), plus('01 | Vayne', head, total).replace(/\t/g, ' ')])
+      assert.deepEqual(parseTroopPaste(copy).rows.map(r => [r.vName, r.u, r.hero]), [['01 | Vayne', legion, 1]], hero);
+  }
+});
+test('Zonder troepentabel worden grondstoffen niet als troepen gelezen', () => {
+  const page = plus('01 | Vayne').replace(/\t/g, '\n').replace('99+', '9');
+  assert.deepEqual(parseTroopPaste(page).rows, []);
+  assert.deepEqual(read(page), []);
+});
+test('Aanvallen, handelaren en farmlijst met cijfers in de dorpsnaam', () => {
+  const home = { x: -31, y: 15, name: '01 | Vayne', player: 'Vayne', uid: 1, pop: 293 }, foe = { x: 40, y: 8, name: '02 | Hol 7', player: 'Grim', uid: 7, pop: 900 };
+  const here = { index: villageIndex([home, foe]), mine: [home], targets: [home], friends: [home] };
+  const [attack] = read('Inkomende troepen (1)\n02 | Hol 7\tAanval op 01 | Vayne\nEenheden\t?\t?\nAankomst\tover 1:00:00 uur\n', here)[0].rows;
+  assert.deepEqual([attack.from.x, attack.from.y, attack.to.x, attack.to.y, attack.waves], [40, 8, -31, 15, 1]);
+  const [goods] = read('Inkomende handelaren:\nGrim\tTransport van 02 | Hol 7\nAankomst\tover 0:12:34 uur\nGrondstoffen\t500 | 0 | 250 | 2.000\n', here)[0].rows;
+  assert.deepEqual([goods.village, goods.player, goods.wood, goods.clay, goods.iron, goods.crop], ['02 | Hol 7', 'Grim', 500, 0, 250, 2000]);
+  const [list] = read('Farmlijst\n01 | Vayne\nLijst 1\n0/1 wordt overvallen\n02 | Hol 7\t900\t71.3\t11\n', here)[0].lists;
+  assert.deepEqual([list.rows, list.missing], [[[40, 8]], []]);
 });
 
 test('Het kopieermoment volgt de klok in de kopie en waarschuwt bij een andere tijdzone', () => {

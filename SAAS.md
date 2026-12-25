@@ -159,9 +159,9 @@ Een lid klikt in Discord met rechts op een bericht, of houdt het ingedrukt op de
 
 ### Een alliantie koppelt Discord
 
-De leider kiest in het dashboard **Discord → Bot toevoegen aan Discord** en daarna **Servercode maken**. Iemand met het recht **Server beheren** gebruikt in Discord `/alliantie koppel` (Engels: `/alliance link`) met die code. In het antwoord kiest die persoon de taal van de kanalen en wie ze mag zien; daarna maakt de bot de kanalen aan. Zolang een server niet gekoppeld is, ziet elk lid de commando’s in de eigen Discord-taal, of in het Engels als de bot die taal niet spreekt. Daarna staan de commando’s en alle antwoorden in de taal van de bot. Een lid kan voor zijn eigen antwoorden een andere taal kiezen onder `/alliantie help`. Een servercode werkt één keer en 30 minuten. De database bewaart alleen een vingerafdruk van servercodes en persoonlijke codes. Een Discord-server hoort bij één alliantie en een alliantie bij één server. Leden maken daarna hun eigen Discord-code, zoals in de [lokale versie](README.md#discord-instellen).
+De leider kiest in het dashboard **Discord → Bot toevoegen aan Discord** en daarna **Servercode maken**. Iemand met het recht **Server beheren** gebruikt in Discord `/alliantie koppel` (Engels: `/alliance link`) met die code. In het antwoord kiest die persoon de taal van de kanalen en wie ze mag zien; daarna maakt de bot de kanalen aan, en desgewenst ook de rollen. Zolang een server niet gekoppeld is, ziet elk lid de commando’s in de eigen Discord-taal, of in het Engels als de bot die taal niet spreekt. Daarna staan de commando’s en alle antwoorden in de taal van de bot. Een lid kan voor zijn eigen antwoorden een andere taal kiezen onder `/alliantie help`. Een servercode werkt één keer en 30 minuten. De database bewaart alleen een vingerafdruk van servercodes en persoonlijke codes. Een Discord-server hoort bij één alliantie en een alliantie bij één server. Leden maken daarna hun eigen Discord-code, zoals in de [lokale versie](README.md#discord-instellen).
 
-Direct na het koppelen vraagt de bot in Discord welke rol de leiding heeft en wie de kanalen mag zien: een rol of iedereen op de server. Na die laatste keuze maakt hij de kanalen aan, in de taal van de bot, en zet hij de meldingen aan. Alleen wie de server koppelde, kan dit in Discord kiezen, en alleen in het eerste halfuur. In het dashboard kan de leider hetzelfde via **Discord → Kanalen laten aanmaken**, ook voor een deel van de kanalen of voor een kanaal dat later is verwijderd. Wat al een bereikbaar kanaal heeft, blijft zoals het is. Eigen kanalen toewijzen kan nog steeds via **Kanalen instellen**.
+Direct na het koppelen vraagt de bot in Discord welke rol de leiding heeft en wie de kanalen mag zien: een rol of iedereen op de server. Na die laatste keuze maakt hij de kanalen aan, in de taal van de bot, en zet hij de meldingen aan. Heeft de server nog geen rollen, dan maakt de knop **Maak ook de rollen** in één keer de [rollen](#rollen-die-de-bot-maakt) en de kanalen. Alleen wie de server koppelde, kan dit in Discord kiezen, en alleen in het eerste halfuur. In het dashboard kan de leider hetzelfde via **Discord → Kanalen laten aanmaken**, ook voor een deel van de kanalen of voor een kanaal dat later is verwijderd. Wat al een bereikbaar kanaal heeft, blijft zoals het is. Eigen kanalen toewijzen kan nog steeds via **Kanalen instellen**.
 
 ### Kanalen op de server
 
@@ -180,6 +180,27 @@ De indeling staat in `public/discord-options.js`. De Commandokamer en Diplomatie
 Een server van voor deze indeling heeft alles in de categorie **Allytact**. Kies dan **Discord → Kanalen toevoegen**. Daar vink je de nieuwe kanalen aan en laat je de bestaande naar de juiste categorie verplaatsen. Hun rechten en berichten blijven zoals ze zijn. Een kanaal met een eigen naam of op een eigen plek verplaatst de bot niet.
 
 De bot geeft de rechten mee bij het aanmaken van een kanaal en wijzigt ze daarna niet. Een server die de bot al had voor deze functie, mist het recht Kanalen beheren. Het dashboard toont dan een link om de uitnodiging opnieuw te openen; de koppeling en de instellingen blijven bestaan. Werk bij een update eerst de bot bij en daarna de website.
+
+### Rollen die de bot maakt
+
+De online bot maakt op verzoek rollen op de Discord-server. Dat kan met de knop direct na het koppelen, bij **Discord → Kanalen laten aanmaken**, of later met **Rollen laten aanmaken** in hetzelfde tabblad.
+
+| Rol | Wie hem krijgt | Extra rechten |
+| --- | --- | --- |
+| Leden | Vanzelf: elk gekoppeld en toegelaten lid | Nooit |
+| Leiding | Vanzelf: leider, diplomaat, aanvalsleider en verdedigingsleider, zolang de rol geen extra rechten heeft | Naar keuze |
+| Verdedigers | Een lid kiest hem zelf met een knop in Start hier of bij Verdediging | Nooit |
+| Aanvallers | Een lid kiest hem zelf met een knop in Start hier | Nooit |
+| Eigen rol | Je geeft hem zelf in Discord | Naar keuze |
+
+- Extra rechten zijn: berichten van anderen verwijderen, leden tijdelijk dempen, bijnamen van anderen wijzigen, leden in spraak dempen en verplaatsen, @everyone en alle rollen vermelden, kanalen beheren en leden van de server verwijderen. Verbannen, rollen beheren, de server beheren en Beheerder biedt Allytact niet aan. Die stel je in Discord zelf in.
+- **Een rol met extra rechten deelt de bot nooit uit.** Anders zou iemand met een rol in Allytact op de Discord-server meer kunnen dan de beheerders daar toestaan. Geef zo'n rol in Discord zelf aan de juiste personen. Krijgt een rol later in Discord extra rechten, dan stopt het uitdelen ook.
+- De bot kan alleen rechten geven die hij zelf heeft. Mist hij er een, dan toont het dashboard een uitnodiging met precies die rechten erbij.
+- Een bestaande rol neemt de bot niet over. Is de naam al in gebruik, dan heet de nieuwe rol bijvoorbeeld **Allytact Leden**. Bij een eigen rol kies je dan een andere naam.
+- Mogen alleen Leden de kanalen zien, dan blijft **Start hier** zichtbaar voor iedereen. Daar koppelt een nieuw lid zijn profiel; daarna krijgt het de rol en ziet het de andere kanalen.
+- Kanalen die er al zijn, veranderen niet. Geef een nieuwe rol daar in Discord zelf toegang.
+- Na het ontkoppelen, of als iemand niet meer bij de leiding hoort, neemt de bot de rol terug. Het vanzelf geven van Leden en Leiding zet de leider uit via **Discord → Kanalen instellen**.
+- De rollen heten in de taal van de bot en volgen een andere taal. Een eigen naam blijft staan.
 
 ### Travian-namen en volksrollen
 

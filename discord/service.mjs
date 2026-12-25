@@ -248,7 +248,8 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
       return summary(me);
     }
     if (body.action==='channels') {
-      const plan=planRooms(c,body,inv),ver=version;
+      // Rollen aanmaken en uitdelen kan alleen de online bot.
+      const plan=planRooms(c,{...body,ranks:[]},inv),ver=version;
       requireThat(plan.rooms.length || plan.moves.length,'Alle gekozen kanalen bestaan al.',409);
       let result;
       try { result=await api.rooms(plan); }

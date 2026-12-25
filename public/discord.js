@@ -1,4 +1,4 @@
-import { TOPICS, LAYOUT, ROOMS, OPTIONAL, BOT_LANGUAGES, TRANSLATE_NAMES, botInvite, commandList, topicLabel, slash } from './discord-options.js';
+import { TOPICS, LAYOUT, ROOMS, OPTIONAL, RANKS, RIGHTS, BOT_LANGUAGES, TRANSLATE_NAMES, CLOUD_PERMISSIONS, botInvite, permissionsFor, commandList, topicLabel, slash } from './discord-options.js';
 import { t, getLang, serverText } from './i18n.js';
 
 // Statusmeldingen komen van de server in het Nederlands.
@@ -31,6 +31,8 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
   // Kanalen die er nog niet zijn of onbereikbaar werden: die kan de bot zelf aanmaken. rooms zijn de kanalen zonder meldingen.
   const roomless=()=>ROOMS.filter(k=>!label(state.channelsByTopic[k]) && !state.rooms?.[k]);
   const roomName=k=>t('dc.topic.'+k);
+  // Rollen die de bot nog niet aanmaakte. Dat kan alleen de online bot.
+  const rankless=()=>cloud?Object.keys(RANKS).filter(k=>!state.ranks?.[k]):[];
   const guide=()=>`<div class="panel dc-guide">${section(t('dc.start'))}
     <ol>
       <li><b>${t('dc.botH')}</b><p>${t('dc.botP',{portal:link('https://discord.com/developers/applications','Discord Developer Portal')})}</p></li>
@@ -97,7 +99,9 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     return `<div class="panel" id="dc-names">${section(t('dc.names.h'),on && !lacks?`<span class="tag ally">${t('dc.names.tag')}</span>`:'')}
       <div class="stack-sm"><p class="muted small">${on?t('dc.names.on'):t('dc.names.off')}</p>
       ${on && lacks?`<p class="note small">${t('dc.names.right')}</p>${s.invite?`<div class="row"><a class="btn primary" href="${esc(s.invite)}" target="_blank" rel="noopener noreferrer">${t('dc.names.allow')}</a></div>`:''}`:''}
-      ${['owner','above','gone','full'].filter(k=>why(k)).map(k=>`<p class="note small">${t('dc.names.'+k,{names:`<b>${esc(why(k))}</b>`})}</p>`).join('')}</div></div>`;
+      ${['owner','above','gone','full'].filter(k=>why(k)).map(k=>`<p class="note small">${t('dc.names.'+k,{names:`<b>${esc(why(k))}</b>`})}</p>`).join('')}
+      ${Object.entries(s.ranks || {}).map(([k,r])=>`<div class="report-row"><span><b>${esc(r.name)}</b><small>${t(r.extra?'dc.ranks.extra':'dc.rank.'+k+'.p')}</small></span></div>`).join('')}
+      ${s.online && s.canRoles && !s.making?`<div class="row">${button('dc-ranks',t('dc.ranks.make'),'small')}</div>`:''}</div></div>`;
   }
   function banner() {
     const s=state;
@@ -289,30 +293,80 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       <p class="muted small">${howTo()} ${t('dc.tr.privacy')}</p>`:''}
       ${cloud?`<label class="check"><input type="checkbox" name="nicks" ${s.nicks?'checked':''}>${t('dc.names.nicks')}</label>
       <label class="check"><input type="checkbox" name="tribes" ${s.tribes?'checked':''}>${t('dc.names.tribes')}</label>`:''}
+      ${s.ranks?.member || s.ranks?.lead?`<label class="check"><input type="checkbox" name="handout" ${s.handout?'checked':''}>${t('dc.names.handout')}</label>`:''}
       <div id="dc-public" hidden><label class="check note"><input type="checkbox" name="publicOK">${t('dc.publicOK')}</label></div>`,
       onInput(fd) {
         const warning=Object.keys(TOPICS).some(k=>label(fd['to-'+k])?.public);
         $('#dc-public').hidden=!warning;
         $('#dc-public input').required=warning;
       },
-      onSubmit:fd=>act('routes',{lang:fd.lang,...(cloud?{nicks:!!fd.nicks,tribes:!!fd.tribes}:{}),roleId:fd.role,pingRole:fd.ping,digest:fd.digest,minutes:Number(fd.minutes),reminders:!!fd.reminders,chat:!!fd.chat,callouts:!!fd.callouts,allowRequests:!!fd.allowRequests,publicOK:!!fd.publicOK,...(s.canTranslate?{translate:!!fd.translate}:{}),
+      onSubmit:fd=>act('routes',{lang:fd.lang,...(cloud?{nicks:!!fd.nicks,tribes:!!fd.tribes}:{}),...(s.ranks?.member || s.ranks?.lead?{handout:!!fd.handout}:{}),roleId:fd.role,pingRole:fd.ping,digest:fd.digest,minutes:Number(fd.minutes),reminders:!!fd.reminders,chat:!!fd.chat,callouts:!!fd.callouts,allowRequests:!!fd.allowRequests,publicOK:!!fd.publicOK,...(s.canTranslate?{translate:!!fd.translate}:{}),
         channelsByTopic:Object.fromEntries(Object.keys(TOPICS).map(k=>[k,fd['to-'+k]]))},t('toast.channelsSaved'))});
   };
+  // Rollen die de bot aanmaakt, met een vinkje per rol. Alleen de leiding en een eigen rol (own) kunnen extra rechten krijgen.
+  const rightsOf=k=>`<details class="dc-rights" data-rights="${k}" ${k==='own'?'open':''} hidden><summary>${t('dc.ranks.rights')}</summary><div>
+    ${Object.keys(RIGHTS).map(r=>`<label class="check"><input type="checkbox" name="right-${k}-${r}"><span>${t('dc.right.'+r)}</span></label>`).join('')}
+    <p class="muted small">${t('dc.ranks.rightsHint')}</p></div></details>`;
+  const rankFields=(keys,on)=>`<fieldset class="dc-ranks"><legend>${t('dc.ranks.h')}</legend>
+    ${keys.map(k=>`<label class="check"><input type="checkbox" name="rank-${k}"${on.includes(k)?' checked':''}><span>${t('dc.rank.'+k)}<small>${t('dc.rank.'+k+'.p')}</small></span></label>${k==='lead'?rightsOf(k):''}`).join('')}
+    <label class="check"><input type="checkbox" name="rank-own"><span>${t('dc.ranks.own')}<small>${t('dc.ranks.ownP')}</small></span></label>
+    <div id="dc-own" hidden>${fld('dc-own-name',t('dc.ranks.name'),'<input id="dc-own-name" name="ownName" maxlength="50" autocomplete="off">')}</div>${rightsOf('own')}
+    <p id="dc-lack" class="note small" hidden>${t('dc.ranks.lack')} <a target="_blank" rel="noopener noreferrer">${t('dc.names.allow')} ${icon('pijl')}</a></p></fieldset>`;
+  // In het kanalenvenster kies je Leden en Leiding in de keuzelijsten; de andere rollen met een vinkje.
+  const rankKeys=fd=>[...Object.keys(RANKS),'own'].filter(k=>fd['rank-'+k] || k==='member' && fd.audience==='new:member' || k==='lead' && fd.lead==='new:lead');
+  const picked=fd=>rankKeys(fd).map(key=>({key,...(key==='own'?{name:(fd.ownName || '').trim()}:{}),rights:Object.keys(RIGHTS).filter(r=>fd['right-'+key+'-'+r])}));
+  // Rechten die de bot zelf nog niet heeft. Discord laat hem die dan ook niet geven.
+  const lacking=fd=>[...new Set(picked(fd).flatMap(r=>r.rights))].filter(r=>!state.rights?.includes(r));
+  function rankInput(fd,form) {
+    const keys=rankKeys(fd),lacks=lacking(fd),note=$('#dc-lack',form);
+    for (const box of form.querySelectorAll('[data-rights]')) box.hidden=!keys.includes(box.dataset.rights);
+    if (!note) return;
+    $('#dc-own',form).hidden=!keys.includes('own');
+    $('#dc-own-name',form).required=keys.includes('own');
+    note.hidden=!lacks.length;
+    // Houd ook de rechten die de bot al had, anders vallen die bij opnieuw uitnodigen weg.
+    if (lacks.length) $('a',note).href=botInvite(state.appId,state.guildId,permissionsFor([...(state.rights || []),...lacks],CLOUD_PERMISSIONS));
+  }
+  async function ready(fd) {
+    if (lacking(fd).length) await refresh(true);
+    if (lacking(fd).length) throw new Error(t('dc.ranks.lackErr'));
+    return picked(fd);
+  }
+  A['dc-ranks']=()=>openForm({title:t('dc.ranks.make'),submit:t('dc.rooms.submit'),body:rankFields(rankless(),[])+`<p class="muted small">${t('dc.ranks.note')}</p>`,
+    onInput:rankInput,
+    async onSubmit(fd) {
+      const ranks=await ready(fd);
+      if (!ranks.length) throw new Error(t('dc.ranks.none'));
+      return act('channels',{ranks,topics:[]},t('dc.rooms.busy'));
+    }});
   A['dc-rooms']=()=>{
     const s=state,todo=roomless(),title=t(todo.length===ROOMS.length?'action.makeChannels':'dc.rooms.addMore'),url=invite();
     if (!s.canCreate) return openForm({title,submit:'',body:`<p>${t('dc.rooms.right')}</p>${url?`<p>${link(url,t('dc.rooms.allow'))}</p>`:''}`});
     // De vorige keuze staat klaar, zolang die rollen nog bestaan.
     const roles=s.roles.map(r=>[r.id,r.name]),exists=id=>s.roles.some(r=>r.id===id)?id:'';
-    const audience=s.audience?.everyone?'*':exists(s.audience?.roleId) || exists(s.roleId);
+    // Is er nog niets gekozen, stel dan een rol voor: eentje die er al is, en anders een nieuwe van de bot. Staan er al
+    // kanalen, dan horen de nieuwe bij dezelfde leden; die rol kiest de leider zelf.
+    const may=cloud && s.canRoles,first=todo.length===ROOMS.length,free=may?rankless():[],offer=k=>free.includes(k)?[['new:'+k,t('dc.ranks.new',{role:t('dc.rank.'+k)})]]:[];
+    const guess=k=>exists(s.ranks?.[k]?.id) || s.roles.find(r=>r.name.toLowerCase()===t('dc.rank.'+k).toLowerCase())?.id || offer(k)[0]?.[0] || '';
+    const audience=s.audience?.everyone?'*':exists(s.audience?.roleId) || exists(s.roleId) || (cloud && first?guess('member'):'');
+    const lead=exists(s.audience?.leadRole) || (cloud && !s.audience?guess('lead'):'');
+    const more=free.filter(k=>k!=='member' && k!=='lead');
     openForm({title,submit:t('dc.rooms.submit'),body:`<p class="note small">${t('dc.rooms.intro')}</p>
-      ${fld('dc-audience',t('dc.rooms.who'),`<select id="dc-audience" name="audience" required>${[['',t('dc.rooms.choose')],...roles,['*',t('dc.rooms.everyone')]].map(([id,n])=>opt(id,n,audience)).join('')}</select>`,t('dc.rooms.whoHint'))}
-      ${select('lead',t('dc.rooms.lead'),roles,exists(s.audience?.leadRole),t('dc.rooms.leadNone'),t('dc.rooms.leadHint'))}
+      ${fld('dc-audience',t('dc.rooms.who'),`<select id="dc-audience" name="audience" required>${[['',t('dc.rooms.choose')],...offer('member'),...roles,['*',t('dc.rooms.everyone')]].map(([id,n])=>opt(id,n,audience)).join('')}</select>`,t('dc.rooms.whoHint'))}
+      <p id="dc-member-new" class="note small" hidden>${t('dc.ranks.memberHint')}</p>
+      ${select('lead',t('dc.rooms.lead'),[...offer('lead'),...roles],lead,t('dc.rooms.leadNone'),t('dc.rooms.leadHint'))}
+      ${free.includes('lead')?rightsOf('lead'):''}
+      ${may?rankFields(more,first?more:[]):cloud && url?`<p class="note small">${t('dc.ranks.right')} ${link(url,t('dc.names.allow'))}</p>`:''}
       ${langSelect(s.lang || getLang())}
       ${Object.entries(LAYOUT).map(([g,keys])=>[g,keys.filter(k=>todo.includes(k))]).filter(([,keys])=>keys.length).map(([g,keys])=>`<fieldset class="dc-rooms"><legend>${t('dc.group.'+g)}</legend>
         ${keys.map(k=>`<label class="check"><input type="checkbox" name="topic-${k}"${OPTIONAL.includes(k)?'':' checked'}><span>${roomName(k)}<small>${t('dc.topic.'+k+'.p')}</small></span></label>`).join('')}</fieldset>`).join('')}
       ${s.arrange?`<label class="check"><input type="checkbox" name="arrange" checked>${t('dc.rooms.arrange')}</label>`:''}
       <p class="muted small">${t('dc.rooms.note')}</p>`,
-      onSubmit:fd=>act('channels',{everyone:fd.audience==='*',roleId:fd.audience==='*'?'':fd.audience,leadRole:fd.lead,lang:fd.lang,
+      onInput(fd,form) {
+        $('#dc-member-new',form).hidden=fd.audience!=='new:member';
+        rankInput(fd,form);
+      },
+      onSubmit:async fd=>act('channels',{ranks:cloud?await ready(fd):[],everyone:fd.audience==='*',roleId:fd.audience==='*'?'':fd.audience,leadRole:fd.lead,lang:fd.lang,
         arrange:!!fd.arrange,topics:todo.filter(k=>fd['topic-'+k])},cloud?t('dc.rooms.busy'):t('toast.channelsMade'))});
   };
   A['dc-test']=()=>openForm({title:t('action.testSend'),submit:t('action.sendTest'),

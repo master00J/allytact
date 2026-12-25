@@ -1,7 +1,8 @@
 // Gekoppelde leden heten op de Discord-server zoals in Travian en krijgen een rol voor hun volk. Wat de bot instelde,
 // staat bij de bewijzen van de server (receipts). Hij wijzigt pas weer iets als de naam of het volk verandert, dus wie
-// daarna zelf een andere bijnaam kiest, houdt die.
+// daarna zelf een andere bijnaam kiest, houdt die. Hetzelfde geldt voor de rollen Leden en Leiding, als de bot die aanmaakte.
 import { PLAYABLE } from '../public/calc.js';
+import { LEADS } from '../public/policy.js';
 import { BOT_LANGS,say } from './text.mjs';
 
 const COLORS={1:0xc0504d,2:0x8d99ae,3:0x4f9d69,6:0xd9a441,7:0x9b6fc3,8:0x4a90c2,9:0x4db6ac};
@@ -17,7 +18,11 @@ function playersOf(world) {
   return books.get(world);
 }
 
-// Wat er nog moet gebeuren: [{uid, nick?, tribe?}] en {uid, leave:true} voor wie niet meer gekoppeld is.
+// Een rol die de bot aanmaakte en mag uitdelen: hij bestaat nog en geeft geen extra rechten. Anders zou iemand via Allytact
+// op de Discord-server meer kunnen dan de beheerders daar toestaan.
+export const rankRole=(c,inv,key)=>inv?.canRoles && inv.roles?.find(r=>r.id===c.ranks?.[key]?.id && !r.extra) || null;
+// Wat er nog moet gebeuren: [{uid, nick?, tribe?, give?, take?}] en {uid, leave:true} voor wie niet meer gekoppeld is.
+// give en take zijn rijen [soort, rol-ID].
 export function peoplePlan(state,world,c,receipts,inv) {
   const nicks=c.nicks!==false && inv.canNick,tribes=c.tribes!==false && inv.canRoles,players=playersOf(world),jobs=[];
   const member=l=>{const m=state.docs.members?.[l?.memberId]?.data;return m?.approved?m:null;};
@@ -29,10 +34,15 @@ export function peoplePlan(state,world,c,receipts,inv) {
     // De eigenaar van een server kan door geen enkele bot worden hernoemd.
     if (nicks && nick && nick!==old.nick && uid!==inv.owner) job.nick=nick;
     if (tribes && PLAYABLE.includes(tribe) && tribe!==old.tribe) job.tribe=tribe;
-    if (job.nick || job.tribe) jobs.push(job);
+    if (c.handout!==false && inv.canRoles) for (const key of ['member','lead']) {
+      const had=old.ranks?.[key],id=rankRole(c,inv,key)?.id,due=key==='member' || LEADS.includes(m.role);
+      if (due && id && had!==id) (job.give ||= []).push([key,id]);
+      if (!due && had) (job.take ||= []).push([key,had]);
+    }
+    if (Object.keys(job).length>1) jobs.push(job);
   }
   if (inv.canRoles) for (const [k,r] of Object.entries(receipts)) {
-    if (k.startsWith('who:') && !member(c.links?.[k.slice(4)])) jobs.push({uid:k.slice(4),leave:true,role:r.role});
+    if (k.startsWith('who:') && !member(c.links?.[k.slice(4)])) jobs.push({uid:k.slice(4),leave:true,roles:[r.role,...Object.values(r.ranks || {})].filter(Boolean)});
   }
   return jobs;
 }

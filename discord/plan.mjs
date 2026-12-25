@@ -17,6 +17,8 @@ export const strayed=(c,key,receipt)=>{
 };
 // Knoppen die hetzelfde doen als een commando (zie respond.mjs).
 export const DO={link:'ah:doe:koppel',warn:'ah:doe:meldingen',help:'ah:doe:help'};
+// Rollen die een lid zelf kiest om vermeld te worden (zie chooseRank in bot.mjs).
+export const RANK='ah:rol:',CHOICE=['defense','offense'];
 
 export const shareable=(topic,d)=>!!d && topic!=='report' && Object.hasOwn(TOPICS,topic)
   && (topic!=='tasks' || d.assignee==='iedereen') && (topic!=='goals' || d.metric==='donation')
@@ -26,14 +28,16 @@ export const shareable=(topic,d)=>!!d && topic!=='report' && Object.hasOwn(TOPIC
 function fixedCards(v,c) {
   const L=v.L,at=topic=>{const id=channelOf(c,topic);return c.reach?.has(id)?id:'';},cards=[];
   const warn=button(L('start.warn'),DO.warn),attack=button(L('at.btn'),ATTACK,4);
+  const picks=CHOICE.filter(k=>c.ranks?.[k]),pick=k=>button(L('dc.rank.'+k),RANK+k);
   if (at('start')) {
     const list=Object.entries(LAYOUT).filter(([g])=>g!=='lead').map(([,keys])=>keys.filter(k=>k!=='start' && at(k)).map(k=>'<#'+at(k)+'> · '+L('dc.topic.'+k+'.p')).join('\n')).filter(Boolean);
     cards.push({topic:'start',channel:at('start'),payload:message(L('start.title',{name:clean(v.s.name || L('alliance'),50)}),
-      [L('start.p',{link:L('start.link'),warn:L('start.warn'),attack:L('at.btn')}),...(list.length?['**'+L('start.where')+'**\n'+list.join('\n\n')]:[])].join('\n\n'),
-      [button(L('start.link'),DO.link,3),{...warn,style:1},attack,button(L('start.help'),DO.help)])});
+      [L('start.p',{link:L('start.link'),warn:L('start.warn'),attack:L('at.btn')}),...(picks.length?[L('start.ranks',{list:picks.map(k=>'**'+L('dc.rank.'+k)+'**').join(' · ')})]:[]),...(list.length?['**'+L('start.where')+'**\n'+list.join('\n\n')]:[])].join('\n\n'),
+      [button(L('start.link'),DO.link,3),{...warn,style:1},attack,button(L('start.help'),DO.help),...picks.map(pick)])});
   }
   if (at('defense')) cards.push({topic:'defense',channel:at('defense'),
-    payload:message(L('start.defTitle'),L('start.defP',{attack:L('at.btn'),warn:L('start.warn')}),[attack,warn],0xc95145)});
+    payload:message(L('start.defTitle'),L('start.defP',{attack:L('at.btn'),warn:L('start.warn')})+(picks.includes('defense')?'\n\n'+L('start.defRank',{role:L('dc.rank.defense')}):''),
+      [attack,warn,...picks.filter(k=>k==='defense').map(pick)],0xc95145)});
   return cards;
 }
 

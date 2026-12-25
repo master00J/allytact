@@ -33,6 +33,20 @@ export const groupOf = k => Object.keys(LAYOUT).find(g => LAYOUT[g].includes(k))
 export const BOT_PERMISSIONS = '19472';
 // Online komen daar bijnamen beheren en rollen beheren bij: gekoppelde leden krijgen hun Travian-naam en een rol voor hun volk.
 export const CLOUD_PERMISSIONS = '402672656';
+// Rollen die de bot op verzoek aanmaakt. Zonder extra rechten kan hij ze veilig uitdelen: member aan gekoppelde leden, lead
+// aan de leiding uit Allytact. Defense en offense kiest een lid zelf, om vermeld te worden.
+export const RANKS = {
+  member: { color: 0 },
+  lead: { color: 0xe0b040, hoist: true },
+  defense: { color: 0x3f8fbf, mentionable: true },
+  offense: { color: 0xc95145, mentionable: true }
+};
+// Rechten die de leider aan de rol van de leiding of een eigen rol kan geven, met hun bits bij Discord. De bot moet elk
+// recht zelf hebben om het te geven. Beheerder, verbannen en rollen of de server beheren horen daar bewust niet bij.
+export const RIGHTS = {
+  messages: [13], timeout: [40], nicknames: [27], voice: [22, 24], mention: [17], channels: [4], kick: [1]
+};
+export const permissionsFor = (rights, base = '0') => String(rights.flatMap(r => RIGHTS[r]).reduce((sum, bit) => sum | BigInt(1) << BigInt(bit), BigInt(base)));
 export const botInvite = (appId, guildId, permissions = BOT_PERMISSIONS) => 'https://discord.com/oauth2/authorize?' + new URLSearchParams({
   client_id: appId, scope: 'bot applications.commands', permissions,
   ...(guildId ? { guild_id: guildId, disable_guild_select: 'true' } : {})

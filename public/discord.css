@@ -20,6 +20,19 @@
 .dc-rooms .check{align-items:start;padding:5px 0;min-height:0}
 .dc-rooms .check input{margin-top:3px}
 .dc-rooms small{display:block;font-weight:400;color:var(--muted);line-height:1.45}
+.dc-ranks{border:0;padding:0;margin:16px 0;min-width:0}
+.dc-ranks legend{font-weight:700;padding:0;margin-bottom:4px}
+.dc-ranks>.check{align-items:start;padding:5px 0;min-height:0}
+.dc-ranks>.check input{margin-top:3px}
+.dc-ranks small{display:block;font-weight:400;color:var(--muted);line-height:1.45}
+.dc-ranks>#dc-own{margin:8px 0 0 30px}
+.dc-rights{margin:10px 0 12px}
+.dc-ranks .dc-rights{margin-left:30px}
+.dc-rights summary{font-weight:600;cursor:pointer}
+.dc-rights>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:2px 16px;margin-top:6px}
+.dc-rights .check{align-items:start;padding:4px 0;min-height:0;font-weight:500}
+.dc-rights .check input{margin-top:1px}
+.dc-rights p{grid-column:1/-1;margin:4px 0 0}
 .dc-also{margin:12px 0}
 .dc-guide ol{margin:14px 0;padding:0;counter-reset:guide}
 .dc-guide li{display:block;position:relative;padding-left:40px;margin-bottom:20px}

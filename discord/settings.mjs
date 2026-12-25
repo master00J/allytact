@@ -1,7 +1,7 @@
 // Instellingen die de leider in het dashboard beheert. Lokaal en online gelden dezelfde controles.
 import { requireThat,validId } from '../domain.mjs';
-import { TOPICS,LAYOUT,ROOMS,VOICE,groupOf,channelName } from '../public/discord-options.js';
-import { message,signature } from './cards.mjs';
+import { TOPICS,LAYOUT,ROOMS,VOICE,RANKS,RIGHTS,groupOf,channelName,permissionsFor } from '../public/discord-options.js';
+import { message,signature,clean } from './cards.mjs';
 import { shareable } from './plan.mjs';
 import { BOT_LANGS,say } from './text.mjs';
 
@@ -28,6 +28,8 @@ export const renamePlan=c=>[
   ...[...Object.entries(c.routes).map(([k,r])=>[k,r.channel]),...Object.entries(c.rooms || {})].map(([k,id])=>({id,...roomText(c.lang || 'nl',k),known:everyLang(roomText,k)})),
   ...Object.entries(c.groups || {}).map(([g,id])=>({id,...groupText(c.lang || 'nl',g),known:everyLang(groupText,g)}))
 ];
+// Hetzelfde voor de rollen die de bot zelf aanmaakte.
+export const rankNames=c=>Object.entries(c.ranks || {}).map(([k,{id}])=>({id,name:say(c.lang || 'nl','dc.rank.'+k),known:BOT_LANGS.map(l=>say(l,'dc.rank.'+k))}));
 // De kanalen die geen onderwerp zijn, zoals de chat en spraak, voor zover ze nog bestaan: soort → kanaal-ID.
 export const roomsOf=(c,inv)=>Object.fromEntries(Object.entries(c.rooms || {}).filter(([,id])=>find(inv.channels,id) || find(inv.voice,id)));
 
@@ -47,7 +49,7 @@ export function saveRoutes(c,body,inv,now) {
   requireThat(!body.pingRole || routes.defense && find(inv.roles,body.pingRole)?.mentionable,'Kies een vermeldbare rol en een verdedigingskanaal.');
   requireThat([1,5,10,15,30,60].includes(body.minutes) && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.digest),'Kies een geldige tijd en waarschuwingstermijn.');
   if (body.lang) saveLang(c,body.lang);
-  for (const k of ['translate','nicks','tribes','callouts']) if (typeof body[k]==='boolean') c[k]=body[k];
+  for (const k of ['translate','nicks','tribes','callouts','handout']) if (typeof body[k]==='boolean') c[k]=body[k];
   for (const [k,old] of Object.entries(c.routes)) if (old.channel!==routes[k]?.channel) forgetCards(c,k);
   Object.assign(c,{routes,lang:c.lang || 'nl',roleId:body.roleId || '',pingRole:body.pingRole || '',minutes:body.minutes,digest:body.digest,
     reminders:!!body.reminders,chat:body.chat===true,allowRequests:body.allowRequests===true});
@@ -61,29 +63,58 @@ const strays=(c,inv)=>Object.entries(c.routes).flatMap(([k,r])=>{
 });
 export const canArrange=(c,inv)=>strays(c,inv).length>0;
 
+// Een rol die de bot eerder aanmaakte en die nog bestaat: het ID, of anders niets.
+export const rankOf=(c,inv,key)=>find(inv?.roles,c.ranks?.[key]?.id)?.id || '';
+// De rollen die de bot nog moet aanmaken. Alleen de leiding en een eigen rol (own) kunnen extra rechten krijgen.
+function planRanks(c,body,inv,lang) {
+  const asked=Array.isArray(body.ranks)?body.ranks.slice(0,Object.keys(RANKS).length+1):[];
+  const ranks=asked.map(r=>{
+    const key=String(r?.key),own=key==='own';
+    requireThat(own || Object.hasOwn(RANKS,key),'Kies een rol uit de lijst.');
+    const name=own?clean(r.name,50).replace(/＠/g,'').trim():say(lang,'dc.rank.'+key);
+    requireThat(name,'Geef de rol een naam.');
+    const rights=own || key==='lead'?Object.keys(RIGHTS).filter(k=>Array.isArray(r.rights) && r.rights.includes(k)):[];
+    return {key,name,rights,permissions:permissionsFor(rights),...RANKS[key]};
+  }).filter((r,i,all)=>!rankOf(c,inv,r.key) && all.findIndex(x=>x.key===r.key)===i);
+  requireThat(!ranks.length || inv?.canRoles,'De bot mist het recht Rollen beheren. Open de uitnodiging opnieuw en sta het toe.');
+  requireThat(ranks.every(r=>r.rights.every(k=>inv.rights?.includes(k))),'De bot mist zelf een recht dat je aan een rol wilt geven. Open de uitnodiging opnieuw en sta het toe.');
+  return ranks;
+}
+
 // Kanalen die de bot zelf aanmaakt, in de categorieën van LAYOUT. Wat al een bereikbaar kanaal heeft, blijft zoals het is.
 // De bot kan rechten alleen bij het aanmaken meegeven, dus de leider kiest vooraf wie de kanalen ziet. leadRole is de rol
-// voor de kanalen van de leiding; zonder die rol zien alleen beheerders van de server ze.
+// voor de kanalen van de leiding; zonder die rol zien alleen beheerders van de server ze. new:member en new:lead zijn rollen
+// die de bot eerst zelf aanmaakt.
 export function planRooms(c,body,inv) {
-  const everyone=body.everyone===true,lang=body.lang || c.lang || 'nl',leadRole=body.leadRole || '';
+  const everyone=body.everyone===true,lang=body.lang || c.lang || 'nl';
   const keys=ROOMS.filter(k=>Array.isArray(body.topics) && body.topics.includes(k)),moves=body.arrange===true?strays(c,inv):[];
   // Alleen indelen mag ook. Is dat al gebeurd, bijvoorbeeld net voor een herstart, dan is er niets te doen.
-  requireThat(keys.length || body.arrange===true,'Kies minstens één kanaal.');
+  const settle=keys.length>0 || body.arrange===true;
+  requireThat(settle || body.ranks?.length>0,'Kies minstens één kanaal.');
   requireThat(BOT_LANGS.includes(lang),'Kies een taal voor de bot.');
-  requireThat(everyone || find(inv?.roles,body.roleId),'Kies wie de nieuwe kanalen mag zien.');
-  requireThat(!leadRole || find(inv.roles,leadRole) && leadRole!==body.roleId,'Kies voor de leiding een andere rol dan voor de leden.');
+  const ranks=planRanks(c,body,inv,lang);
+  if (!settle) return {everyone:false,roleId:'',leadRole:'',lang,ranks,rooms:[],moves:[],groups:[]};
+  const pick=(id,key)=>id!=='new:'+key?id || '':rankOf(c,inv,key) || (ranks.some(r=>r.key===key)?id:'');
+  const roleId=everyone?'':pick(body.roleId,'member'),leadRole=pick(body.leadRole,'lead'),exists=id=>id.startsWith('new:') || !!find(inv?.roles,id);
+  requireThat(everyone || exists(roleId),'Kies wie de nieuwe kanalen mag zien.');
+  requireThat(leadRole?exists(leadRole) && leadRole!==roleId:!body.leadRole,'Kies voor de leiding een andere rol dan voor de leden.');
   requireThat(inv.canCreate,'De bot mist het recht Kanalen beheren. Open de uitnodiging opnieuw en sta het toe.');
+  // Krijgen leden hun rol pas na het koppelen, dan moet een nieuweling de uitleg met de koppelknop al kunnen zien.
+  const gate=!everyone && (roleId==='new:member' || roleId===rankOf(c,inv,'member'));
   const known=roomsOf(c,inv);
   const rooms=keys.filter(k=>!known[k] && !find(inv.channels,c.routes[k]?.channel)).map(k=>{
     const group=groupOf(k),lead=group==='lead',voice=VOICE.includes(k),talk=!voice && k!=='start' && !Object.hasOwn(TOPICS,k);
-    return {topic:k,group,lead,voice,talk,...roomText(lang,k)};
+    return {topic:k,group,lead,voice,talk,...(k==='start' && gate?{open:true}:{}),...roomText(lang,k)};
   });
   const used=Object.keys(LAYOUT).filter(g=>rooms.some(r=>r.group===g) || moves.some(m=>m.group===g));
-  return {everyone,roleId:everyone?'':body.roleId,leadRole,lang,rooms,moves,
+  return {everyone,roleId,leadRole,lang,ranks,rooms,moves,
     groups:used.map(g=>({group:g,id:c.groups?.[g] || '',lead:g==='lead',talk:g==='talk',...groupText(lang,g)}))};
 }
-// Zet de meldingen aan voor de aangemaakte kanalen en onthoud de rest. made: soort → kanaal-ID, groups: categorie → ID.
-export function adoptRooms(c,{made,groups={}},{everyone,roleId,leadRole,lang},now) {
+// Zet de meldingen aan voor de aangemaakte kanalen en onthoud de rest. made: soort → kanaal-ID, groups: categorie → ID,
+// ranks: soort rol → rol-ID.
+export function adoptRooms(c,{made,groups={},ranks={}},{everyone,roleId,leadRole,lang},now) {
+  for (const [k,id] of Object.entries(ranks)) if (Object.hasOwn(RANKS,k)) (c.ranks ||= {})[k]={id};
+  const real=id=>id.startsWith('new:')?ranks[id.slice(4)] || '':id;
   for (const [k,channel] of Object.entries(made)) {
     if (!Object.hasOwn(TOPICS,k)) {
       if (c.rooms?.[k]!==channel) forgetCards(c,k);
@@ -94,8 +125,10 @@ export function adoptRooms(c,{made,groups={}},{everyone,roleId,leadRole,lang},no
     c.routes[k]={channel,since:now,publicOK:everyone && groupOf(k)!=='lead'};
   }
   if (Object.keys(groups).length) c.groups={...c.groups,...groups};
+  // Wie verdediger wil zijn, wordt vanaf nu vermeld bij een nieuwe oproep.
+  if (ranks.defense && !c.pingRole && c.routes.defense) c.pingRole=ranks.defense;
   // De volgende keer staat in het dashboard dezelfde keuze klaar.
-  c.audience={everyone,roleId,leadRole};
+  if (everyone || real(roleId)) c.audience={everyone,roleId:real(roleId),leadRole:real(leadRole)};
   c.lang=lang;
 }
 

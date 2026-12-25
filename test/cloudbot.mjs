@@ -83,16 +83,17 @@ const adapter=async({onInteraction,onStatus})=>{
       roomCalls.push(plan);
       await roomGate;
       const inv=inventories.get(guildId),made={},homes=Object.fromEntries(plan.groups.map(g=>[g.group,g.id || String(++roomSeq)]));
-      const title=k=>plan.groups.find(g=>g.group===k).name;
+      const title=k=>plan.groups.find(g=>g.group===k).name,ranks={};
+      for (const r of plan.ranks) inv.roles.push({id:ranks[r.key]=String(++roomSeq),name:r.name,mentionable:!!r.mentionable,...(r.rights.length?{extra:true}:{})});
       for (const m of plan.moves) inv.channels.find(c=>c.id===m.id).category=title(m.group);
       for (const r of plan.rooms) {
-        if (Object.keys(made).length>=roomLimit) return {made,groups:homes,error:Object.assign(new Error('Maximum number of guild channels reached (500)'),{code:30013,status:400})};
+        if (Object.keys(made).length>=roomLimit) return {made,groups:homes,ranks,error:Object.assign(new Error('Maximum number of guild channels reached (500)'),{code:30013,status:400})};
         const id=String(++roomSeq);
         if (r.voice) (inv.voice ||= []).push({id,name:r.name});
-        else inv.channels.push({id,name:r.name,category:title(r.group),public:plan.everyone && !r.lead});
+        else inv.channels.push({id,name:r.name,category:title(r.group),public:(r.open ?? plan.everyone) && !r.lead});
         made[r.topic]=id;
       }
-      return {made,groups:homes};
+      return {made,groups:homes,ranks};
     },
     async rename(guildId,rooms) {
       if (renameError) throw renameError;
@@ -107,13 +108,14 @@ const adapter=async({onInteraction,onStatus})=>{
     },
     async role(guildId,{id,name,known,renameOnly}) {
       if (refuse.role) throw refuse.role;
-      const mine=tribeRoles.find(r=>r.id===id);
+      const mine=tribeRoles.find(r=>r.id===id) || inventories.get(guildId).roles.find(r=>r.id===id);
       if (renameOnly && !mine) return null;
       if (mine) { if (known.includes(mine.name)) mine.name=name;return {id,own:true}; }
       tribeRoles.push({id:String(760000000000000000n+BigInt(tribeRoles.length)),name});
       return {id:tribeRoles.at(-1).id,own:true};
     },
     async give(guildId,userId,roleId,on=true) {
+      if (refuse.give?.[userId]) throw Object.assign(new Error('nee'),{code:refuse.give[userId],status:404});
       const has=worn[userId] ||= new Set();
       has[on?'add':'delete'](roleId);people.push((on?'rol ':'weg ')+userId);
     },
@@ -778,6 +780,97 @@ try {
     await bot.stop();bot=make();await bot.start();await bot.tick();await bot.settled();
     assert.ok(inv.channels.some(c=>c.id===bears().routes.polls.channel));
     assert.equal(inv.channels.length,ROOMS.length-VOICE.length);
+  });
+  await test('de bot maakt rollen, deelt Leden en Leiding uit en neemt ze weer terug',async()=>{
+    const C='33333333-3333-4333-8333-333333333333',HALL='710000000000000003',M1='740000000000000011',M2='740000000000000012',N='740000000000000013';
+    store.teams.set(C,alliance(C,'owner-c','Foxes'));
+    const inv={guildName:'Foxes HQ',canCreate:true,canRoles:true,rights:['nicknames','channels'],channels:[],roles:[]};
+    inventories.set(HALL,inv);
+    const lead=leaderOf(C),lid=memberOf(C),c=()=>store.teams.get(C).state.discord,mid=u=>store.teams.get(C).state.auth[u].memberId;
+    const at=(cmd,args={},extra={})=>ev(cmd,args,{guildId:HALL,...extra}),press=(key,userId,roles=[])=>at(undefined,{},{key,userId,roles});
+    const round=async()=>{await bot.tick();await bot.settled();await bot.tick();await bot.settled();};
+    const wears=uid=>[...worn[uid] || []].map(id=>inv.roles.find(r=>r.id===id)?.name).filter(Boolean).sort();
+    const link=async(user,uid)=>at('koppel',{code:(await dash(C,user,{action:'code'})).code},{userId:uid});
+    // Eén knop direct na het koppelen: rollen en kanalen.
+    const hello=await at('koppel',{code:(await dash(C,lead,{action:'server'})).code},{manage:true,userId:ADMIN});
+    const roleButton=hello.components[3].components[0];
+    assert.deepEqual([roleButton.custom_id,roleButton.style],['ah:kanalen:rollen',1]);
+    assert.match(text(hello),/Leden, Leiding, Verdedigers en Aanvallers/);
+    const done=await at(undefined,{},{key:'ah:kanalen:rollen',manage:true,userId:ADMIN});
+    assert.equal(title(done),'De kanalen staan klaar');
+    assert.deepEqual(inv.roles.map(r=>r.name),['Leden','Leiding','Verdedigers','Aanvallers']);
+    for (const r of inv.roles) assert.match(text(done),new RegExp('<@&'+r.id+'>'));
+    assert.ok(text(done).length<3900);
+    assert.deepEqual(inv.channels.filter(x=>x.public).map(x=>x.name),['start-hier'],'een nieuweling ziet alleen de uitleg');
+    assert.equal(c().pingRole,c().ranks.defense.id);
+    assert.deepEqual(store.teams.get(C).state.activity.slice(0,2).map(a=>a.action).sort(),['Discord-kanalen aangemaakt','Discord-rollen aangemaakt']);
+    // Wie koppelt, krijgt Leden; de leiding ook Leiding.
+    await link(lid,M1);await link(lead,M2);await round();
+    assert.deepEqual([wears(M1),wears(M2)],[['Leden'],['Leiding','Leden'].sort()]);
+    const count=people.length;await round();assert.equal(people.length,count,'niets dubbel');
+    // Een andere rol in Allytact volgt vanzelf, in beide richtingen.
+    await write(C,[{op:'merge',col:'members',id:mid(lid),data:{role:'aanvalsleider'}}]);await round();
+    assert.deepEqual(wears(M1),['Leden','Leiding']);
+    // Krijgt de rol in Discord extra rechten, dan deelt de bot hem niet meer uit. Terugnemen mag nog wel.
+    inv.roles.find(r=>r.name==='Leiding').extra=true;
+    await write(C,[{op:'merge',col:'members',id:mid(lid),data:{role:'lid'}}]);await round();
+    assert.deepEqual(wears(M1),['Leden']);
+    await write(C,[{op:'merge',col:'members',id:mid(lid),data:{role:'diplomaat'}}]);await round();
+    assert.deepEqual(wears(M1),['Leden'],'een rol met extra rechten geeft een mens');
+    assert.equal((await dash(C,lead)).ranks.lead.extra,true);
+    // Verdedigers en Aanvallers kiest een gekoppeld lid zelf, met de knoppen op de vaste kaarten.
+    const card=name=>sent.filter(s=>s.guildId===HALL && title(s.payload)===name).at(-1).payload;
+    assert.deepEqual(card('Word je aangevallen?').components.flatMap(r=>r.components).map(b=>b.custom_id).at(-1),'ah:rol:defense');
+    assert.deepEqual(card('Welkom bij Foxes').components.flatMap(r=>r.components).map(b=>b.label).slice(-2),['Verdedigers','Aanvallers']);
+    assert.match(text(await press('ah:rol:defense',M1)),/Je hebt nu de rol \*\*Verdedigers/);
+    assert.deepEqual(wears(M1),['Leden','Verdedigers']);
+    assert.match(text(await press('ah:rol:defense',M1,[c().ranks.defense.id])),/niet meer/);
+    assert.deepEqual(wears(M1),['Leden']);
+    await press('ah:rol:offense',M1);
+    const stranger=await press('ah:rol:defense',N);
+    assert.ok(stranger.components[0].components.some(b=>b.url?.includes('#discord=')),'zonder koppeling eerst de koppelknop');
+    assert.deepEqual(wears(N),[]);
+    for (const key of ['ah:rol:lead','ah:rol:member','ah:rol:toString']) assert.match(text(await press(key,M1)),/niet geven/);
+    inv.roles.find(r=>r.name==='Aanvallers').extra=true;
+    assert.match(text(await press('ah:rol:offense',M2)),/niet geven/);
+    // Wie de server verliet en terugkomt, ziet alleen Start hier. Elke knop daar geeft de rollen terug, ook de rolknoppen zelf.
+    const back=async(key,roles=[])=>at(undefined,{},{key,userId:M1,roles,joined:now+1000});
+    worn[M1].clear();await round();assert.deepEqual(wears(M1),[]);
+    await back('ah:doe:koppel');await round();assert.deepEqual(wears(M1),['Leden']);
+    worn[M1].clear();now+=5000;
+    await back('ah:rol:defense');await round();
+    assert.deepEqual(wears(M1),['Leden','Verdedigers']);
+    await press('ah:rol:defense',M1,[c().ranks.defense.id]);
+    // Gekoppeld in het dashboard, maar nog niet op de server: na binnenkomst hoeft niemand tien minuten te wachten.
+    worn[M1].clear();now+=5000;refuse.give={[M1]:10007};
+    await back('ah:doe:koppel');await round();
+    assert.deepEqual((await dash(C,lead)).stuck.map(x=>x.why),['gone']);
+    refuse.give=null;await round();assert.deepEqual(wears(M1),[],'zonder teken van leven wacht de bot');
+    await back('ah:doe:koppel');await round();assert.deepEqual(wears(M1),['Leden']);
+    inv.roles.find(r=>r.name==='Aanvallers').extra=false;
+    await press('ah:rol:offense',M1);
+    // Een andere bottaal hernoemt de rollen, behalve met een eigen naam.
+    inv.roles.find(r=>r.name==='Aanvallers').name='Stormtroep';
+    await dash(C,lead,{action:'lang',lang:'en'});await round();
+    assert.deepEqual(inv.roles.map(r=>r.name),['Members','Leadership','Defenders','Stormtroep']);
+    // Na het ontkoppelen gaan alle rollen weg, ook de zelfgekozen.
+    assert.deepEqual(wears(M1),['Members','Stormtroep']);
+    await dash(C,lid,{action:'unlink'});await round();
+    assert.deepEqual(wears(M1),[]);
+    // Uitzetten in het dashboard.
+    const {channelsByTopic}=await dash(C,lead);
+    await dash(C,lead,{...routes,action:'routes',channelsByTopic,publicOK:true,handout:false,lang:'en'});
+    await link(lid,M1);await round();
+    assert.deepEqual(wears(M1),[]);
+    // Vanuit het dashboard: alleen een eigen rol, met rechten die de bot heeft. Zonder die rechten komt er niets in de wachtrij.
+    await assert.rejects(dash(C,lead,{action:'channels',topics:[],ranks:[{key:'own',name:'Officier',rights:['kick']}]}),/mist zelf een recht/);
+    await assert.rejects(dash(C,lid,{action:'channels',topics:[],ranks:[{key:'own',name:'Officier'}]}),{status:403});
+    await assert.rejects(dash(C,lead,{action:'channels',topics:[],ranks:[{key:'member'}]}),/bestaan al/);
+    const audience=c().audience;
+    assert.equal((await dash(C,lead,{action:'channels',topics:[],ranks:[{key:'own',name:'Officier',rights:['channels']}]})).making,true);
+    await round();
+    assert.deepEqual([inv.roles.at(-1).name,inv.roles.at(-1).extra,c().audience,Object.keys(c().ranks).length],['Officier',true,audience,4]);
+    assert.equal((await dash(C,lead)).making,false);
   });
   console.log('\n'+passed+' tests van de online bot geslaagd');
 } finally {

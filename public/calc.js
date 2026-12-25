@@ -578,14 +578,26 @@ export function detectTribe(text) {
   }
   return bestN >= 2 && bestN > second ? best : 0;
 }
-function readTroopBlock(text, tribe) {
+// De eerste reeks van minstens tien losse getallen. Cijfers in een dorpsnaam of kop staan niet in zo'n reeks.
+const COUNT_ONLY = /^(?:\d{1,3}(?:[.,]\d{3})+|\d+)$/;
+function countRun(text) {
+  let run = [];
+  for (const token of pasteText(text).split(/\s+/)) {
+    if (COUNT_ONLY.test(token)) run.push(parseCount(token));
+    else if (run.length >= 10) break;
+    else run = [];
+  }
+  return run.length >= 10 ? run : [];
+}
+// loose: zonder namen van eenheden tellen ook kale getallen, op volgorde.
+function readTroopBlock(text, tribe, loose = true) {
   const t = tribe || detectTribe(text);
   const named = t ? namedCounts(text, t) : { u: Array(10).fill(0), hits: 0, hero: namedHero(text) };
   let u, hero = named.hero;
   if (named.hits >= 3) u = named.u;
   else {
-    const nums = numbersIn(text);
-    if (nums.length < 10) return named.hits ? { u: named.u, hero, tribe: t } : null;
+    const nums = loose ? countRun(text) : [];
+    if (nums.length < 10) return named.hits && loose ? { u: named.u, hero, tribe: t } : null;
     u = nums.slice(0, 10);
     if (!hero && nums.length >= 11 && nums[10] <= 20) hero = nums[10];
   }
@@ -632,15 +644,18 @@ function headerVillage(text) {
   }
   return {};
 }
-const SKIP_VILLAGE = /^(totaal|total|summe|gesamt|sommes?|totali|sum|overall)$/i;
+const SKIP_VILLAGE = /^(totaal|totale?|totales|summe|gesamt|sommes?|totali|sum|overall|toplam|σύνολο)$/i;
 function villageNameFromLine(line) {
   // In een tabelrij is de eerste cel de naam. Zo blijven cijfers in een naam als "01 | Haven" staan.
   const full = pasteText(line).trim(), cell = full.split('\t')[0].trim();
-  const inTable = cell !== full && /\p{L}/u.test(cell), t = inTable ? cell : full;
+  const inTable = cell !== full && /\p{L}/u.test(cell);
+  return tidyName(inTable ? cell : full, inTable);
+}
+function tidyName(t, inTable) {
   const m = t.match(/^(.*\S)\s*\((-?\d{1,3})\|(-?\d{1,3})\)/);
   const raw = m ? m[1] : inTable && !parseXY(t) ? t : t.replace(/-?\d{1,3}\s*\|\s*-?\d{1,3}/g, ' ').replace(/\d{1,3}(?:[.,]\d{3})+|\d+/g, ' ').replace(/[;\t]+/g, ' ').replace(/\s+/g, ' ').trim();
   const name = raw.replace(/[★*●]/g, '').replace(/\b(eigen troepen|own troops|eigene truppen)\s*$/i, '').trim();
-  return name.length >= 2 && name.length <= 40 ? name : '';
+  return name.length >= (inTable ? 1 : 2) && name.length <= 40 ? name : '';
 }
 function villageCoordsIndex(text) {
   const map = new Map();
@@ -656,7 +671,7 @@ function villageCoordsIndex(text) {
     if (p && numbersIn(lines[i]).length === 0) {
       // Een losse regel boven de coördinaat is de naam zelf, met cijfers en al.
       const above = lines[i - 1] || '';
-      const prev = !above.includes('\t') && /\p{L}/u.test(above) && above.length <= 40 && !parseXY(above) ? above.replace(/[★*●]/g, '').trim() : villageNameFromLine(above);
+      const prev = !above.includes('\t') && /[\p{L}\p{N}]/u.test(above) && above.length <= 40 && !parseXY(above) ? above.replace(/[★*●]/g, '').trim() : villageNameFromLine(above);
       if (prev && !parseXY(prev) && !SKIP_VILLAGE.test(prev)) {
         map.set(normVillageName(prev), { vName: prev, ...p });
       }
@@ -671,11 +686,35 @@ function locateVillage(name, line, coords) {
   const pos = fromLine || (fromMap ? { x: fromMap.x, y: fromMap.y } : null);
   return { vName: fromMap?.vName || vName, x: pos?.x, y: pos?.y };
 }
-function plusHeaderKind(line) {
-  const last = (line.split('\t').map(s => s.trim()).filter(Boolean).pop() || line).toLowerCase();
-  if (/\b(held(?:in|en)?|hero|h[ée]ros)\s*$/.test(last) || /\bheld\s*$/i.test(line)) return 'hero';
-  if (/\b(verbruik|upkeep|verbrauch|consumo)\b/i.test(line)) return 'crop';
-  return 'units';
+// De tabel met troepen per dorp begint met een kop: het woord dorp, tien eenheden en vaak de held of het verbruik.
+const VILLAGE_HEAD = /^(?:dorp|village|dorf|aldea|villaggio|köy|χωριό)(?!\p{L})/iu;
+function plusHeader(line) {
+  const cells = line.split('\t').map(s => s.trim()).filter(Boolean).length - 1;
+  const kind = /(?<!\p{L})(?:held(?:in|en)?|hero|h[ée]ros|h[ée]roe|eroe|kahraman|ήρωας)\s*$/iu.test(line) ? 'hero'
+    : /(?<!\p{L})(?:verbruik|upkeep|verbrauch|consumo|consommation|tüketim|κατανάλωση)(?!\p{L})/iu.test(line) ? 'crop' : 'units';
+  return { kind, cols: cells >= 10 && cells <= 14 ? cells : kind === 'units' ? 0 : 11 };
+}
+// Een rij uit die tabel: de dorpsnaam en daarna alleen de aantallen. In een naam als "01 | Haven" staan ook cijfers, dus de
+// kolommen bepalen wat een aantal is. cols is het aantal kolommen na de naam, of 0 als de kop dat niet vertelt.
+function troopRow(line, cols = 0) {
+  const full = pasteText(line).trim(), cells = full.split('\t').map(s => s.trim()).filter(Boolean);
+  let name = '', nums;
+  if (cells.length > 2) {
+    const named = !COUNT_ONLY.test(cells[0]) || cells.length === cols + 1;
+    name = named ? cells[0] : '';
+    nums = cells.slice(named ? 1 : 0).filter(s => !/^\(?-?\d{1,3}\s*\|\s*-?\d{1,3}\)?$/.test(s));
+  } else {
+    const words = full.split(/\s+/);
+    let from = words.length;
+    while (from && COUNT_ONLY.test(words[from - 1])) from--;
+    // Eindigt de naam zelf op een getal, zoals "Dorp 2", dan is de reeks langer dan de tabel breed is.
+    if (cols && words.length - from > cols) from = words.length - cols;
+    name = words.slice(0, from).join(' ');
+    nums = words.slice(from);
+  }
+  if (nums.length < 10 || nums.length > 14 || !nums.every(s => COUNT_ONLY.test(s))) return null;
+  const counts = nums.map(parseCount);
+  return counts.slice(0, 10).some(n => n > 1e9) ? null : { name: tidyName(name, true), nums: counts };
 }
 function parseTableRows(text) {
   const lines = pasteText(text).split(/\n/).map(s => s.trim()).filter(Boolean);
@@ -697,22 +736,24 @@ function parsePlusTable(text) {
   const coords = villageCoordsIndex(raw);
   const rows = [];
   for (let i = 0; i < lines.length; i++) {
-    if (!/^(dorp|village|dorf|aldea|villaggio)\b/i.test(lines[i])) continue;
-    const kind = plusHeaderKind(lines[i]);
+    if (!VILLAGE_HEAD.test(lines[i])) continue;
+    let head = plusHeader(lines[i]);
     for (let j = i + 1; j < lines.length; j++) {
-      if (/^(dorp|village|dorf|aldea|villaggio)\b/i.test(lines[j]) && plusHeaderKind(lines[j]) !== 'units') break;
       if (SKIP_VILLAGE.test(lines[j].split(/[\t ]/)[0] || '')) break;
-      const nums = numbersIn(lines[j]);
-      if (nums.length < 10 || nums.length > 14) {
-        if (nums.length <= 1 || parseXY(lines[j])) continue;
-        if (rows.length) break;
+      const row = troopRow(lines[j], head.cols);
+      if (!row) {
+        // Een dorp kan ook "Aldea de Aurelia" heten en boven de tabel staan. De laatste kop voor de rijen telt.
+        if (VILLAGE_HEAD.test(lines[j]) && plusHeader(lines[j]).kind !== 'units') {
+          if (rows.length) break;
+          head = plusHeader(lines[j]);
+        }
+        if (rows.length && numbersIn(lines[j]).length > 1 && !parseXY(lines[j])) break;
         continue;
       }
-      if (nums.slice(0, 10).some(n => n > 1e9)) continue;
-      const vName = villageNameFromLine(lines[j]);
+      const vName = row.name, nums = row.nums;
       if (!vName || SKIP_VILLAGE.test(vName)) continue;
       const place = locateVillage(vName, lines[j], coords);
-      const hero = kind === 'hero' && nums.length >= 11 && nums[10] <= 99 ? nums[10] : 0;
+      const hero = head.kind === 'hero' && nums.length >= 11 && nums[10] <= 99 ? nums[10] : 0;
       rows.push({ vName: place.vName, x: place.x, y: place.y, u: nums.slice(0, 10), hero, detail: true });
     }
     if (rows.length) return rows;
@@ -725,11 +766,10 @@ function parsePlusRows(text) {
   const rows = [];
   let pendingName = '', pendingXY = null;
   for (const line of raw.split(/\n/)) {
-    const xy = parseXY(line), nums = numbersIn(line);
-    if (nums.length >= 10 && nums.length <= 14) {
+    const xy = parseXY(line), row = troopRow(line), nums = row ? row.nums : numbersIn(line);
+    if (row) {
       const u = nums.slice(0, 10);
-      if (u.some(n => n > 1e9)) { pendingName = ''; pendingXY = null; continue; }
-      const vName = villageNameFromLine(line) || pendingName;
+      const vName = row.name || pendingName;
       if (SKIP_VILLAGE.test(vName)) { pendingName = ''; pendingXY = null; continue; }
       const place = locateVillage(vName, line, coords);
       const pos = xy || pendingXY || (place.x != null ? place : null);
@@ -784,10 +824,13 @@ function parseRallyTable(text) {
 }
 function parseRally(text) {
   const raw = pasteText(text);
-  if (!HOME_RE.test(raw) && !isOwnMovement(raw.toLowerCase()) && !detectTribe(raw)) return null;
+  // Zonder kop van de verzamelplaats tellen alleen aantallen met de naam van de eenheid erbij. Anders zou een andere pagina,
+  // met bijvoorbeeld je grondstoffen bovenaan, als troepen gelezen worden.
+  const known = HOME_RE.test(raw) || isOwnMovement(raw.toLowerCase());
+  if (!known && !detectTribe(raw)) return null;
   const parts = splitMovements(raw);
   const tribe = detectTribe(parts.home) || detectTribe(raw);
-  const home = readTroopBlock(parts.home, tribe);
+  const home = readTroopBlock(parts.home, tribe, known);
   if (!home) return null;
   const u = home.u.slice();
   let hero = home.hero;
