@@ -1,4 +1,4 @@
-import { TOPICS, commandList, topicLabel, slash } from './discord-options.js';
+import { TOPICS, botInvite, commandList, topicLabel, slash } from './discord-options.js';
 import { t, getLang, LANGS, serverText } from './i18n.js';
 
 // Commando zoals het lid het in Discord ziet, in de taal van het dashboard.
@@ -24,6 +24,9 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
   const channelTitle=c=>(c.category?c.category+' / ':'')+'#'+c.name+(c.public?t('dc.public'):'');
   const label=id=>state.channels.find(c=>c.id===id);
   const link=(href,text)=>`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${text} ${icon('pijl')}</a>`;
+  const invite=()=>cloud?state.invite:state.appId && state.guildId?botInvite(state.appId,state.guildId):'';
+  // Onderwerpen zonder bereikbaar kanaal: daarvoor kan de bot er zelf een aanmaken.
+  const roomless=()=>Object.keys(TOPICS).filter(k=>!label(state.channelsByTopic[k]));
   const guide=()=>`<div class="panel dc-guide">${section(t('dc.start'))}
     <ol>
       <li><b>${t('dc.botH')}</b><p>${t('dc.botP',{portal:link('https://discord.com/developers/applications','Discord Developer Portal')})}</p></li>
@@ -54,14 +57,17 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
         ${state.online?button('dc-code',t('dc.makeCode'),'primary small',S.me):`<p class="muted small">${cloud && !state.linked?t('dc.cloud.memberWait'):t('dc.waitLeader')}</p>`}`}</div>`;
   }
   function routes() {
-    return `<div class="panel">${section(t('dc.channels'),button('dc-routes',t('dc.setChannels'),'small primary'))}
+    const todo=roomless(),none=todo.length===Object.keys(TOPICS).length;
+    const make=state.online && !state.making && todo.length;
+    return `<div class="panel">${section(t('dc.channels'),button('dc-routes',t('dc.setChannels'),make && none?'small':'small primary'))}
+      ${state.making?`<p class="note small" role="status">${t('dc.rooms.busy')}</p>`:make && none?`<p>${t('dc.rooms.intro')}</p>${button('dc-rooms',t('action.makeChannels'),'primary')}`:''}
       ${Object.keys(TOPICS).map(k=>{
         const [title,desc]=topicLabel(k);
         const id=state.channelsByTopic[k],ch=label(id);
         return `<div class="report-row"><span><b>${title}</b><small>${desc}</small></span><span class="tag ${!id?'dim':ch && !ch.public?'ally':'alarm'}">${!id?t('dc.off'):ch?'#'+esc(ch.name)+(ch.public?t('dc.public'):''):t('dc.unreachable')}</span></div>`;
       }).join('')}
       <p class="muted small">${state.reminders?t('dc.reminders',{n:state.minutes}):''}${state.channelsByTopic.report?t('dc.digest',{time:esc(state.digest)}):''}${state.lastSent?t('dc.lastSent',{when:esc(when(state.lastSent))}):''}</p>
-      <div class="row">${button('dc-test',t('dc.test'),'small')}${Object.values(state.channelsByTopic).some(Boolean)?button('dc-share',t('dc.share'),'small'):''}</div></div>`;
+      <div class="row">${make && !none?button('dc-rooms',t('action.makeChannels'),'small'):''}${button('dc-test',t('dc.test'),'small')}${Object.values(state.channelsByTopic).some(Boolean)?button('dc-share',t('dc.share'),'small'):''}</div></div>`;
   }
   function requests() {
     const rows=state.pending || [];
@@ -79,7 +85,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
   }
   function banner() {
     const s=state;
-    const url=cloud?s.invite:s.appId && s.guildId?'https://discord.com/oauth2/authorize?'+new URLSearchParams({client_id:s.appId,guild_id:s.guildId,disable_guild_select:'true',scope:'bot applications.commands',permissions:'19456'}):'';
+    const url=invite();
     const title=s.demo?t('dc.demoH'):s.offline?t('dc.offlineH'):s.online?s.guildName || t('dc.connected'):s.state==='uitnodigen'?t('dc.inviteH'):s.state==='verbinden'?t('dc.connecting'):
       s.state==='koppelen'?t('dc.cloud.linkH'):s.state==='gepauzeerd'?t('dc.pausedH'):s.state==='fout'?(cloud?t('dc.cloud.downH'):t('dc.checkConn')):s.guildId?t('dc.pausedH'):t('dc.connectAlly');
     const desc=s.demo?t('dc.demoP'):s.offline?t('dc.offlineP'):s.online?
@@ -115,7 +121,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     const manage=leader() && (s.online || cloud && s.linked);
     return `${banner()}
       ${s.online && s.chat?`<p class="note small">${t('dc.chatNote',{cmd:code('overleg')})}</p>`:''}
-      ${s.unsent?`<div class="panel first-steps"><div><b>${t('dc.waitingN',{n:s.unsent})}</b><p class="small">${esc(s.error)}</p></div>${button('dc-retry',t('action.retry'),'small')}</div>`:''}
+      ${s.unsent?`<div class="panel first-steps"><div><b>${t('dc.waitingN',{n:s.unsent})}</b><p class="small">${esc(s.error)}</p></div>${button('dc-retry',t('action.retry'),'small')}</div>`:manage && s.error?`<p class="note">${esc(s.error)}</p>`:''}
       <div class="grid2 dc-stack">
         <div class="stack-sm">${manage?requests()+routes():leader()?(cloud?cloudGuide():guide()):account()}${manage?profiles():''}${controls()}</div>
         <div class="stack-sm">${manage?account():leader()?preview():''}${commands()}</div>
@@ -144,7 +150,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     if (!loading && !state && !error) refresh();
     return `<section class="band"><div class="wrap">${head(t('nav.discord'),t('dc.lead'),button('dc-refresh',t('action.refresh'),'small'))}${show()}</div></section>`;
   };
-  setInterval(()=>{if(!document.hidden && page() && Date.now()-last>(['verbinden','uitnodigen','koppelen'].includes(state?.state)?(cloud?5000:2500):12000)) refresh();},1500);
+  setInterval(()=>{if(!document.hidden && page() && Date.now()-last>(state?.making?2500:['verbinden','uitnodigen','koppelen'].includes(state?.state)?(cloud?5000:2500):12000)) refresh();},1500);
   A['dc-refresh']=()=>refresh(true);
   async function act(action,params={},note='') {
     const key=self();
@@ -246,6 +252,19 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       },
       onSubmit:fd=>act('routes',{lang:fd.lang,roleId:fd.role,pingRole:fd.ping,digest:fd.digest,minutes:Number(fd.minutes),reminders:!!fd.reminders,chat:!!fd.chat,allowRequests:!!fd.allowRequests,publicOK:!!fd.publicOK,
         channelsByTopic:Object.fromEntries(Object.keys(TOPICS).map(k=>[k,fd['to-'+k]]))},t('toast.channelsSaved'))});
+  };
+  A['dc-rooms']=()=>{
+    const s=state,title=t('action.makeChannels'),url=invite();
+    if (!s.canCreate) return openForm({title,submit:'',body:`<p>${t('dc.rooms.right')}</p>${url?`<p>${link(url,t('dc.rooms.allow'))}</p>`:''}`});
+    const roles=s.roles.map(r=>[r.id,r.name]);
+    openForm({title,submit:t('dc.rooms.submit'),body:`<p class="note small">${t('dc.rooms.intro')}</p>
+      ${fld('dc-audience',t('dc.rooms.who'),`<select id="dc-audience" name="audience" required>${[['',t('dc.rooms.choose')],...roles,['*',t('dc.rooms.everyone')]].map(([id,n])=>opt(id,n,s.roles.some(r=>r.id===s.roleId)?s.roleId:'')).join('')}</select>`,t('dc.rooms.whoHint'))}
+      ${select('lang',t('dc.botLang'),Object.entries(LANGS),s.lang || getLang(),'',t('dc.botLangHint'))}
+      <p id="dc-topics"><b>${t('dc.rooms.topics')}</b></p>
+      <div class="fgrid" role="group" aria-labelledby="dc-topics">${roomless().map(k=>`<label class="check"><input type="checkbox" name="topic-${k}" checked>${topicLabel(k)[0]}</label>`).join('')}</div>
+      <p class="muted small">${t('dc.rooms.note')}</p>`,
+      onSubmit:fd=>act('channels',{everyone:fd.audience==='*',roleId:fd.audience==='*'?'':fd.audience,lang:fd.lang,
+        topics:Object.keys(TOPICS).filter(k=>fd['topic-'+k])},cloud?t('dc.rooms.busy'):t('toast.channelsMade'))});
   };
   A['dc-test']=()=>openForm({title:t('action.testSend'),submit:t('action.sendTest'),
     body:select('channel',t('dc.dest'),channelOptions(),'',t('dc.pickChannel'))+`<p class="note">${t('dc.testNote')}</p>`,

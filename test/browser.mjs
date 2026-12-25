@@ -11,7 +11,8 @@ Object.assign(process.env,{PORT:'0',HOST:'127.0.0.1',OFFLINE:'1',DATA_DIR:dir});
 const { start } = await import('../server.mjs');
 let discordHandler,secret='';
 const guildId='111111111111111111',channelId='222222222222222222';
-const outbound=[];
+const outbound=[],created=[];
+let canCreate=false;
 const server = await start({
   discordSecret:{read:()=>secret,save:t=>{secret=t;},forget:()=>{secret='';},env:false},
   discordAdapter:async({onStatus,onInteraction})=>{
@@ -19,7 +20,14 @@ const server = await start({
     onStatus({state:'online',appId:'333333333333333333',botName:'Testbot'});
     return {
       async close(){},
-      inventory:()=>({guildName:'Testserver',roles:[],channels:[{id:channelId,name:'alliantie',public:true}]}),
+      inventory:()=>({guildName:'Testserver',canCreate,roles:[{id:'444444444444444444',name:'Leden',mentionable:true}],channels:[{id:channelId,name:'alliantie',public:true},...created]}),
+      async rooms(plan){
+        return {made:Object.fromEntries(plan.rooms.map(r=>{
+          const id=String(880000000000000000n+BigInt(created.length));
+          created.push({id,name:r.name,category:plan.category,public:plan.everyone});
+          return [r.topic,id];
+        }))};
+      },
       async send(dest,payload){outbound.push({dest,payload});return{id:'999999999999999999'};}
     };
   }
@@ -324,7 +332,31 @@ try {
   await fill(a,'guildId',guildId);
   await fill(a,'token','test-'.repeat(10));
   await submit(a);
-  await a.waitForSelector('[data-act=dc-routes]');
+  await a.waitForSelector('[data-act=dc-rooms]');
+  // Zonder het recht Kanalen beheren: uitleg en de uitnodiging, geen formulier.
+  await click(a,'dc-rooms');
+  assert.match(await a.locator('#dlg-form a').getAttribute('href'),/permissions=19472.*guild_id=111111111111111111/);
+  assert.equal(await a.locator('#dlg-form button[type=submit]').count(),0);
+  if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-rooms-right.png'});
+  await a.click('.dh [data-close]');
+  canCreate=true;
+  await click(a,'dc-refresh');
+  if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-rooms-panel.png'});
+  await a.waitForFunction(()=>!document.querySelector('dialog[open]'));
+  await a.waitForTimeout(300);
+  await click(a,'dc-rooms');
+  assert.equal(await a.locator('#dlg-form [name^=topic-]:checked').count(),9);
+  await a.selectOption('#dc-audience',{label:'Leden'});
+  await a.uncheck('[name=topic-goals]');
+  if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-rooms-form.png'});
+  await submit(a);
+  await a.getByText('#verdediging',{exact:true}).waitFor();
+  assert.equal(created.length,8);assert.ok(created.every(c=>!c.public));
+  // Daarna biedt de knop alleen nog het ontbrekende onderwerp aan.
+  await click(a,'dc-rooms');
+  assert.deepEqual(await a.locator('#dlg-form [name^=topic-]').evaluateAll(els=>els.map(e=>e.name)),['topic-goals']);
+  await a.click('.dh [data-close]');
+  if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-rooms-done.png'});
   await click(a,'dc-routes');
   await a.selectOption('#dc-to-events',channelId);
   assert.ok(await a.isVisible('#dc-public'));

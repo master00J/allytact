@@ -16,6 +16,13 @@ export function reason(e) {
   if (e?.status===400) return 'Discord weigerde de inhoud. Controleer het gekozen kanaal en de invoer.';
   return 'Discord is niet bereikbaar. Controleer de internetverbinding en probeer opnieuw.';
 }
+// Waarom kanalen aanmaken niet lukte.
+export function roomReason(e) {
+  if (e?.code===50013 || e?.code===50001) return 'De bot mist het recht Kanalen beheren. Open de uitnodiging opnieuw en sta het toe.';
+  if (e?.code===30013) return 'Deze Discord-server zit aan het maximum van 500 kanalen. Verwijder er eerst een paar.';
+  if (e?.code===60003) return 'Discord vraagt hier tweestapsverificatie van de eigenaar van de bot. Maak de kanalen zelf en kies ze in het dashboard.';
+  return reason(e);
+}
 function gone(code) { return Object.assign(new Error('Niet beschikbaar'),{code}); }
 const clientOptions=GatewayIntentBits=>({intents:[GatewayIntentBits.Guilds],allowedMentions:{parse:[],repliedUser:false},
   rest:{timeout:12000,retries:1},presence:{status:'online'}});
@@ -28,12 +35,41 @@ function inventoryOf(g,P,ChannelType) {
     if (!g) return {guildName:'',channels:[],roles:[]};
     return {
       guildName:g.name,
+      canCreate:!!g.members.me?.permissions?.has(P.ManageChannels),
       roles:[...g.roles.cache.values()].filter(r=>r.id!==g.id && !r.managed).map(r=>({id:r.id,name:r.name,mentionable:r.mentionable})),
       channels:[...g.channels.cache.values()].filter(canSend).map(c=>({id:c.id,name:c.name,
         category:c.parent?.name || '',public:!!c.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)}))
     };
   };
   return {canSend,inventory};
+}
+// Maak de categorie en de gevraagde kanalen. Alleen de bot schrijft erin; lezen mag de gekozen rol of
+// iedereen. Bestaat een passend kanaal al in de categorie, bijvoorbeeld na een onderbroken poging, dan
+// gebruikt de bot dat. Bij een fout halverwege tellen de kanalen die er al zijn gewoon mee.
+async function createRooms(g,{PermissionFlagsBits:P,ChannelType,OverwriteType},{category,rooms,roleId,everyone}) {
+  const me=g?.members.me;
+  if (!me?.permissions?.has(P.ManageChannels)) throw gone(50013);
+  const {canSend}=inventoryOf(g,P,ChannelType);
+  const sees=(ch,who)=>!!ch.permissionsFor(who)?.has(P.ViewChannel);
+  const fits=ch=>canSend(ch) && sees(ch,g.roles.everyone)===everyone && (everyone || sees(ch,g.roles.cache.get(roleId)));
+  const existing=test=>[...g.channels.cache.values()].find(test);
+  const permissionOverwrites=[
+    {id:g.id,type:OverwriteType.Role,allow:everyone?[P.ViewChannel]:[],deny:everyone?[P.SendMessages]:[P.ViewChannel,P.SendMessages]},
+    ...(everyone?[]:[{id:roleId,type:OverwriteType.Role,allow:[P.ViewChannel],deny:[]}]),
+    {id:me.id,type:OverwriteType.Member,allow:[P.ViewChannel,P.SendMessages,P.EmbedLinks],deny:[]}
+  ];
+  const made={};
+  try {
+    const parent=existing(ch=>ch.type===ChannelType.GuildCategory && ch.name.toLowerCase()===category.toLowerCase()
+      && ch.permissionsFor(me)?.has([P.ViewChannel,P.ManageChannels]))
+      || await g.channels.create({name:category,type:ChannelType.GuildCategory,permissionOverwrites,reason:'Allytact'});
+    for (const {topic,name,about} of rooms) {
+      const room=existing(ch=>ch.parentId===parent.id && ch.name===name && fits(ch))
+        || await g.channels.create({name,type:ChannelType.GuildText,topic:about,parent:parent.id,permissionOverwrites,reason:'Allytact'});
+      made[topic]=room.id;
+    }
+    return {made};
+  } catch(error) { return {made,error}; }
 }
 // Zet een Discord-interactie om naar een eenvoudig verzoek en stuurt het antwoord privé terug.
 async function answer(bot,i,{onInteraction,MessageFlags,Routes,extra={}}) {
@@ -44,7 +80,7 @@ async function answer(bot,i,{onInteraction,MessageFlags,Routes,extra={}}) {
     const focused=data?.options?.find(o=>o.focused);
     const event={
       id:i.id,guildId:i.guildId,userId:i.user.id,name:i.user.username,locale:i.locale,roles:i.member?.roles?.cache?[...i.member.roles.cache.keys()]:i.member?.roles || [],
-      cmd:data?.name,key:i.customId,args:Object.fromEntries((data?.options || []).map(o=>[o.name,o.value])),
+      cmd:data?.name,key:i.customId,values:i.values,args:Object.fromEntries((data?.options || []).map(o=>[o.name,o.value])),
       autocomplete:autocomplete?{field:focused?.name,input:focused?.value}:null,...extra
     };
     const result=await onInteraction(event);
@@ -58,7 +94,7 @@ async function answer(bot,i,{onInteraction,MessageFlags,Routes,extra={}}) {
     else if (i.deferred) await i.editReply({embeds:fallback.embeds}).catch(()=>{});
   }
 }
-const ours=(i,name)=>i.isButton() && i.customId.startsWith('ah:') || (i.isChatInputCommand() || i.isAutocomplete()) && i.commandName===name;
+const ours=(i,name)=>(i.isButton() || i.isRoleSelectMenu?.()) && i.customId.startsWith('ah:') || (i.isChatInputCommand() || i.isAutocomplete()) && i.commandName===name;
 // Eén lid per opt-in. Een vertrek of ingetrokken rol stopt nieuwe berichten.
 async function direct(bot,Routes,guildId,userId,{roleId,active},post) {
   const current=await bot.rest.get(Routes.guildMember(guildId,userId));
@@ -73,7 +109,8 @@ const posting=(bot,Routes)=>(channel,payload,nonce)=>bot.rest.post(Routes.channe
 }});
 
 export async function connect({token,guildId,onStatus,onInteraction,createClient}) {
-  const {Client,GatewayIntentBits,PermissionFlagsBits:P,Events,Routes,ChannelType,MessageFlags}=await import('discord.js');
+  const discord=await import('discord.js');
+  const {Client,GatewayIntentBits,PermissionFlagsBits:P,Events,Routes,ChannelType,MessageFlags}=discord;
   const options=clientOptions(GatewayIntentBits);
   const bot=createClient?createClient(options):new Client(options);
   let closed=false,registering=false,registered=false,registrationError=false;
@@ -116,6 +153,10 @@ export async function connect({token,guildId,onStatus,onInteraction,createClient
   catch(e) { closed=true;await bot.destroy().catch(()=>{});throw e; }
   return {
     inventory,
+    async rooms(plan) {
+      if (closed || !registered) throw gone(10003);
+      return createRooms(guild(),discord,plan);
+    },
     async send(channel,payload,{id,nonce}={}) {
       if (closed || !registered || !canSend(guild()?.channels.cache.get(channel))) throw gone(10003);
       if (id) return bot.rest.patch(Routes.channelMessage(channel,id),{body:payload});
@@ -132,7 +173,8 @@ export async function connect({token,guildId,onStatus,onInteraction,createClient
 // Online versie: één bot voor alle allianties. Het commando staat wereldwijd geregistreerd en werkt
 // alleen in servers. Elke alliantie koppelt haar eigen server; de bot leest geen berichten of ledenlijsten.
 export async function connectAll({token,onInteraction,onGuilds=()=>{},onStatus=()=>{},createClient}) {
-  const {Client,GatewayIntentBits,PermissionFlagsBits:P,Events,Routes,ChannelType,MessageFlags}=await import('discord.js');
+  const discord=await import('discord.js');
+  const {Client,GatewayIntentBits,PermissionFlagsBits:P,Events,Routes,ChannelType,MessageFlags}=discord;
   const bot=createClient?createClient(clientOptions(GatewayIntentBits)):new Client(clientOptions(GatewayIntentBits));
   let closed=false,registered=false;
   const guild=id=>bot.guilds.cache.get(id);
@@ -168,6 +210,10 @@ export async function connectAll({token,onInteraction,onGuilds=()=>{},onStatus=(
     appId:()=>bot.user?.id || '',
     // null als de bot niet (meer) op die server zit.
     inventory:id=>{const g=guild(id);return g && g.available!==false?inventoryOf(g,P,ChannelType).inventory():null;},
+    async rooms(guildId,plan) {
+      if (closed || !guild(guildId)) throw gone(10003);
+      return createRooms(guild(guildId),discord,plan);
+    },
     async send(guildId,channel,payload,{id,nonce}={}) {
       if (closed || !inventoryOf(guild(guildId),P,ChannelType).canSend(guild(guildId)?.channels.cache.get(channel))) throw gone(10003);
       if (id) return bot.rest.patch(Routes.channelMessage(channel,id),{body:payload});

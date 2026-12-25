@@ -13,6 +13,15 @@ export const TOPICS = {
   goals: ['Alliantiebonussen','Donatiedoel, voortgang en resterend bedrag'],
   report: ['Dagbericht','Totalen van leden, kaart en planning']
 };
+// Rechten in de uitnodiging: kanalen bekijken, berichten versturen, links insluiten en kanalen beheren.
+// Het laatste recht gebruikt de bot alleen om op verzoek van de leider kanalen aan te maken.
+export const BOT_PERMISSIONS = '19472';
+export const botInvite = (appId, guildId) => 'https://discord.com/oauth2/authorize?' + new URLSearchParams({
+  client_id: appId, scope: 'bot applications.commands', permissions: BOT_PERMISSIONS,
+  ...(guildId ? { guild_id: guildId, disable_guild_select: 'true' } : {})
+});
+// Zo schrijft Discord een kanaalnaam: kleine letters en streepjes.
+export const channelName = label => label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 90);
 export const COMMANDS = [
   ['koppel', 'Gebruik je Discord-code of vraag met je spelernaam een koppeling aan.'],
   ['overzicht', 'Bekijk het dagbericht en de openstaande acties.'],

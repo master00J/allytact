@@ -1,8 +1,10 @@
 // Oefen de echte discord.js-adapter, zonder in te loggen of berichten te sturen.
 import assert from 'node:assert/strict';
 import { Client,Events,PermissionFlagsBits as P,GatewayIntentBits,ChannelType,MessageFlags,Routes } from 'discord.js';
-import { connect,connectAll } from '../discord/gateway.mjs';
+import { connect,connectAll,roomReason } from '../discord/gateway.mjs';
 import { message } from '../discord/cards.mjs';
+import { planRooms } from '../discord/settings.mjs';
+import { TOPICS,BOT_PERMISSIONS } from '../public/discord-options.js';
 
 const gid='111111111111111111',appId='222222222222222222',roomId='333333333333333333',roleId='444444444444444444',userId='555555555555555555';
 const log=[],events=[],calls=[];
@@ -115,4 +117,102 @@ try {
     console.log('  ok  Online bot: wereldwijd commando, elke server en het recht Server beheren');
   } finally { await all.close(); }
 }
-console.log('\n4 Gateway-tests geslaagd');
+
+// Kanalen aanmaken met een echt serverobject van discord.js; alleen het netwerk is nagebootst.
+{
+  const botRole='777777777777777771',member='777777777777777772',admin='777777777777777773',boss='777777777777777774';
+  const base=P.ViewChannel|P.SendMessages|P.UseApplicationCommands|P.ReadMessageHistory;
+  const posts=[],events3=[];
+  let bot3,ids=800000000000000000n,failAt=Infinity;
+  const all=await connectAll({token:'test-zonder-netwerk',createClient:options=>{
+    bot3=new Client(options);
+    bot3.isReady=()=>true;
+    bot3.login=async()=>{bot3.user={id:appId,username:'Allytact'};bot3.emit(Events.ClientReady,bot3);};
+    bot3.rest.put=async()=>[];
+    bot3.rest.patch=async()=>({});
+    bot3.rest.post=async(path,{body})=>{
+      if (path!==Routes.guildChannels(gid)) return {id:roomId};
+      if (posts.length>=failAt) throw Object.assign(new Error('Maximum number of guild channels reached (500)'),{code:30013,status:400});
+      posts.push(body);
+      return {...body,id:String(++ids),guild_id:gid,position:posts.length};
+    };
+    return bot3;
+  },onInteraction:e=>{events3.push(e);return message('Hoi','Antwoord');}});
+  const role=(id,name,permissions,managed=false)=>({id,name,permissions:String(permissions),managed,mentionable:true,position:1,color:0,hoist:false});
+  const person=(id,...roles)=>({user:{id,username:'u'+id.slice(-1),discriminator:'0',avatar:null},roles,joined_at:new Date().toISOString(),deaf:false,mute:false,flags:0});
+  const join=permissions=>{
+    bot3.guilds.cache.delete(gid);
+    return bot3.guilds._add({id:gid,name:'Wolves HQ',owner_id:boss,channels:[],
+      roles:[role(gid,'@everyone',base),role(roleId,'Leden',0n),role(botRole,'Allytact',permissions,true),role(admin,'Beheer',P.Administrator)],
+      members:[person(appId,botRole),person(member,roleId),person(userId),person(admin,admin)]});
+  };
+  const plan=(body,inv=all.inventory(gid))=>planRooms({routes:{},lang:'nl'},{topics:Object.keys(TOPICS),...body},inv);
+  try {
+    await tick();
+    // De uitnodiging geeft precies de rechten die de bot nodig heeft.
+    assert.equal(BigInt(BOT_PERMISSIONS),P.ViewChannel|P.SendMessages|P.EmbedLinks|P.ManageChannels);
+    join(P.ViewChannel|P.SendMessages|P.EmbedLinks);
+    assert.equal(all.inventory(gid).canCreate,false);
+    assert.throws(()=>plan({roleId}),/Kanalen beheren/);
+    await assert.rejects(all.rooms(gid,{category:'Allytact',rooms:[],roleId,everyone:false}),{code:50013});
+    assert.match(roomReason({code:50013}),/Kanalen beheren/);
+    assert.equal(posts.length,0,'zonder recht geen enkel verzoek aan Discord');
+
+    let g=join(BigInt(BOT_PERMISSIONS));
+    assert.ok(all.inventory(gid).canCreate);
+    assert.throws(()=>plan({}),/wie de nieuwe kanalen/);
+    assert.throws(()=>plan({roleId:botRole}),/wie de nieuwe kanalen/,'een botrol is geen doelgroep');
+    const {made,error}=await all.rooms(gid,plan({roleId}));
+    assert.equal(error,undefined);
+    assert.deepEqual(Object.keys(made),Object.keys(TOPICS));
+    assert.deepEqual(posts.map(p=>p.name),['Allytact','prikbord','groepstaken','agenda','stemmingen','verdediging','operaties','grondstoffen','alliantiebonussen','dagbericht']);
+    const category=g.channels.cache.find(ch=>ch.type===ChannelType.GuildCategory);
+    const can=(ch,id,flag)=>ch.permissionsFor(g.members.cache.get(id)).has(flag);
+    for (const id of Object.values(made)) {
+      const ch=g.channels.cache.get(id);
+      assert.equal(ch.parentId,category.id);assert.ok(ch.topic);
+      assert.ok(can(ch,appId,[P.ViewChannel,P.SendMessages,P.EmbedLinks]),'de bot schrijft');
+      assert.ok(can(ch,member,P.ViewChannel) && !can(ch,member,P.SendMessages),'de gekozen rol leest alleen');
+      assert.ok(can(ch,member,P.UseApplicationCommands),'commando’s blijven werken');
+      assert.ok(!can(ch,userId,P.ViewChannel),'anderen zien niets');
+    }
+    // Discord staat alleen rechten toe die de bot zelf heeft; Rollen beheren is niet nodig.
+    for (const o of posts.flatMap(p=>p.permission_overwrites)) assert.equal((BigInt(o.allow)|BigInt(o.deny)) & ~(BigInt(BOT_PERMISSIONS)|base),0n);
+    const inv=all.inventory(gid);
+    assert.equal(inv.channels.length,9);assert.ok(inv.channels.every(ch=>!ch.public && ch.category==='Allytact'));
+
+    // Nog een keer, bijvoorbeeld na een herstart voor het opslaan: dezelfde kanalen, niets dubbel.
+    const n=posts.length;
+    assert.deepEqual((await all.rooms(gid,plan({roleId}))).made,made);
+    assert.equal(posts.length,n);
+    // Voor iedereen: eigen, openbare kanalen. De besloten kanalen blijven besloten.
+    const open=await all.rooms(gid,plan({everyone:true,topics:['defense']}));
+    assert.notEqual(open.made.defense,made.defense);
+    assert.equal(all.inventory(gid).channels.find(ch=>ch.id===open.made.defense).public,true);
+    assert.ok(!can(g.channels.cache.get(open.made.defense),userId,P.SendMessages));
+
+    // Halverwege vol: wat er al staat telt mee, en een nieuwe poging maakt alleen de rest.
+    g=join(BigInt(BOT_PERMISSIONS));posts.length=0;failAt=4;
+    const half=await all.rooms(gid,plan({roleId}));
+    assert.equal(Object.keys(half.made).length,3);assert.match(roomReason(half.error),/500 kanalen/);
+    failAt=Infinity;
+    const rest=await all.rooms(gid,plan({roleId}));
+    assert.equal(Object.keys(rest.made).length,9);assert.equal(posts.length,10);
+    assert.equal(rest.made.announcements,half.made.announcements);
+
+    // Het keuzemenu voor een rol komt als gewone keuze bij de bot binnen.
+    bot3.emit(Events.InteractionCreate,{id:'666666666666666668',user:{bot:false,id:userId,username:'Gebruiker'},guildId:gid,applicationId:appId,token:'dummy',
+      member:{roles:{cache:new Map()}},memberPermissions:{has:()=>true},isButton:()=>false,isRoleSelectMenu:()=>true,isAutocomplete:()=>false,isChatInputCommand:()=>false,
+      customId:'ah:kanalen:rol',values:[roleId],deferReply:async()=>{}});
+    await tick();
+    assert.deepEqual([events3[0].key,events3[0].values,events3[0].manage],['ah:kanalen:rol',[roleId],true]);
+    console.log('  ok  Kanalen aanmaken: rechten per rol, geen dubbele kanalen en verder na een fout');
+  } finally { await all.close(); }
+}
+// Elke taal geeft per onderwerp een eigen, geldige kanaalnaam.
+for (const lang of ['nl','en','de','it','es']) {
+  const {rooms}=planRooms({routes:{},lang},{topics:Object.keys(TOPICS),everyone:true},{canCreate:true,channels:[],roles:[]});
+  assert.equal(new Set(rooms.map(r=>r.name)).size,9,lang);
+  for (const r of rooms) { assert.match(r.name,/^[\p{Ll}\p{N}]+(-[\p{Ll}\p{N}]+)*$/u);assert.ok(r.about.length<=1024); }
+}
+console.log('\n5 Gateway-tests geslaagd');

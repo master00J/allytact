@@ -202,6 +202,10 @@ try {
   await page.click('[data-act=coal-invite]');
   await page.waitForSelector('.coal-invite code');
   assert.match(await page.innerText('.coal-invite code'),/^[A-F0-9]{24}$/);
+  // Weigert de browser het klembord, dan toont de site de code in een venster. Dat komt net na de code zelf.
+  await page.waitForFunction(()=>document.getElementById('dlg').open || /Code gekopieerd/.test(document.getElementById('toasts').textContent));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>!document.querySelector('dialog[open]'));
   await page.click('#tabs a[href="#verdediging"]');
   await page.waitForSelector('.coal-call');
   assert.match(await page.innerText('.call:not(.coal-call)'),/Cassia/,'partner help in our own call');

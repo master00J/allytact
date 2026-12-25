@@ -2,11 +2,11 @@ import { log,requireThat,validId } from '../domain.mjs';
 import { TOPICS } from '../public/discord-options.js';
 import { viewOf,clean,message } from './cards.mjs';
 import { deliveries } from './plan.mjs';
-import { connect,reason,snowflake } from './gateway.mjs';
+import { connect,reason,roomReason,snowflake } from './gateway.mjs';
 import { secretStore } from './secret.mjs';
 import { say } from './text.mjs';
 import { fresh,pinCode,denied,replyLang as langOf,canUse as allowed,respond } from './respond.mjs';
-import { saveRoutes,review,outgoing } from './settings.mjs';
+import { saveRoutes,planRooms,adoptRooms,review,outgoing } from './settings.mjs';
 import { translateServer } from '../public/server-text.js';
 
 const leader=me=>requireThat(me?.approved && me.role==='leider','Dit kan alleen de leider beheren.',403);
@@ -230,6 +230,20 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
       failed.clear();
       changed(me.name,'Discord-kanalen bijgewerkt');
       wake();
+      return summary(me);
+    }
+    if (body.action==='channels') {
+      const plan=planRooms(c,body,inv),ver=version;
+      requireThat(plan.rooms.length,'Alle gekozen onderwerpen hebben al een kanaal.',409);
+      let result;
+      try { result=await api.rooms(plan); }
+      catch(e) { requireThat(false,roomReason(e),502); }
+      requireThat(version===ver,'De verbinding is gewijzigd. Controleer Discord.');
+      adoptRooms(c,result.made,plan,now());
+      failed.clear();
+      if (Object.keys(result.made).length) changed(me.name,'Discord-kanalen aangemaakt');
+      wake();
+      if (result.error) requireThat(false,roomReason(result.error),502);
       return summary(me);
     }
     if (body.action==='retry') {

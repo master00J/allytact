@@ -22,7 +22,8 @@ const M={id:'member',role:'lid',name:'Lid',approved:true,villages:[{x:-1,y:0,nam
 const db={docs:{members:{leader:{v:1,data:L},member:{v:1,data:M}},settings:{alliance:{data:{name:'Test',tzOffset:60,worldSpeed:1}}}},rev:0,activity:[],auth:{},secret:{}};
 const op=(col,id,data)=>({op:'set',col,id,data}),patch=(col,id,data)=>({op:'merge',col,id,data});
 const write=(...ops)=>applyOps(db,L,ops);
-let handler,connected=false,forbidden=false,blocked=false,roomPublic=false;
+let handler,connected=false,forbidden=false,blocked=false,roomPublic=false,canCreate=true,roomError=null;
+const created=[];
 const fake=async({onStatus,onInteraction,token:t,guildId:g})=>{
   assert.equal(t,token);
   assert.equal(g,guildId);
@@ -30,7 +31,15 @@ const fake=async({onStatus,onInteraction,token:t,guildId:g})=>{
   handler=onInteraction;
   onStatus({state:'online',appId:'777777777777777777',botName:'HQ',detail:'Verbonden'});
   return {
-    inventory:()=>({guildName:'Test',channels:[{id:channel,name:'intern',public:roomPublic},{id:publicRoom,name:'openbaar',public:true}],roles:[{id:role,name:'Team',mentionable:true}]}),
+    async rooms(plan){
+      const made={};
+      for (const r of plan.rooms.slice(0,roomError?1:9)) {
+        const id=String(880000000000000000n+BigInt(created.length));
+        created.push({id,name:r.name,category:plan.category,public:plan.everyone});made[r.topic]=id;
+      }
+      return {made,error:roomError};
+    },
+    inventory:()=>({guildName:'Test',canCreate,channels:[{id:channel,name:'intern',public:roomPublic},{id:publicRoom,name:'openbaar',public:true},...created],roles:[{id:role,name:'Team',mentionable:true}]}),
     async send(dest,payload,opts){
       if (forbidden) throw Object.assign(new Error('geheim '+token),{status:403});
       const id=opts.id || String(300000000000000000n+BigInt(sent.length));
@@ -245,6 +254,24 @@ try {
     await request(L,'routes',route);
     await service.pump();
     assert.equal(sent.length,before+1);
+  });
+  await test('de bot maakt zelf kanalen voor onderwerpen zonder kanaal en laat eigen keuzes staan',async()=>{
+    const {defense,ops,...rest}=route.channelsByTopic;
+    await request(L,'routes',{...route,pingRole:'',channelsByTopic:rest});
+    const all={topics:Object.keys(route.channelsByTopic),roleId:role};
+    await assert.rejects(request(M,'channels',all),{status:403});
+    await assert.rejects(request(L,'channels',{topics:all.topics}),/wie de nieuwe kanalen/);
+    canCreate=false;
+    await assert.rejects(request(L,'channels',all),/Kanalen beheren/);
+    canCreate=true;roomError=Object.assign(new Error('geheim '+token),{code:50013,status:403});
+    await assert.rejects(request(L,'channels',all),e=>/Kanalen beheren/.test(e.message) && !e.message.includes(token));
+    assert.equal((await request(L)).channelsByTopic.defense,created[0].id,'het eerste kanaal blijft gekoppeld');
+    roomError=null;
+    const s=await request(L,'channels',all);
+    assert.deepEqual(created.map(c=>c.name),['verdediging','operaties']);
+    assert.equal(s.channelsByTopic.ops,created[1].id);assert.equal(s.channelsByTopic.tasks,channel);
+    await assert.rejects(request(L,'channels',all),{status:409});
+    await request(L,'routes',route);
   });
   await test('aanvragen bieden geen toegang zonder identiteitscontrole en een passend beheerprofiel',async()=>{
     const user={userId:'998877665544332211'};

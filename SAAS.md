@@ -124,7 +124,8 @@ Voer in de SQL Editor [de Discord-migratie](supabase/migrations/20261215120000_d
 1. Maak in de [Discord Developer Portal](https://discord.com/developers/applications) een applicatie **Allytact**. Gebruik een aparte applicatie voor tests.
 2. Open **Bot**. Maak een token via **Reset Token** en bewaar het in een wachtwoordmanager. Laat de drie Privileged Gateway Intents uit. Laat **Public Bot** aan, zodat leiders de bot aan hun eigen server kunnen toevoegen, en **Requires OAuth2 Code Grant** uit.
 3. Open **Installation**. Zet **Guild Install** aan; User Install is niet nodig. Laat het veld **Interactions Endpoint URL** onder General Information leeg: de bot ontvangt commando's via de [Discord Gateway](https://docs.discord.com/developers/events/gateway).
-4. Kopieer het **Application ID** onder General Information. Zet het in Vercel als `DISCORD_APP_ID` en deploy opnieuw. Daarna verschijnt het tabblad Discord in het online dashboard. Het dashboard maakt zelf de uitnodiging met de rechten Kanalen bekijken, Berichten versturen en Links insluiten.
+4. Kopieer het **Application ID** onder General Information. Zet het in Vercel als `DISCORD_APP_ID` en deploy opnieuw. Daarna verschijnt het tabblad Discord in het online dashboard. Het dashboard maakt zelf de uitnodiging met de rechten Kanalen bekijken, Kanalen beheren, Berichten versturen en Links insluiten.
+5. Zet tweestapsverificatie aan op het Discord-account dat eigenaar is van de applicatie. Servers die tweestapsverificatie eisen voor beheer, laten de bot anders [geen kanalen aanmaken](https://docs.discord.com/developers/topics/permissions).
 
 Discord laat een niet-geverifieerde bot op maximaal 100 servers toe. Vraag de verificatie aan in de Developer Portal zodra je richting die grens gaat.
 
@@ -145,7 +146,11 @@ Gebruik Node.js 24, bij Pterodactyl een Node.js-egg met een Node 24-image. Zet d
 
 ### Een alliantie koppelt Discord
 
-De leider kiest in het dashboard **Discord → Bot toevoegen aan Discord** en daarna **Servercode maken**. Iemand met het recht **Server beheren** gebruikt in Discord `/alliantie koppel` (Engels: `/alliance link`) met die code. Een servercode werkt één keer en 30 minuten. De database bewaart alleen een vingerafdruk van servercodes en persoonlijke codes. Een Discord-server hoort bij één alliantie en een alliantie bij één server. Daarna kiest de leider de kanalen en maken leden hun eigen Discord-code, zoals in de [lokale versie](README.md#discord-instellen).
+De leider kiest in het dashboard **Discord → Bot toevoegen aan Discord** en daarna **Servercode maken**. Iemand met het recht **Server beheren** gebruikt in Discord `/alliantie koppel` (Engels: `/alliance link`) met die code. Een servercode werkt één keer en 30 minuten. De database bewaart alleen een vingerafdruk van servercodes en persoonlijke codes. Een Discord-server hoort bij één alliantie en een alliantie bij één server. Leden maken daarna hun eigen Discord-code, zoals in de [lokale versie](README.md#discord-instellen).
+
+Direct na het koppelen vraagt de bot in Discord wie de meldingen mag lezen: een rol of iedereen op de server. Na die keuze maakt hij de categorie **Allytact** met een kanaal per onderwerp, in de taal van de bot, en zet hij de meldingen aan. Alleen wie de server koppelde, kan dit in Discord kiezen, en alleen in het eerste halfuur. In het dashboard kan de leider hetzelfde via **Discord → Kanalen laten aanmaken**, ook voor een deel van de onderwerpen of voor een kanaal dat later is verwijderd. Onderwerpen met een bereikbaar kanaal blijven zoals ze zijn. Eigen kanalen toewijzen kan nog steeds via **Kanalen instellen**.
+
+De bot geeft de rechten mee bij het aanmaken en wijzigt ze daarna niet; daarvoor zou hij het zwaardere recht Rollen beheren nodig hebben. Een server die de bot al had voor deze functie, mist het recht Kanalen beheren. Het dashboard toont dan een link om de uitnodiging opnieuw te openen; de koppeling en de instellingen blijven bestaan. Werk bij een update eerst de bot bij en daarna de website.
 
 De bot kijkt elke vijf seconden welke allianties zijn gewijzigd en verstuurt dan de meldingen. Een testbericht of direct gedeeld onderwerp uit het dashboard komt in een wachtrij die de bot binnen enkele seconden afhandelt. De bot geeft elke minuut een teken van leven. Na 2,5 minuut zonder teken toont het dashboard dat de bot even niet bereikbaar is. Zonder actief abonnement verstuurt de bot niets en verwijst hij naar Mijn account. Met **Koppeling wissen** maakt de leider de server weer vrij; de bot zelf verwijdert hij via Discord.
 

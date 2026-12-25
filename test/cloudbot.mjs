@@ -65,14 +65,27 @@ store.teams.set(B,alliance(B,'owner-b','Bears'));
 let now=Date.now();
 const sent=[],direct=[];
 const inventories=new Map([[GUILD,{guildName:'Wolves HQ',channels:[{id:ROOM,name:'planning',category:'',public:false},{id:OPEN,name:'algemeen',category:'',public:true}],roles:[{id:ROLE,name:'Leden',mentionable:true}]}],
-  [OTHER_GUILD,{guildName:'Ander',channels:[],roles:[]}]]);
-let handler=null,blockDm=false;
+  [OTHER_GUILD,{guildName:'Bears HQ',canCreate:true,channels:[],roles:[{id:ROLE,name:'Beren',mentionable:true}]}]]);
+let handler=null,blockDm=false,roomSeq=750000000000000000n,roomLimit=Infinity,roomGate=null;
+const roomCalls=[];
 const adapter=async({onInteraction,onStatus})=>{
   handler=onInteraction;
   onStatus({state:'online',botName:'Allytact',appId:APP});
   return {
     ready:()=>true,botName:()=>'Allytact',appId:()=>APP,
     inventory:id=>copy(inventories.get(id) || null),
+    async rooms(guildId,plan) {
+      roomCalls.push(plan);
+      await roomGate;
+      const inv=inventories.get(guildId),made={};
+      for (const r of plan.rooms) {
+        if (Object.keys(made).length>=roomLimit) return {made,error:Object.assign(new Error('Maximum number of guild channels reached (500)'),{code:30013,status:400})};
+        const id=String(++roomSeq);
+        inv.channels.push({id,name:r.name,category:plan.category,public:plan.everyone});
+        made[r.topic]=id;
+      }
+      return {made};
+    },
     async send(guildId,channel,payload,opts={}) {
       if (!inventories.get(guildId)?.channels.some(c=>c.id===channel)) throw Object.assign(new Error('weg'),{code:10003});
       const id=opts.id || String(900000000000000000n+BigInt(sent.length));
@@ -110,7 +123,7 @@ try {
   await test('zonder app-ID is Discord online uit, en alleen de leider maakt een servercode',async()=>{
     await assert.rejects(discordApi(null,await store.load(A),leaderOf(A),null,{},{store,now}),{status:503});
     assert.equal((await dash(A,leaderOf(A))).state,'koppelen');
-    assert.match((await dash(A,leaderOf(A))).invite,/client_id=700000000000000001.*permissions=19456/);
+    assert.match((await dash(A,leaderOf(A))).invite,/client_id=700000000000000001.*permissions=19472/);
     assert.equal((await dash(A,memberOf(A))).invite,undefined);
     await assert.rejects(dash(A,memberOf(A),{action:'server'}),{status:403});
     await assert.rejects(dash(A,memberOf(A),{action:'code'}),/Koppel eerst/);
@@ -272,6 +285,100 @@ try {
     assert.match(text(await ev('taken')),/nog niet aan een alliantie gekoppeld/);
     assert.equal((await dash(A,leaderOf(A))).state,'koppelen');
     assert.equal(store.teams.get(A).state.discord.links && Object.keys(store.teams.get(A).state.discord.links).length,0);
+  });
+  const bears=()=>store.teams.get(B).state.discord;
+  const link=async()=>ev('koppel',{code:(await dash(B,leaderOf(B),{action:'server'})).code},{manage:true,userId:ADMIN,guildId:OTHER_GUILD,locale:'de'});
+  const pick=(extra={})=>ev(undefined,{},{key:'ah:kanalen:rol',values:[ROLE],manage:true,userId:ADMIN,guildId:OTHER_GUILD,locale:'de',...extra});
+  await test('na het koppelen kiest dezelfde persoon een rol en maakt de bot alle kanalen',async()=>{
+    // Een bot die nog met de oude rechten op de server zit: uitleg en een knop om het recht te geven.
+    inventories.get(OTHER_GUILD).canCreate=false;
+    const reply=await link();
+    const [menu,buttons]=reply.components.map(r=>r.components);
+    assert.deepEqual([menu[0].type,menu[0].custom_id],[6,'ah:kanalen:rol']);
+    assert.match(text(reply),/Kanäle verwalten/);
+    assert.match(buttons[1].url,/permissions=19472.*guild_id=710000000000000002/);
+    assert.match(text(await pick()),/fehlt das Recht Kanäle verwalten/);
+    assert.equal(roomCalls.length,0);
+    inventories.get(OTHER_GUILD).canCreate=true;
+    assert.match(text(await pick({userId:UID2})),/abgelaufen/,'niemand anders kiest wie de kanalen ziet');
+    assert.match(text(await pick({manage:false})),/abgelaufen/);
+    assert.equal(roomCalls.length,0);
+    // Twee keer snel klikken geeft geen dubbele kanalen.
+    const [done]=await Promise.all([pick(),pick()]);
+    assert.equal(title(done),'Die Kanäle sind bereit');
+    const inv=inventories.get(OTHER_GUILD);
+    assert.equal(inv.channels.length,9);
+    assert.ok(inv.channels.some(c=>c.name==='verteidigung') && inv.channels.every(c=>!c.public && c.category==='Allytact'));
+    assert.equal(Object.keys(bears().routes).length,9);
+    assert.match(text(done),new RegExp('<#'+bears().routes.defense.channel+'> · Verteidigung'));
+    assert.equal(bears().setup,undefined);
+    assert.match(text(await pick()),/abgelaufen/,'de keuze geldt één keer');
+    assert.equal(store.teams.get(B).state.activity[0].action,'Discord-kanalen aangemaakt');
+  });
+  await test('nieuwe meldingen komen meteen in de aangemaakte kanalen',async()=>{
+    now+=1000;
+    await write(B,[{op:'set',col:'announcements',id:'hallo',data:{title:'Hallo beren',body:'Welkom'}}]);
+    await bot.tick();
+    const card=sent.findLast(s=>title(s.payload)==='Hallo beren');
+    assert.equal(card.channel,bears().routes.announcements.channel);
+    assert.equal((await dash(B,leaderOf(B))).unsent,0);
+  });
+  await test('het dashboard laat een verdwenen kanaal opnieuw maken, zonder andere allianties op te houden',async()=>{
+    const inv=inventories.get(OTHER_GUILD),old=bears().routes.defense.channel,other=bears().routes.ops.channel;
+    inv.channels=inv.channels.filter(c=>c.id!==old);
+    await bot.tick();
+    const ask={action:'channels',topics:['defense','ops'],roleId:ROLE};
+    await assert.rejects(dash(B,memberOf(B),ask),{status:403});
+    await assert.rejects(dash(B,leaderOf(B),{...ask,roleId:''}),/wie de nieuwe kanalen/);
+    await assert.rejects(dash(B,leaderOf(B),{...ask,topics:[]}),/minstens één/);
+    await assert.rejects(dash(B,leaderOf(B),{...ask,topics:['ops']}),/al een kanaal/);
+    let open;
+    roomGate=new Promise(r=>{open=r;});
+    assert.equal((await dash(B,leaderOf(B),ask)).making,true);
+    await assert.rejects(dash(B,leaderOf(B),ask),{status:409});
+    const calls=roomCalls.length;
+    await bot.tick();await bot.tick();
+    assert.equal(roomCalls.length,calls+1,'een trage Discord houdt de ronde niet op en start niets dubbel');
+    assert.deepEqual(roomCalls.at(-1).rooms.map(r=>r.topic),['defense']);
+    open();roomGate=null;
+    await bot.settled();
+    assert.notEqual(bears().routes.defense.channel,old);
+    assert.equal(bears().routes.ops.channel,other,'een werkend kanaal blijft');
+    assert.equal((await dash(B,leaderOf(B))).making,false);
+    assert.equal(bears().outbox,undefined);
+  });
+  await test('stopt Discord halverwege, dan blijft de rest staan en volgt een duidelijke melding',async()=>{
+    const inv=inventories.get(OTHER_GUILD);
+    // Terug naar de echte klok: die bepaalt het tijdstip van nieuwe aankondigingen.
+    now=Date.now();
+    inv.channels=[];
+    await bot.tick();
+    roomLimit=3;
+    const ask={action:'channels',topics:Object.keys(bears().routes),everyone:true,lang:'en'};
+    await dash(B,leaderOf(B),ask);
+    await bot.tick();await bot.settled();await bot.tick();
+    assert.equal(inv.channels.length,3);
+    const lead=await dash(B,leaderOf(B));
+    assert.match(lead.error,/500 kanalen|onbereikbaar/);assert.equal(lead.making,false);
+    roomLimit=Infinity;
+    await dash(B,leaderOf(B),ask);
+    await bot.tick();await bot.settled();
+    assert.equal(inv.channels.length,9);assert.equal(new Set(inv.channels.map(c=>c.name)).size,9);
+    assert.ok(inv.channels.every(c=>c.public) && Object.values(bears().routes).every(r=>r.publicOK));
+    assert.equal(bears().lang,'en');
+    await write(B,[{op:'set',col:'announcements',id:'later',data:{title:'Na herstel',body:'...'}}]);
+    now=Date.now();
+    await bot.tick();
+    assert.ok(sent.some(s=>title(s.payload)==='Na herstel'));
+  });
+  await test('een aanvraag overleeft een herstart van de bot',async()=>{
+    const inv=inventories.get(OTHER_GUILD);
+    inv.channels=inv.channels.filter(c=>c.id!==bears().routes.polls.channel);
+    await bot.tick();
+    await dash(B,leaderOf(B),{action:'channels',topics:['polls'],everyone:true});
+    await bot.stop();bot=make();await bot.start();await bot.tick();await bot.settled();
+    assert.ok(inv.channels.some(c=>c.id===bears().routes.polls.channel));
+    assert.equal(inv.channels.length,9);
   });
   console.log('\n'+passed+' tests van de online bot geslaagd');
 } finally {

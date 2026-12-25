@@ -3,10 +3,10 @@
 // versturen, zoals een testbericht, komt in een wachtrij die de bot binnen enkele seconden afhandelt.
 import { createHash,randomBytes } from 'node:crypto';
 import { log,requireThat,validId } from '../domain.mjs';
-import { TOPICS } from '../public/discord-options.js';
+import { TOPICS,botInvite } from '../public/discord-options.js';
 import { viewOf } from '../discord/cards.mjs';
 import { fresh,pinCode } from '../discord/respond.mjs';
-import { saveRoutes,review,outgoing } from '../discord/settings.mjs';
+import { saveRoutes,planRooms,review,outgoing } from '../discord/settings.mjs';
 import { accountMember } from './workspace.mjs';
 import { requireAccess } from './db.mjs';
 import { discordStore } from './discord-store.mjs';
@@ -37,9 +37,7 @@ export function tidy(state,now,dry=false) {
   return dirty;
 }
 
-export const inviteUrl=(appId,guildId)=>'https://discord.com/oauth2/authorize?'+new URLSearchParams({
-  client_id:appId,scope:'bot applications.commands',permissions:'19456',...(guildId?{guild_id:guildId,disable_guild_select:'true'}:{})
-});
+const making=c=>(c.outbox || []).some(i=>i.action==='channels');
 
 function summary(state,me,c,row,env,now) {
   const linked=!!row && row.guild_id===c.guildId;
@@ -53,7 +51,8 @@ function summary(state,me,c,row,env,now) {
     self:own?{name:own.name,dm:!!own.dm,warning:own.warning}:null};
   if (me.role!=='leider') return base;
   return {...base,guildName:inv.guildName || '',channels:inv.channels || [],roles:inv.roles || [],detail:DETAIL[name],
-    botName:st.botName || '',appId:env.DISCORD_APP_ID,invite:inviteUrl(env.DISCORD_APP_ID,linked?row.guild_id:''),
+    botName:st.botName || '',appId:env.DISCORD_APP_ID,invite:botInvite(env.DISCORD_APP_ID,linked?row.guild_id:''),
+    canCreate:!!inv.canCreate,making:making(c),
     guildId:linked?row.guild_id:'',roleId:c.roleId,pingRole:c.pingRole,digest:c.digest,reminders:!!c.reminders,
     channelsByTopic:Object.fromEntries(Object.entries(c.routes || {}).map(([k,r])=>[k,r.channel])),
     lastSent:st.lastSent || 0,allowRequests:!!c.allowRequests,
@@ -154,6 +153,16 @@ export async function discordApi(db,team,userId,body,env,{store=discordStore(db)
     saveRoutes(c,body,inv,now);
     queue({action:'retry'});
     await save('Discord-kanalen bijgewerkt');
+    return show();
+  }
+  if (body.action==='channels') {
+    requireThat(c.enabled,'Discord is gepauzeerd.');
+    requireThat(!making(c),'Er loopt nog een Discord-actie. Probeer zo opnieuw.',409);
+    // Controleer nu; de bot controleert opnieuw vlak voor het aanmaken.
+    const {everyone,roleId,lang,rooms}=planRooms(c,body,inv);
+    requireThat(rooms.length,'Alle gekozen onderwerpen hebben al een kanaal.',409);
+    queue({action:'channels',topics:rooms.map(r=>r.topic),everyone,roleId,lang,by:me.name});
+    await save();
     return show();
   }
   if (body.action==='retry') {

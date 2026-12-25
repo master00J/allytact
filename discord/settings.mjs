@@ -1,11 +1,15 @@
 // Instellingen die de leider in het dashboard beheert. Lokaal en online gelden dezelfde controles.
 import { requireThat,validId } from '../domain.mjs';
-import { TOPICS } from '../public/discord-options.js';
+import { TOPICS,channelName } from '../public/discord-options.js';
 import { message,signature } from './cards.mjs';
 import { shareable } from './plan.mjs';
-import { BOT_LANGS } from './text.mjs';
+import { BOT_LANGS,say } from './text.mjs';
 
 const find=(list,id)=>id && list?.find(x=>x.id===id);
+// Een kaart in een ander kanaal wordt opnieuw geplaatst, niet in het oude kanaal bijgewerkt.
+function forgetCards(c,topic) {
+  for (const key of Object.keys(c.receipts || {})) if (key.startsWith(topic+':') || key.startsWith('remind:'+topic+':')) delete c.receipts[key];
+}
 
 // Kanalen per onderwerp, rollen, tijden en taal. inv is de lijst kanalen en rollen die de bot kan gebruiken.
 export function saveRoutes(c,body,inv,now) {
@@ -23,13 +27,32 @@ export function saveRoutes(c,body,inv,now) {
   requireThat(!body.pingRole || routes.defense && find(inv.roles,body.pingRole)?.mentionable,'Kies een vermeldbare rol en een verdedigingskanaal.');
   requireThat([1,5,10,15,30,60].includes(body.minutes) && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.digest),'Kies een geldige tijd en waarschuwingstermijn.');
   requireThat(!body.lang || BOT_LANGS.includes(body.lang),'Kies een taal voor de bot.');
-  // Een kaart in een ander kanaal wordt opnieuw geplaatst, niet in het oude kanaal bijgewerkt.
-  if (c.receipts) for (const [k,old] of Object.entries(c.routes)) {
-    if (old.channel===routes[k]?.channel) continue;
-    for (const key of Object.keys(c.receipts)) if (key.startsWith(k+':') || key.startsWith('remind:'+k+':')) delete c.receipts[key];
-  }
+  for (const [k,old] of Object.entries(c.routes)) if (old.channel!==routes[k]?.channel) forgetCards(c,k);
   Object.assign(c,{routes,lang:body.lang || c.lang || 'nl',roleId:body.roleId || '',pingRole:body.pingRole || '',minutes:body.minutes,digest:body.digest,
     reminders:!!body.reminders,chat:body.chat===true,allowRequests:body.allowRequests===true});
+}
+
+// Kanalen die de bot zelf aanmaakt: één categorie met een kanaal per onderwerp. Onderwerpen die al een
+// bereikbaar kanaal hebben, blijven zoals ze zijn. De bot kan rechten alleen bij het aanmaken meegeven,
+// dus de leider kiest vooraf wie de kanalen ziet.
+export function planRooms(c,body,inv) {
+  const everyone=body.everyone===true,lang=body.lang || c.lang || 'nl';
+  const topics=Object.keys(TOPICS).filter(k=>Array.isArray(body.topics) && body.topics.includes(k));
+  requireThat(topics.length,'Kies minstens één onderwerp.');
+  requireThat(BOT_LANGS.includes(lang),'Kies een taal voor de bot.');
+  requireThat(everyone || find(inv?.roles,body.roleId),'Kies wie de nieuwe kanalen mag zien.');
+  requireThat(inv.canCreate,'De bot mist het recht Kanalen beheren. Open de uitnodiging opnieuw en sta het toe.');
+  return {category:'Allytact',everyone,roleId:everyone?'':body.roleId,lang,
+    rooms:topics.filter(k=>!find(inv.channels,c.routes[k]?.channel))
+      .map(k=>({topic:k,name:channelName(say(lang,'dc.topic.'+k)),about:say(lang,'dc.topic.'+k+'.p')}))};
+}
+// Zet de meldingen aan voor de aangemaakte kanalen. made: onderwerp → kanaal-ID.
+export function adoptRooms(c,made,{everyone,lang},now) {
+  for (const [k,channel] of Object.entries(made)) {
+    if (c.routes[k]?.channel!==channel) forgetCards(c,k);
+    c.routes[k]={channel,since:now,publicOK:everyone};
+  }
+  c.lang=lang;
 }
 
 // Een koppelaanvraag met spelernaam goedkeuren of weigeren. people: goedgekeurde leden met id.

@@ -4,28 +4,30 @@
 import { log,requireThat } from '../domain.mjs';
 import { hasAccess } from '../cloud/db.mjs';
 import { hash,tidy } from '../cloud/discord.mjs';
-import { TOPICS } from '../public/discord-options.js';
+import { TOPICS,botInvite } from '../public/discord-options.js';
 import { translateServer } from '../public/server-text.js';
 import { viewOf,clean,message } from './cards.mjs';
 import { help } from './commands.mjs';
 import { deliveries,topicOf } from './plan.mjs';
 import { partnerCalls } from '../cloud/coalition.mjs';
-import { connectAll,reason,snowflake } from './gateway.mjs';
+import { connectAll,reason,roomReason,snowflake } from './gateway.mjs';
 import { fresh,replyLang,canUse,respond } from './respond.mjs';
-import { outgoing } from './settings.mjs';
+import { outgoing,planRooms,adoptRooms } from './settings.mjs';
 import { say,botLang,cmd } from './text.mjs';
 
 // Servercode uit het dashboard: alliantie-ID, punt, geheime sleutel.
 export const SERVER_CODE=/^([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-F0-9]{24})$/i;
+// Knoppen waarmee wie de server net koppelde, kiest wie de nieuwe kanalen ziet.
+const ROOMS='ah:kanalen:';
 const codesIn=state=>({
   get:pin=>state.secret?.discordCodes?.[hash(pin)],
   delete:pin=>{ if (state.secret?.discordCodes) delete state.secret.discordCodes[hash(pin)]; }
 });
 const entry=(guildId,allianceId,row={})=>({guildId,allianceId,team:null,receipts:row.receipts || {},failed:new Map(),
-  lastSent:row.status?.lastSent || 0,problem:'',shown:'',unsaved:false});
+  lastSent:row.status?.lastSent || 0,problem:'',shown:'',unsaved:false,busy:new Set()});
 
 export function createBot({store,token,adapter=connectAll,now=Date.now,logger=console,every=5000}) {
-  const guilds=new Map(),interactions=new Map(),limited=new Map(),maps=new Map(),coalitions=new Map();
+  const guilds=new Map(),interactions=new Map(),limited=new Map(),maps=new Map(),coalitions=new Map(),making=new Map();
   let api=null,timer=null,running=null,stopped=false,linksAt=0,beatAt=0;
 
   // De dagkaart uit de database; het dashboard haalt hem op bij Travian.
@@ -86,6 +88,59 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     }
     requireThat(false,'Iemand heeft net iets gewijzigd. Controleer de nieuwe gegevens en probeer opnieuw.',409);
   }
+  const unqueue=(g,ids)=>mutate(g,state=>{
+    const list=state.discord?.outbox;
+    if (!list?.some(i=>ids.has(i.id))) return {};
+    state.discord.outbox=list.filter(i=>!ids.has(i.id));
+    if (!state.discord.outbox.length) delete state.discord.outbox;
+    return {dirty:true};
+  });
+  // Kanalen aanmaken. Per server één aanvraag tegelijk, zodat dubbel klikken geen dubbele kanalen geeft.
+  function rooms(g,body) {
+    const job=(making.get(g.guildId) || Promise.resolve()).then(()=>makeRooms(g,body));
+    const settled=job.then(()=>{},()=>{});
+    making.set(g.guildId,settled);
+    settled.then(()=>{if (making.get(g.guildId)===settled) making.delete(g.guildId);});
+    return job;
+  }
+  async function makeRooms(g,body) {
+    const team=await store.load(g.allianceId),c=team?.state.discord;
+    requireThat(c?.enabled && c.guildId===g.guildId && hasAccess(team),'Koppel eerst je Discord-server.');
+    const plan=planRooms(c,body,api.inventory(g.guildId));
+    let result={made:{}};
+    if (plan.rooms.length) {
+      try { result=await api.rooms(g.guildId,plan); }
+      catch(error) { result={made:{},error}; }
+    }
+    const {made,error}=result;
+    // Bewaar ook bij een fout wat er al staat, zodat een nieuwe poging alleen de rest aanmaakt.
+    const routes=await mutate(g,state=>{
+      const c=state.discord;
+      if (c?.guildId!==g.guildId) return {};
+      adoptRooms(c,made,plan,now());
+      if (!error) delete c.setup;
+      if (Object.keys(made).length) {
+        log(state,clean(body.by,60),'settings','Discord-kanalen aangemaakt',clean(api.inventory(g.guildId)?.guildName,60));
+        state.rev++;
+      }
+      return {dirty:true,value:c.routes};
+    },true);
+    if (error) requireThat(false,roomReason(error),409);
+    return routes || {};
+  }
+  // De keuze direct na het koppelen: een rol of iedereen op de server.
+  async function pickRooms(g,e) {
+    const team=await store.load(g.allianceId),c=team?.state.discord,lang=replyLang(e,c),L=(k,vars)=>say(lang,k,vars);
+    requireThat(e.manage && c?.guildId===e.guildId && c.setup?.by===e.userId && c.setup.until>now(),
+      'Deze keuze is verlopen. Laat de kanalen aanmaken in het dashboard bij Discord.',409);
+    if (!hasAccess(team)) return message(L('hq'),L('expired'));
+    if (!c.enabled) return message(L('hq'),L('paused'));
+    const roleId=e.key===ROOMS+'rol'?e.values?.[0]:'';
+    const routes=await rooms(g,{topics:Object.keys(TOPICS),roleId,by:clean(e.name,60)+' · Discord',
+      everyone:e.key===ROOMS+'iedereen' || roleId===e.guildId});
+    return message(L('rooms.done'),Object.entries(routes).map(([k,r])=>'<#'+r.channel+'> · '+L('dc.topic.'+k)).join('\n')
+      +'\n\n'+L('rooms.next'),[],0x277f78);
+  }
   function context(team,c,e,world,flags) {
     const state=team.state,t=now();
     return {db:state,c,v:viewOf(state,world,t,team.world,c.lang || 'nl').as(replyLang(e,c)),now:t,codes:codesIn(state),limited,
@@ -143,7 +198,7 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
         requireThat(valid(state),'Deze servercode is ongeldig of verlopen.');
         delete state.secret.discordServer;
         const {receipts,...settings}=fresh();
-        state.discord={...settings,guildId:e.guildId,enabled:true,lang};
+        state.discord={...settings,guildId:e.guildId,enabled:true,lang,setup:{by:e.userId,until:now()+1800000}};
         log(state,clean(e.name,60)+' · Discord','settings','Discord-server gekoppeld',clean(api?.inventory(e.guildId)?.guildName,60));
         state.rev++;
         return {dirty:true,value:state.docs.settings?.alliance?.data?.name || ''};
@@ -154,7 +209,13 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     }
     limited.delete(tries);
     guilds.set(e.guildId,g);
-    return message(L('srv.linked',{name:clean(name,50)}),L('srv.linkedP',{cmd:cmd(lang,'koppel')}),[],0x277f78);
+    const allowed=api.inventory(e.guildId)?.canCreate;
+    const reply=message(L('srv.linked',{name:clean(name,50)}),L('srv.linkedP',{cmd:cmd(lang,'koppel')})+(allowed?'':'\n\n'+L('rooms.right')),[
+      {type:2,style:2,label:L('rooms.everyone'),custom_id:ROOMS+'iedereen'},
+      ...(allowed?[]:[{type:2,style:5,label:L('rooms.allow'),url:botInvite(api.appId(),e.guildId)}])
+    ],0x277f78);
+    reply.components.unshift({type:1,components:[{type:6,custom_id:ROOMS+'rol',placeholder:L('rooms.pick'),min_values:1,max_values:1}]});
+    return reply;
   }
   async function interact(e) {
     let lang=botLang(e.locale) || 'nl';
@@ -162,6 +223,7 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
       if (!linksAt) await sync(true);
       const g=guilds.get(e.guildId);
       lang=replyLang(e,g?.team?.state.discord);
+      if (g && e.key?.startsWith(ROOMS)) return await pickRooms(g,e);
       return await (g?linked(g,e):unlinked(e));
     } catch(err) {
       return e.autocomplete?[]:message(say(lang,'hq'),err.status && err.status<500?clean(translateServer(err.message,lang)):say(lang,'failed'),[],0xb13c31);
@@ -185,11 +247,24 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     const s=g.team?.state,l=s?.discord?.links?.[job.uid];
     return !stopped && !!l?.dm && l.memberId===job.memberId && !!s.docs.members?.[job.memberId]?.data?.approved;
   };
+  // Kanalen op verzoek van het dashboard. Dit loopt los van de ronde langs alle allianties, want Discord
+  // kan een server laten wachten. De aanvraag blijft in de wachtrij tot hij klaar is, ook na een herstart.
+  function roomsLater(g,item) {
+    g.busy.add(item.id);
+    rooms(g,item).then(()=>{g.problem='';},e=>{
+      if (!(e.status && e.status<500)) throw e;
+      g.problem=e.message;
+    }).then(()=>unqueue(g,new Set([item.id]))).catch(e=>logger.warn('Kanalen aanmaken mislukt:',e?.code || e?.status || e?.name))
+      .finally(()=>g.busy.delete(item.id));
+  }
   // Testberichten en direct delen uit het dashboard.
   async function outbox(g,inv) {
-    const team=g.team,c=team.state.discord,items=c.outbox.slice(0,10);
+    const team=g.team,c=team.state.discord,items=c.outbox.filter(i=>!g.busy.has(i.id)).slice(0,10);
+    for (const item of items) if (item.action==='channels') roomsLater(g,item);
+    const direct=items.filter(i=>i.action!=='channels');
+    if (!direct.length) return;
     const v=viewOf(team.state,await mapFor(team),now(),team.world,c.lang || 'nl');
-    for (const item of items) {
+    for (const item of direct) {
       if (item.action==='retry') { g.failed.clear();g.problem='';continue; }
       try {
         const {dest,payload,key,hash:sig}=outgoing(v,c,inv,item);
@@ -200,14 +275,7 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
         g.lastSent=now();g.problem='';
       } catch(e) { g.problem=e.status && e.status<500?e.message:reason(e); }
     }
-    const done=new Set(items.map(i=>i.id));
-    await mutate(g,state=>{
-      const list=state.discord?.outbox;
-      if (!list?.some(i=>done.has(i.id))) return {};
-      state.discord.outbox=list.filter(i=>!done.has(i.id));
-      if (!state.discord.outbox.length) delete state.discord.outbox;
-      return {dirty:true};
-    });
+    await unqueue(g,new Set(direct.map(i=>i.id)));
   }
   async function pump(g) {
     const usable=team=>{const c=team?.state.discord;return !!c?.enabled && c.guildId===g.guildId && hasAccess(team);};
@@ -316,7 +384,9 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     await running?.catch(()=>{});
     await api?.close();
   }
-  return {start,stop,tick,sync,interact,pump:id=>pump(guilds.get(id)),guilds};
+  // Wacht tot lopende aanvragen voor kanalen klaar zijn.
+  const settled=async()=>{while (making.size || [...guilds.values()].some(g=>g.busy.size)) await new Promise(r=>setTimeout(r,5));};
+  return {start,stop,tick,sync,interact,settled,pump:id=>pump(guilds.get(id)),guilds};
 }
 
 // Start met de omgevingsvariabelen. Het token en de databasesleutel worden nooit gelogd.
