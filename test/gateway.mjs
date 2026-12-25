@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { Client,Events,PermissionFlagsBits as P,GatewayIntentBits,ChannelType,MessageFlags,Routes } from 'discord.js';
 import { connect,connectAll,roomReason } from '../discord/gateway.mjs';
 import { message } from '../discord/cards.mjs';
-import { planRooms } from '../discord/settings.mjs';
+import { planRooms,renamePlan } from '../discord/settings.mjs';
+import { BOT_LANGS } from '../discord/text.mjs';
 import { TOPICS,BOT_PERMISSIONS } from '../public/discord-options.js';
 
 const gid='111111111111111111',appId='222222222222222222',roomId='333333333333333333',roleId='444444444444444444',userId='555555555555555555';
@@ -87,7 +88,7 @@ try {
 {
   const other='888888888888888888',calls2=[],events2=[];
   let bot2;
-  const all=await connectAll({token:'test-zonder-netwerk',createClient:options=>{
+  const all=await connectAll({token:'test-zonder-netwerk',translate:true,createClient:options=>{
     bot2=new Client(options);
     bot2.isReady=()=>true;
     bot2.login=async()=>{bot2.user={id:appId,username:'Allytact'};bot2.emit(Events.ClientReady,bot2);};
@@ -99,7 +100,9 @@ try {
   try {
     await tick();
     assert.equal(calls2[0].path,Routes.applicationCommands(appId));
-    assert.deepEqual(calls2[0].opts.body[0].contexts,[0],'alleen in servers, niet in privéberichten');
+    assert.ok(calls2[0].opts.body.every(c=>c.contexts.join()==='0'),'alleen in servers, niet in privéberichten');
+    assert.deepEqual(calls2[0].opts.body.map(c=>[c.type,c.name]),[[1,'alliantie'],[3,'Translate']]);
+    assert.equal(calls2[0].opts.body[1].name_localizations.tr,'Çevir');
     assert.ok(all.ready());
     assert.equal(all.inventory(gid),null,'nog niet op die server');
     bot2.guilds.cache.set(gid,guild);
@@ -111,10 +114,27 @@ try {
     bot2.emit(Events.InteractionCreate,{...base,guildId:gid,memberPermissions:{has:()=>false}});await tick();
     bot2.emit(Events.InteractionCreate,{...base,guildId:null});await tick();
     assert.deepEqual(events2.map(e=>[e.guildId,e.manage]),[[other,true],[gid,false]]);
+    // Apps → Vertalen: alleen de eigen woorden van een lid, bij een bot ook de kaart, en doorgestuurde berichten.
+    const menu={...base,guildId:gid,channelId:roomId,commandName:'Translate',isChatInputCommand:()=>false,isMessageContextMenuCommand:()=>true,
+      memberPermissions:{has:()=>false},options:{data:[{name:'message',value:'999'}]}};
+    const card=[{title:'Titel',description:'Tekst',fields:[{name:'Veld',value:'Waarde'}]}];
+    const chosen=async targetMessage=>{bot2.emit(Events.InteractionCreate,{...menu,targetMessage:{id:'999',...targetMessage}});await tick();return events2.at(-1);};
+    const own=await chosen({content:'Merhaba',author:{bot:false},embeds:card});
+    assert.deepEqual([own.cmd,own.translate],[undefined,{text:'Merhaba',url:'https://discord.com/channels/'+gid+'/'+roomId+'/999'}]);
+    assert.equal((await chosen({content:'',author:{bot:true},embeds:card})).translate.text,'Titel\nTekst\nVeld\nWaarde');
+    assert.equal((await chosen({content:'',author:{bot:false},embeds:[],messageSnapshots:new Map([['1',{content:'Doorgestuurd'}]])})).translate.text,'Doorgestuurd');
+    const seen=events2.length;
+    bot2.emit(Events.InteractionCreate,{...menu,commandName:'Anders',targetMessage:{id:'999',content:'x'}});await tick();
+    assert.equal(events2.length,seen);
+    // Een keuzelijst werkt zijn eigen bericht bij in plaats van een nieuw antwoord te sturen.
+    let updated=0;
+    bot2.emit(Events.InteractionCreate,{...base,guildId:gid,commandName:undefined,isChatInputCommand:()=>false,isStringSelectMenu:()=>true,customId:'ah:kanalen:taal',values:['tr'],options:undefined,
+      memberPermissions:{has:()=>true},deferUpdate:async()=>{updated++;},deferReply:async()=>assert.fail('geen nieuw bericht')});await tick();
+    assert.deepEqual([updated,events2.at(-1).key,events2.at(-1).values],[1,'ah:kanalen:taal',['tr']]);
     await all.send(gid,roomId,message('Hoi','Proef'),{nonce:['a']});
     assert.equal(calls2.at(-1).path,Routes.channelMessages(roomId));
     await assert.rejects(all.send(other,roomId,message('Hoi','Proef')),{code:10003},'geen kanaal van een andere server');
-    console.log('  ok  Online bot: wereldwijd commando, elke server en het recht Server beheren');
+    console.log('  ok  Online bot: wereldwijd commando, elke server, het recht Server beheren, vertalen en een keuzelijst');
   } finally { await all.close(); }
 }
 
@@ -122,14 +142,20 @@ try {
 {
   const botRole='777777777777777771',member='777777777777777772',admin='777777777777777773',boss='777777777777777774';
   const base=P.ViewChannel|P.SendMessages|P.UseApplicationCommands|P.ReadMessageHistory;
-  const posts=[],events3=[];
+  const posts=[],patches=[],events3=[];
   let bot3,ids=800000000000000000n,failAt=Infinity;
   const all=await connectAll({token:'test-zonder-netwerk',createClient:options=>{
     bot3=new Client(options);
     bot3.isReady=()=>true;
     bot3.login=async()=>{bot3.user={id:appId,username:'Allytact'};bot3.emit(Events.ClientReady,bot3);};
     bot3.rest.put=async()=>[];
-    bot3.rest.patch=async()=>({});
+    bot3.rest.patch=async(path,{body})=>{
+      const id=path.split('/').pop(),old=bot3.channels.cache.get(id);
+      if (!old) return {};
+      patches.push({id,...body});
+      return {id,type:old.type,guild_id:gid,name:body.name ?? old.name,topic:body.topic===undefined?old.topic:body.topic,parent_id:old.parentId,position:1,
+        permission_overwrites:[...old.permissionOverwrites.cache.values()].map(o=>({id:o.id,type:o.type,allow:String(o.allow.bitfield),deny:String(o.deny.bitfield)}))};
+    };
     bot3.rest.post=async(path,{body})=>{
       if (path!==Routes.guildChannels(gid)) return {id:roomId};
       if (posts.length>=failAt) throw Object.assign(new Error('Maximum number of guild channels reached (500)'),{code:30013,status:400});
@@ -181,6 +207,20 @@ try {
     const inv=all.inventory(gid);
     assert.equal(inv.channels.length,9);assert.ok(inv.channels.every(ch=>!ch.public && ch.category==='Allytact'));
 
+    // Een andere taal: automatische namen veranderen mee, een eigen naam of omschrijving blijft staan.
+    const routes=Object.fromEntries(Object.entries(made).map(([k,channel])=>[k,{channel}]));
+    const named=k=>g.channels.cache.get(made[k]);
+    named('polls').name='onze-stemhoek';named('ops').topic='Eigen uitleg';
+    await all.rename(gid,renamePlan({lang:'tr',routes}));
+    assert.deepEqual([named('defense').name,named('defense').topic.slice(0,6),named('polls').name,named('ops').name,named('ops').topic],['savunma','Oyuncu','onze-stemhoek','operasyonlar','Eigen uitleg']);
+    assert.equal(patches.length,8);
+    assert.ok(can(named('defense'),member,P.ViewChannel) && !can(named('defense'),userId,P.ViewChannel),'de rechten blijven gelijk');
+    await all.rename(gid,renamePlan({lang:'tr',routes}));
+    assert.equal(patches.length,8,'niets te doen, dus geen verzoek aan Discord');
+    named('polls').name='stemmingen';named('ops').topic=null;
+    await all.rename(gid,renamePlan({lang:'nl',routes}));
+    assert.deepEqual([named('defense').name,named('polls').name],['verdediging','stemmingen']);
+
     // Nog een keer, bijvoorbeeld na een herstart voor het opslaan: dezelfde kanalen, niets dubbel.
     const n=posts.length;
     assert.deepEqual((await all.rooms(gid,plan({roleId}))).made,made);
@@ -210,7 +250,7 @@ try {
   } finally { await all.close(); }
 }
 // Elke taal geeft per onderwerp een eigen, geldige kanaalnaam.
-for (const lang of ['nl','en','de','it','es']) {
+for (const lang of BOT_LANGS) {
   const {rooms}=planRooms({routes:{},lang},{topics:Object.keys(TOPICS),everyone:true},{canCreate:true,channels:[],roles:[]});
   assert.equal(new Set(rooms.map(r=>r.name)).size,9,lang);
   for (const r of rooms) { assert.match(r.name,/^[\p{Ll}\p{N}]+(-[\p{Ll}\p{N}]+)*$/u);assert.ok(r.about.length<=1024); }

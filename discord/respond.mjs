@@ -10,13 +10,14 @@ export const fresh=()=>({enabled:false,guildId:'',routes:{},links:{},receipts:{}
 export const pinCode=()=>randomBytes(8).toString('hex').toUpperCase();
 export const denied=(lang='nl')=>message(say(lang,'hq'),say(lang,'denied',{cmd:cmd(lang,'koppel')}),[],0xa84335);
 // Antwoorden volgen de Discord-taal van het lid, anders de taal van de alliantie.
-export const replyLang=(e,c)=>botLang(e.locale) || c?.lang || 'nl';
+export const replyLang=(e,c)=>botLang(e.locale) || (c?c.lang || 'nl':'en');
 export const canUse=(c,e,snowflake)=>e.guildId===c.guildId && snowflake(e.userId) && (!c.roleId || !!e.roles?.includes(c.roleId));
 
 // ctx: db (werkruimte), c (Discord-instellingen), v (weergave in de antwoordtaal), now (ms),
 // codes (Map-achtig: get en delete), limited (Map met pogingen per Discord-account),
 // once(id) (false als deze interactie al verwerkt is), save() na een kleine wijziging,
 // changed(who,what,label) na een gelogde wijziging en wrote() na nieuwe alliantiegegevens.
+// translate is waar als leden berichten kunnen laten vertalen.
 export function respond(e,ctx) {
   const {db,c,v,now}=ctx,lang=v.lang,L=v.L,uid=e.userId,link=c.links[uid];
   // Privéberichten gebruiken de laatst bekende Discord-taal van het lid.
@@ -24,7 +25,7 @@ export function respond(e,ctx) {
   const m=link && v.get('members',link.memberId);
   const me=m?.approved?{id:link.memberId,...m}:null;
   if (e.autocomplete) return me?autocomplete(v,me,e.cmd,e.autocomplete.field,e.autocomplete.input):[];
-  if (e.cmd==='help') return help(lang);
+  if (e.cmd==='help') return help(lang,ctx.translate);
   if (!ctx.once(e.id)) return message(L('hq'),L('handled'));
   if (e.cmd==='koppel') {
     const recent=(ctx.limited.get(uid) || []).filter(t=>now-t<600000);

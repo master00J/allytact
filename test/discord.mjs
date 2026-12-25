@@ -23,7 +23,7 @@ const db={docs:{members:{leader:{v:1,data:L},member:{v:1,data:M}},settings:{alli
 const op=(col,id,data)=>({op:'set',col,id,data}),patch=(col,id,data)=>({op:'merge',col,id,data});
 const write=(...ops)=>applyOps(db,L,ops);
 let handler,connected=false,forbidden=false,blocked=false,roomPublic=false,canCreate=true,roomError=null;
-const created=[];
+const created=[],renamed=[];
 const fake=async({onStatus,onInteraction,token:t,guildId:g})=>{
   assert.equal(t,token);
   assert.equal(g,guildId);
@@ -39,6 +39,7 @@ const fake=async({onStatus,onInteraction,token:t,guildId:g})=>{
       }
       return {made,error:roomError};
     },
+    async rename(rooms){renamed.push(rooms);if (roomError) throw roomError;},
     inventory:()=>({guildName:'Test',canCreate,channels:[{id:channel,name:'intern',public:roomPublic},{id:publicRoom,name:'openbaar',public:true},...created],roles:[{id:role,name:'Team',mentionable:true}]}),
     async send(dest,payload,opts){
       if (forbidden) throw Object.assign(new Error('geheim '+token),{status:403});
@@ -86,7 +87,7 @@ try {
         else assert.equal(optional,false);
       }
       // Ook in elke vertaling zijn namen uniek, kort en zonder hoofdletters of spaties.
-      for(const locale of ['en-US','en-GB','de','it','es-ES','es-419']) {
+      for(const locale of ['en-US','en-GB','de','it','es-ES','es-419','tr','el']) {
         const names=list.map(c=>c.name_localizations[locale]);
         assert.equal(names.length,new Set(names).size,locale);
         for(const field of list) {
@@ -96,6 +97,11 @@ try {
         }
       }
     }
+    // Discord telt per veld de langste vertaling mee tot een maximum van 8000 tekens.
+    const longest=(base,all)=>Math.max(...[base || '',...Object.values(all || {})].map(s=>s.length));
+    const size=o=>longest(o.name,o.name_localizations)+longest(o.description,o.description_localizations)
+      +(o.choices || []).reduce((n,c)=>n+longest(c.name,c.name_localizations)+c.value.length,0)+(o.options || []).reduce((n,x)=>n+size(x),0);
+    assert.ok(size(command)<8000,String(size(command)));
     assert.equal(command.name_localizations.de,'allianz');
     assert.equal(command.options.find(o=>o.name==='hulp').name_localizations['en-GB'],'reinforce');
   });
@@ -271,7 +277,22 @@ try {
     assert.deepEqual(created.map(c=>c.name),['verdediging','operaties']);
     assert.equal(s.channelsByTopic.ops,created[1].id);assert.equal(s.channelsByTopic.tasks,channel);
     await assert.rejects(request(L,'channels',all),{status:409});
+    // Een andere taal hernoemt de kanalen. Lukt dat niet, dan ziet de leider waarom.
+    assert.equal(renamed.length,0);
+    await assert.rejects(request(M,'lang',{lang:'tr'}),{status:403});
+    await assert.rejects(request(L,'lang',{lang:'xx'}),/Kies een taal/);
+    assert.equal((await request(L,'lang',{lang:'tr'})).lang,'tr');
+    assert.equal(renamed[0].find(r=>r.id===created[0].id).name,'savunma');
+    roomError=Object.assign(new Error('geheim'),{code:50013,status:403});
+    await request(L,'lang',{lang:'el'});
+    await new Promise(r=>setImmediate(r));
+    assert.match((await request(L)).error,/Kanalen beheren/);
+    roomError=null;
+    await request(L,'lang',{lang:'nl'});
+    assert.ok(!(await request(L)).error);
+    assert.equal(renamed.length,3);
     await request(L,'routes',route);
+    assert.equal(renamed.length,3,'dezelfde taal hernoemt niets');
   });
   await test('aanvragen bieden geen toegang zonder identiteitscontrole en een passend beheerprofiel',async()=>{
     const user={userId:'998877665544332211'};

@@ -28,6 +28,7 @@ const server = await start({
           return [r.topic,id];
         }))};
       },
+      async rename(rooms){for (const r of rooms) {const ch=created.find(c=>c.id===r.id);if (ch && r.known.some(k=>k.name===ch.name)) ch.name=r.name;}},
       async send(dest,payload){outbound.push({dest,payload});return{id:'999999999999999999'};}
     };
   }
@@ -357,6 +358,19 @@ try {
   assert.deepEqual(await a.locator('#dlg-form [name^=topic-]').evaluateAll(els=>els.map(e=>e.name)),['topic-goals']);
   await a.click('.dh [data-close]');
   if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-rooms-done.png'});
+  // De bot spreekt zeven talen; de kanalen krijgen hun naam in de gekozen taal.
+  await click(a,'dc-lang');
+  assert.equal(await a.locator('#dc-lang option').count(),7);
+  if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-lang-form.png'});
+  await a.selectOption('#dc-lang','tr');
+  await submit(a);
+  await click(a,'dc-refresh');
+  await a.getByText('#savunma',{exact:true}).waitFor();
+  assert.equal(await btn(a,'dc-lang').innerText(),'Türkçe');
+  if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-lang-done.png'});
+  await click(a,'dc-lang');
+  await a.selectOption('#dc-lang','nl');
+  await submit(a);
   await click(a,'dc-routes');
   await a.selectOption('#dc-to-events',channelId);
   assert.ok(await a.isVisible('#dc-public'));

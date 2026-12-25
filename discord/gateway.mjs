@@ -1,6 +1,7 @@
 // Discord Gateway is uitgaand. We vragen enkel de lijst van servers, rollen
-// en kanalen. Berichten, aanwezigheid en de ledenlijst worden niet gelezen.
-import { command } from './commands.mjs';
+// en kanalen. Aanwezigheid en de ledenlijst worden niet gelezen, en berichten evenmin: alleen het
+// bericht dat een lid zelf aanwijst om te vertalen, stuurt Discord mee.
+import { command,translateCommand } from './commands.mjs';
 import { message,signature } from './cards.mjs';
 import { say,botLang } from './text.mjs';
 
@@ -71,30 +72,51 @@ async function createRooms(g,{PermissionFlagsBits:P,ChannelType,OverwriteType},{
     return {made};
   } catch(error) { return {made,error}; }
 }
+// Hernoem kanalen die nog een automatische naam hebben (zie renamePlan). Een eigen omschrijving blijft staan.
+async function renameRooms(g,{PermissionFlagsBits:P},rooms) {
+  for (const {id,name,about,known} of rooms) {
+    const ch=g?.channels.cache.get(id);
+    if (!ch || !known.some(k=>k.name===ch.name)) continue;
+    const next={...(ch.name!==name?{name}:{}),...(ch.topic!==about && known.some(k=>k.about===ch.topic)?{topic:about}:{})};
+    if (!Object.keys(next).length) continue;
+    if (!ch.permissionsFor(g.members.me)?.has([P.ViewChannel,P.ManageChannels])) throw gone(50013);
+    await ch.edit({...next,reason:'Allytact'});
+  }
+}
+// De tekst van een bericht. Bij gewone leden tellen alleen hun eigen woorden, geen voorbeelden van links.
+const textOf=m=>[m.content,
+  ...(m.author?.bot || m.webhookId?m.embeds || []:[]).flatMap(e=>[e.title,e.description,...(e.fields || []).flatMap(f=>[f.name,f.value])]),
+  ...[...(m.messageSnapshots?.values() || [])].map(textOf)].filter(Boolean).join('\n');
 // Zet een Discord-interactie om naar een eenvoudig verzoek en stuurt het antwoord privé terug.
 async function answer(bot,i,{onInteraction,MessageFlags,Routes,extra={}}) {
   const autocomplete=i.isAutocomplete();
+  const target=i.isMessageContextMenuCommand?.()?i.targetMessage:null;
   try {
-    if (!autocomplete) await i.deferReply({flags:MessageFlags.Ephemeral});
-    const data=i.options?.data?.[0];
+    // Een keuzelijst werkt het bericht bij waar hij in staat; al het andere krijgt een eigen privéantwoord.
+    if (i.isStringSelectMenu?.()) await i.deferUpdate();
+    else if (!autocomplete) await i.deferReply({flags:MessageFlags.Ephemeral});
+    const data=target?null:i.options?.data?.[0];
     const focused=data?.options?.find(o=>o.focused);
     const event={
       id:i.id,guildId:i.guildId,userId:i.user.id,name:i.user.username,locale:i.locale,roles:i.member?.roles?.cache?[...i.member.roles.cache.keys()]:i.member?.roles || [],
       cmd:data?.name,key:i.customId,values:i.values,args:Object.fromEntries((data?.options || []).map(o=>[o.name,o.value])),
-      autocomplete:autocomplete?{field:focused?.name,input:focused?.value}:null,...extra
+      autocomplete:autocomplete?{field:focused?.name,input:focused?.value}:null,
+      ...(target?{translate:{text:textOf(target),url:'https://discord.com/channels/'+[i.guildId,i.channelId,target.id].join('/')}}:{}),...extra
     };
     const result=await onInteraction(event);
     if (autocomplete) return await i.respond(result);
     // Gebruik het API-formaat ook voor de knoppen in privé-antwoorden.
     await bot.rest.patch(Routes.webhookMessage(i.applicationId,i.token,'@original'),{auth:false,body:result});
   } catch {
-    const lang=botLang(i.locale) || 'nl';
+    const lang=botLang(i.locale) || 'en';
     const fallback=message(say(lang,'hq'),say(lang,'retryCheck'));
     if (autocomplete) await i.respond([]).catch(()=>{});
     else if (i.deferred) await i.editReply({embeds:fallback.embeds}).catch(()=>{});
   }
 }
-const ours=(i,name)=>(i.isButton() || i.isRoleSelectMenu?.()) && i.customId.startsWith('ah:') || (i.isChatInputCommand() || i.isAutocomplete()) && i.commandName===name;
+const ours=i=>(i.isButton() || i.isRoleSelectMenu?.() || i.isStringSelectMenu?.()) && i.customId.startsWith('ah:')
+  || (i.isChatInputCommand() || i.isAutocomplete()) && i.commandName===command.name
+  || !!i.isMessageContextMenuCommand?.() && i.commandName===translateCommand.name;
 // Eén lid per opt-in. Een vertrek of ingetrokken rol stopt nieuwe berichten.
 async function direct(bot,Routes,guildId,userId,{roleId,active},post) {
   const current=await bot.rest.get(Routes.guildMember(guildId,userId));
@@ -145,7 +167,7 @@ export async function connect({token,guildId,onStatus,onInteraction,createClient
   bot.on(Events.ShardResume,register);
   bot.on(Events.Error,()=>{if(!closed && !bot.isReady()) onStatus({state:'verbinden',detail:'Discord wordt opnieuw verbonden…'});});
   bot.on(Events.InteractionCreate,async i=>{
-    if (closed || i.guildId!==guildId || i.user.bot || !ours(i,command.name)) return;
+    if (closed || i.guildId!==guildId || i.user.bot || !ours(i)) return;
     await answer(bot,i,{onInteraction,MessageFlags,Routes});
   });
   const post=posting(bot,Routes);
@@ -156,6 +178,10 @@ export async function connect({token,guildId,onStatus,onInteraction,createClient
     async rooms(plan) {
       if (closed || !registered) throw gone(10003);
       return createRooms(guild(),discord,plan);
+    },
+    async rename(rooms) {
+      if (closed || !registered) throw gone(10003);
+      return renameRooms(guild(),discord,rooms);
     },
     async send(channel,payload,{id,nonce}={}) {
       if (closed || !registered || !canSend(guild()?.channels.cache.get(channel))) throw gone(10003);
@@ -171,8 +197,9 @@ export async function connect({token,guildId,onStatus,onInteraction,createClient
 }
 
 // Online versie: één bot voor alle allianties. Het commando staat wereldwijd geregistreerd en werkt
-// alleen in servers. Elke alliantie koppelt haar eigen server; de bot leest geen berichten of ledenlijsten.
-export async function connectAll({token,onInteraction,onGuilds=()=>{},onStatus=()=>{},createClient}) {
+// alleen in servers. Elke alliantie koppelt haar eigen server; de bot leest geen kanalen of ledenlijsten.
+// Met translate staat ook Vertalen in het menu van elk bericht.
+export async function connectAll({token,translate=false,onInteraction,onGuilds=()=>{},onStatus=()=>{},createClient}) {
   const discord=await import('discord.js');
   const {Client,GatewayIntentBits,PermissionFlagsBits:P,Events,Routes,ChannelType,MessageFlags}=discord;
   const bot=createClient?createClient(clientOptions(GatewayIntentBits)):new Client(clientOptions(GatewayIntentBits));
@@ -181,7 +208,7 @@ export async function connectAll({token,onInteraction,onGuilds=()=>{},onStatus=(
   async function register() {
     if (closed || registered || !bot.isReady()) return;
     try {
-      await bot.rest.put(Routes.applicationCommands(bot.user.id),{body:[{...command,contexts:[0],integration_types:[0]}]});
+      await bot.rest.put(Routes.applicationCommands(bot.user.id),{body:[command,...(translate?[translateCommand]:[])].map(c=>({...c,contexts:[0],integration_types:[0]}))});
       registered=true;
       onStatus({state:'online',botName:bot.user.username,appId:bot.user.id});
     } catch(e) {
@@ -197,7 +224,7 @@ export async function connectAll({token,onInteraction,onGuilds=()=>{},onStatus=(
   }
   bot.on(Events.ShardResume,()=>{register();onGuilds();});
   bot.on(Events.InteractionCreate,async i=>{
-    if (closed || !i.guildId || i.user.bot || !ours(i,command.name)) return;
+    if (closed || !i.guildId || i.user.bot || !ours(i)) return;
     // Server beheren of beheerder: nodig om de server aan een alliantie te koppelen.
     await answer(bot,i,{onInteraction,MessageFlags,Routes,extra:{manage:!!i.memberPermissions?.has(P.ManageGuild)}});
   });
@@ -213,6 +240,10 @@ export async function connectAll({token,onInteraction,onGuilds=()=>{},onStatus=(
     async rooms(guildId,plan) {
       if (closed || !guild(guildId)) throw gone(10003);
       return createRooms(guild(guildId),discord,plan);
+    },
+    async rename(guildId,rooms) {
+      if (closed || !guild(guildId)) throw gone(10003);
+      return renameRooms(guild(guildId),discord,rooms);
     },
     async send(guildId,channel,payload,{id,nonce}={}) {
       if (closed || !inventoryOf(guild(guildId),P,ChannelType).canSend(guild(guildId)?.channels.cache.get(channel))) throw gone(10003);

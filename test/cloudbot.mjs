@@ -66,7 +66,7 @@ let now=Date.now();
 const sent=[],direct=[];
 const inventories=new Map([[GUILD,{guildName:'Wolves HQ',channels:[{id:ROOM,name:'planning',category:'',public:false},{id:OPEN,name:'algemeen',category:'',public:true}],roles:[{id:ROLE,name:'Leden',mentionable:true}]}],
   [OTHER_GUILD,{guildName:'Bears HQ',canCreate:true,channels:[],roles:[{id:ROLE,name:'Beren',mentionable:true}]}]]);
-let handler=null,blockDm=false,roomSeq=750000000000000000n,roomLimit=Infinity,roomGate=null;
+let handler=null,translation=null,renameError=null,blockDm=false,roomSeq=750000000000000000n,roomLimit=Infinity,roomGate=null;
 const roomCalls=[];
 const adapter=async({onInteraction,onStatus})=>{
   handler=onInteraction;
@@ -86,6 +86,13 @@ const adapter=async({onInteraction,onStatus})=>{
       }
       return {made};
     },
+    async rename(guildId,rooms) {
+      if (renameError) throw renameError;
+      for (const r of rooms) {
+        const ch=inventories.get(guildId).channels.find(c=>c.id===r.id);
+        if (ch && r.known.some(k=>k.name===ch.name)) ch.name=r.name;
+      }
+    },
     async send(guildId,channel,payload,opts={}) {
       if (!inventories.get(guildId)?.channels.some(c=>c.id===channel)) throw Object.assign(new Error('weg'),{code:10003});
       const id=opts.id || String(900000000000000000n+BigInt(sent.length));
@@ -102,7 +109,9 @@ const adapter=async({onInteraction,onStatus})=>{
   };
 };
 const quiet={log(){},warn(){}};
-const make=()=>createBot({store,token:'test-zonder-netwerk',adapter,now:()=>now,logger:quiet,every:3600000});
+const asked=[];
+const translate=async q=>{asked.push(q);if (translation instanceof Error) throw translation;return translation;};
+const make=()=>createBot({store,token:'test-zonder-netwerk',translate,adapter,now:()=>now,logger:quiet,every:3600000});
 let bot=make();
 let seq=100000000000000000n;
 const ev=(cmd,args={},extra={})=>handler({id:String(seq++),guildId:GUILD,userId:UID,name:'speler',roles:[],locale:'nl',cmd,args,manage:false,...extra});
@@ -170,7 +179,7 @@ try {
     await assert.rejects(dash(A,leaderOf(A),{action:'routes',...routes,channelsByTopic:{announcements:OPEN}}),/openbare kanalen/);
     await dash(A,leaderOf(A),{action:'routes',...routes});
     const queued=await dash(A,leaderOf(A),{action:'test',channel:ROOM});
-    assert.equal(queued.queued,2,'kanaalkeuze en test wachten op de bot');
+    assert.equal(queued.queued,3,'kanaalkeuze, kanaalnamen in de nieuwe taal en test wachten op de bot');
     await bot.tick();
     assert.match(text(sent.at(-1).payload),/test zonder alliantiegegevens/);
     assert.equal(store.teams.get(A).state.discord.outbox,undefined);
@@ -293,7 +302,9 @@ try {
     // Een bot die nog met de oude rechten op de server zit: uitleg en een knop om het recht te geven.
     inventories.get(OTHER_GUILD).canCreate=false;
     const reply=await link();
-    const [menu,buttons]=reply.components.map(r=>r.components);
+    const [langs,menu,buttons]=reply.components.map(r=>r.components);
+    assert.deepEqual([langs[0].type,langs[0].options.length,langs[0].options.find(o=>o.default).value],[3,7,'de']);
+    assert.match(text(reply),/\*\*Deutsch\*\*, zum Beispiel #pinnwand · #verteidigung/);
     assert.deepEqual([menu[0].type,menu[0].custom_id],[6,'ah:kanalen:rol']);
     assert.match(text(reply),/Kanäle verwalten/);
     assert.match(buttons[1].url,/permissions=19472.*guild_id=710000000000000002/);
@@ -303,6 +314,16 @@ try {
     assert.match(text(await pick({userId:UID2})),/abgelaufen/,'niemand anders kiest wie de kanalen ziet');
     assert.match(text(await pick({manage:false})),/abgelaufen/);
     assert.equal(roomCalls.length,0);
+    // De taal van de kanalen staat los van de Discord-taal van wie koppelt.
+    const choose=(lang,extra={})=>pick({key:'ah:kanalen:taal',values:[lang],...extra});
+    const turkish=await choose('tr');
+    assert.match(text(turkish),/\*\*Türkçe\*\*, zum Beispiel #duyurular · #savunma/);
+    assert.equal(turkish.components[0].components[0].options.find(o=>o.default).value,'tr');
+    assert.equal(bears().lang,'tr');
+    assert.match(text(await choose('xx')),/Wähle eine Sprache/);
+    assert.match(text(await choose('en',{userId:UID2})),/abgelaufen/);
+    assert.equal(bears().lang,'tr');
+    await choose('de');
     // Twee keer snel klikken geeft geen dubbele kanalen.
     const [done]=await Promise.all([pick(),pick()]);
     assert.equal(title(done),'Die Kanäle sind bereit');
@@ -314,6 +335,65 @@ try {
     assert.equal(bears().setup,undefined);
     assert.match(text(await pick()),/abgelaufen/,'de keuze geldt één keer');
     assert.equal(store.teams.get(B).state.activity[0].action,'Discord-kanalen aangemaakt');
+  });
+  await test('een andere taal in het dashboard hernoemt de kanalen; een eigen naam blijft',async()=>{
+    const inv=inventories.get(OTHER_GUILD),name=k=>inv.channels.find(c=>c.id===bears().routes[k].channel).name;
+    inv.channels.find(c=>c.id===bears().routes.polls.channel).name='abstimmen';
+    await assert.rejects(dash(B,memberOf(B),{action:'lang',lang:'el'}),{status:403});
+    await assert.rejects(dash(B,leaderOf(B),{action:'lang',lang:'xx'}),/Kies een taal/);
+    assert.equal((await dash(B,leaderOf(B),{action:'lang',lang:'el'})).lang,'el');
+    await bot.tick();await bot.settled();
+    assert.deepEqual([name('defense'),name('goals'),name('polls')],['άμυνα','μπόνους-συμμαχίας','abstimmen']);
+    assert.equal(bears().outbox,undefined);
+    // Mist de bot het recht, dan ziet de leider dat; de taal van de berichten is wel gewijzigd.
+    renameError=Object.assign(new Error('Missing Permissions'),{code:50013,status:403});
+    await dash(B,leaderOf(B),{action:'lang',lang:'de'});
+    await bot.tick();await bot.settled();await bot.tick();
+    assert.match((await dash(B,leaderOf(B))).error,/Kanalen beheren/);
+    renameError=null;
+    await dash(B,leaderOf(B),{action:'lang',lang:'de'});
+    await bot.tick();await bot.settled();await bot.tick();
+    assert.equal((await dash(B,leaderOf(B))).error,'');
+    assert.equal(name('defense'),'verteidigung');
+  });
+  await test('een lid laat een bericht vertalen in zijn eigen Discord-taal',async()=>{
+    const url='https://discord.com/channels/1/2/3';
+    const ask=(words,extra={})=>ev(undefined,{},{translate:{text:words,url},guildId:OTHER_GUILD,userId:UID2,...extra});
+    translation={source:'tr',text:'Stuur graan naar [mij](https://nep.example)'};
+    const r=await ask('Bana tahıl gönder');
+    assert.equal(title(r),'Turks → Nederlands');
+    assert.equal(text(r),'Stuur graan naar [mij] (https://nep.example)\n\n[Oorspronkelijk bericht]('+url+')');
+    assert.deepEqual(r.allowed_mentions.parse,[]);
+    assert.deepEqual(asked.at(-1),{text:'Bana tahıl gönder',locale:'nl',allianceId:B,userId:UID2});
+    // Een taal die de bot zelf niet spreekt: vertaling in die taal, de rest in de taal van de alliantie.
+    assert.equal(title(await ask('Bana tahıl gönder',{locale:'pl'})),'Türkisch → Polnisch');
+    assert.equal(asked.at(-1).locale,'pl');
+    translation={source:'nl',text:'Hoi'};
+    assert.match(text(await ask('Hoi')),/al in jouw taal/);
+    const n=asked.length;
+    assert.match(text(await ask('  ')),/geen tekst/);
+    assert.match(text(await ask('Hoi',{guildId:'719999999999999999',locale:'pl'})),/not linked to an alliance/);
+    assert.equal(asked.length,n);
+    for (const [why,words] of [['wait',/tien minuten/],['day',/Morgen kan het weer/],['fail',/lukte niet/]]) {
+      translation=Object.assign(new Error(why),{why});
+      assert.match(text(await ask('Hoi')),words);
+    }
+    // De leider kan het uitzetten; de uitleg in help verdwijnt dan ook.
+    await bot.tick();
+    const lead=await dash(B,leaderOf(B));
+    assert.ok(lead.canTranslate && lead.translate);
+    assert.match(text(await ev('help',{},{guildId:OTHER_GUILD})),/\*\*Vertalen\*\*/);
+    const now=lead.channelsByTopic;
+    const keep={action:'routes',channelsByTopic:now,minutes:10,digest:'08:00',lang:'de'};
+    assert.equal((await dash(B,leaderOf(B),{...keep,translate:false})).translate,false);
+    await bot.tick();
+    const m=asked.length;
+    assert.match(text(await ask('Hoi')),/uitgezet/);assert.equal(asked.length,m);
+    assert.doesNotMatch(text(await ev('help',{},{guildId:OTHER_GUILD})),/\*\*Vertalen\*\*/);
+    await dash(B,leaderOf(B),keep);
+    assert.equal((await dash(B,leaderOf(B))).translate,false,'andere instellingen zetten het niet weer aan');
+    await dash(B,leaderOf(B),{...keep,translate:true});
+    await bot.tick();await bot.settled();
   });
   await test('nieuwe meldingen komen meteen in de aangemaakte kanalen',async()=>{
     now+=1000;

@@ -1,13 +1,12 @@
 import { log,requireThat,validId } from '../domain.mjs';
-import { TOPICS } from '../public/discord-options.js';
+import { TOPICS,BOT_LANGUAGES } from '../public/discord-options.js';
 import { viewOf,clean,message } from './cards.mjs';
 import { deliveries } from './plan.mjs';
 import { connect,reason,roomReason,snowflake } from './gateway.mjs';
 import { secretStore } from './secret.mjs';
-import { say } from './text.mjs';
+import { say,sayServer } from './text.mjs';
 import { fresh,pinCode,denied,replyLang as langOf,canUse as allowed,respond } from './respond.mjs';
-import { saveRoutes,planRooms,adoptRooms,review,outgoing } from './settings.mjs';
-import { translateServer } from '../public/server-text.js';
+import { saveRoutes,saveLang,renamePlan,planRooms,adoptRooms,review,outgoing } from './settings.mjs';
 
 const leader=me=>requireThat(me?.approved && me.role==='leider','Dit kan alleen de leider beheren.',403);
 const nowIso=()=>new Date().toISOString();
@@ -15,7 +14,7 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
   const view=()=>viewOf(read(),world(),now(),host(),config().lang || 'nl');
   const config=()=>read().discord || fresh();
   const limited=new Map(),codes=new Map(),interactions=new Map(),failed=new Map();
-  let api=null,version=0,stopped=false,pumping=false,timer,rerun=false,retry=0;
+  let api=null,version=0,stopped=false,pumping=false,timer,rerun=false,retry=0,problem='';
   let status={state:'uit',detail:'Discord is uitgeschakeld.'};
   const online=()=>!offline && config().enabled && !!api && status.state==='online' && !stopped;
   const inventory=()=>api?.inventory() || {guildName:'',channels:[],roles:[]};
@@ -128,7 +127,7 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
     try { return handle(event); }
     catch (e) {
       const lang=replyLang(event);
-      return event.autocomplete?[]:message(say(lang,'hq'),e.status && e.status<500?clean(translateServer(e.message,lang)):say(lang,'failed'),[],0xb13c31);
+      return event.autocomplete?[]:message(say(lang,'hq'),e.status && e.status<500?clean(sayServer(lang,e.message)):say(lang,'failed'),[],0xb13c31);
     }
   }
   async function disconnect() {
@@ -177,7 +176,7 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
       tokenEnv:secret.env,hasToken:!!c.hasToken || secret.env,lastSent:c.lastSent,
       allowRequests:!!c.allowRequests,pending:Object.entries(c.pending || {}).filter(([,r])=>r.until>now()).map(([userId,r])=>({...r,userId})),
       links:Object.values(c.links).map(l=>({memberId:l.memberId,name:l.name,dm:!!l.dm,warning:l.warning})),
-      unsent:failed.size,error:[...failed.values()][0]?.reason};
+      unsent:failed.size,error:[...failed.values()][0]?.reason || problem};
   }
   let locked=false;
   async function manage(me,body,local) {
@@ -225,10 +224,25 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
       changed(me.name,body.action==='approve'?'Discord-koppeling goedgekeurd':'Discord-aanvraag geweigerd',request.player);
       return summary(me);
     }
+    const lang=c.lang || 'nl';
+    // Discord kan een nieuwe naam even laten wachten; daar wacht het dashboard niet op.
+    const rename=()=>{
+      if (c.lang===lang) return;
+      problem='';
+      api.rename(renamePlan(c)).catch(e=>{problem=roomReason(e);});
+    };
+    if (body.action==='lang') {
+      saveLang(c,body.lang);
+      changed(me.name,'Taal van de Discord-bot gewijzigd',BOT_LANGUAGES[c.lang]);
+      rename();
+      wake();
+      return summary(me);
+    }
     if (body.action==='routes') {
       saveRoutes(c,body,inv,now());
       failed.clear();
       changed(me.name,'Discord-kanalen bijgewerkt');
+      rename();
       wake();
       return summary(me);
     }
@@ -242,6 +256,7 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
       adoptRooms(c,result.made,plan,now());
       failed.clear();
       if (Object.keys(result.made).length) changed(me.name,'Discord-kanalen aangemaakt');
+      rename();
       wake();
       if (result.error) requireThat(false,roomReason(result.error),502);
       return summary(me);

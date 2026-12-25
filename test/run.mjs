@@ -471,20 +471,40 @@ await t('elke servermelding heeft een vertaling', async () => {
   assert.equal(translateServer('Deze lijst is vol.', 'nl'), 'Deze lijst is vol.');
 });
 await t('de Discord-bot heeft elke zin in elke taal, met dezelfde invulvelden', async () => {
-  const { BOT_TEXT, say } = await import('../discord/text.mjs');
+  const { BOT_TEXT, MORE_TEXT, say, sayServer } = await import('../discord/text.mjs');
   const vars = s => (String(s).match(/\{\w+\}/g) || []).sort().join();
   for (const [key, row] of Object.entries(BOT_TEXT)) {
-    assert.equal(row.length, 5, key);
+    assert.equal(row.length, 7, key);
     for (const text of row) {
       assert.ok(typeof text === 'string' && text !== '', key);
       assert.equal(vars(text), vars(row[0]), key);
     }
   }
+  // Turks en Grieks van de teksten die uit de catalogus van het dashboard komen.
+  const { catalogs } = await import('../public/locales.js');
+  const shared = Object.keys(catalogs.en).filter(k => /^(ballot|wave|dc\.topic|dc\.cmd)\.|^status\.(actief|weg|vakantie)$|^res\.(wood|clay|iron|crop)$/.test(k));
+  assert.deepEqual(Object.keys(MORE_TEXT).sort(), shared.sort());
+  for (const [key, row] of Object.entries(MORE_TEXT)) {
+    assert.equal(row.length, 2, key);
+    for (const text of row) assert.equal(vars(text), vars(catalogs.en[key]), key);
+  }
+  const { SERVER_TEXT } = await import('../public/server-text.js');
+  const { SERVER_MORE } = await import('../discord/text-server.mjs');
+  for (const [nl, row] of Object.entries(SERVER_MORE)) {
+    assert.ok(SERVER_TEXT.some(r => r[0] === nl), nl);
+    assert.equal(row.length, 2, nl);
+    for (const text of row) assert.equal(vars(text), vars(nl), nl);
+  }
+  assert.equal(sayServer('tr', 'Onbekend veld naam.'), 'Bilinmeyen alan: naam.');
+  assert.equal(sayServer('el', 'Deze lijst is vol.'), 'Αυτή η λίστα είναι γεμάτη.');
+  assert.equal(sayServer('tr', 'Vul in wat je stuurt.'), 'Enter what you are sending.');
+  assert.equal(sayServer('nl', 'Deze lijst is vol.'), 'Deze lijst is vol.');
+  assert.equal(say('el', 'res.crop'), 'Σιτάρι');
   assert.equal(say('de', 'res.crop'), 'Getreide');
   assert.equal(say('fr', 'hq'), 'Alliantie HQ');
   const { DISCORD_NAMES, slash } = await import('../public/discord-options.js');
   for (const [key, row] of Object.entries(DISCORD_NAMES)) {
-    assert.equal(row.length, 4, key);
+    assert.equal(row.length, 6, key);
     for (const name of row) assert.match(name, /^[-_\p{Ll}\p{N}]{1,32}$/u, key);
   }
   assert.equal(slash('en', 'hulp'), '/alliance reinforce');

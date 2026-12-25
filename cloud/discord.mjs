@@ -3,10 +3,10 @@
 // versturen, zoals een testbericht, komt in een wachtrij die de bot binnen enkele seconden afhandelt.
 import { createHash,randomBytes } from 'node:crypto';
 import { log,requireThat,validId } from '../domain.mjs';
-import { TOPICS,botInvite } from '../public/discord-options.js';
+import { TOPICS,BOT_LANGUAGES,botInvite } from '../public/discord-options.js';
 import { viewOf } from '../discord/cards.mjs';
 import { fresh,pinCode } from '../discord/respond.mjs';
-import { saveRoutes,planRooms,review,outgoing } from '../discord/settings.mjs';
+import { saveRoutes,saveLang,planRooms,review,outgoing } from '../discord/settings.mjs';
 import { accountMember } from './workspace.mjs';
 import { requireAccess } from './db.mjs';
 import { discordStore } from './discord-store.mjs';
@@ -37,6 +37,10 @@ export function tidy(state,now,dry=false) {
   return dirty;
 }
 
+// Zet iets klaar voor de bot. names: geef de kanalen hun naam in de gekozen taal.
+export function enqueue(c,item,now) {
+  (c.outbox ||= []).push({...item,id:randomBytes(6).toString('hex'),at:now});
+}
 const making=c=>(c.outbox || []).some(i=>i.action==='channels');
 
 function summary(state,me,c,row,env,now) {
@@ -48,11 +52,12 @@ function summary(state,me,c,row,env,now) {
   const links=Object.values(c.links || {}).filter(l=>valid(l.memberId));
   const own=links.find(l=>l.memberId===me.id);
   const base={cloud:true,offline:false,state:name,online:name==='online',enabled:linked && !!c.enabled,linked,minutes:c.minutes,chat:!!c.chat,lang:c.lang || '',
+    translate:linked && !!st.translate && c.translate!==false,
     self:own?{name:own.name,dm:!!own.dm,warning:own.warning}:null};
   if (me.role!=='leider') return base;
   return {...base,guildName:inv.guildName || '',channels:inv.channels || [],roles:inv.roles || [],detail:DETAIL[name],
     botName:st.botName || '',appId:env.DISCORD_APP_ID,invite:botInvite(env.DISCORD_APP_ID,linked?row.guild_id:''),
-    canCreate:!!inv.canCreate,making:making(c),
+    canCreate:!!inv.canCreate,making:making(c),canTranslate:!!st.translate,
     guildId:linked?row.guild_id:'',roleId:c.roleId,pingRole:c.pingRole,digest:c.digest,reminders:!!c.reminders,
     channelsByTopic:Object.fromEntries(Object.entries(c.routes || {}).map(([k,r])=>[k,r.channel])),
     lastSent:st.lastSent || 0,allowRequests:!!c.allowRequests,
@@ -80,9 +85,8 @@ export async function discordApi(db,team,userId,body,env,{store=discordStore(db)
     team.revision++;
   };
   const queue=item=>{
-    c.outbox ||= [];
-    requireThat(c.outbox.length<20,'Er staan al veel berichten klaar. Probeer het zo opnieuw.',429);
-    c.outbox.push({...item,id:randomBytes(6).toString('hex'),at:now});
+    requireThat((c.outbox?.length || 0)<20,'Er staan al veel berichten klaar. Probeer het zo opnieuw.',429);
+    enqueue(c,item,now);
   };
   const target=String(body.memberId || me.id);
   if (['code','unlink','dm'].includes(body.action)) {
@@ -149,9 +153,17 @@ export async function discordApi(db,team,userId,body,env,{store=discordStore(db)
     await save(body.action==='approve'?'Discord-koppeling goedgekeurd':'Discord-aanvraag geweigerd',request.player);
     return show();
   }
+  const lang=c.lang || 'nl';
+  if (body.action==='lang') {
+    saveLang(c,body.lang);
+    queue({action:'names'});
+    await save('Taal van de Discord-bot gewijzigd',BOT_LANGUAGES[c.lang]);
+    return show();
+  }
   if (body.action==='routes') {
     saveRoutes(c,body,inv,now);
     queue({action:'retry'});
+    if (c.lang!==lang) queue({action:'names'});
     await save('Discord-kanalen bijgewerkt');
     return show();
   }

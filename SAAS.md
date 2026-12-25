@@ -138,15 +138,27 @@ Gebruik Node.js 24, bij Pterodactyl een Node.js-egg met een Node 24-image. Zet d
 | `DISCORD_TOKEN` | Het bottoken uit de Developer Portal. `DISCORD_BOT_TOKEN` werkt ook, zoals in veel Pterodactyl-eggs |
 | `SUPABASE_URL` | Dezelfde project-URL als in Vercel |
 | `SUPABASE_SERVICE_ROLE_KEY` | Dezelfde secret key als in Vercel |
+| `ANTHROPIC_API_KEY` | Optioneel, voor het vertalen van berichten. Zie [Berichten vertalen](#berichten-vertalen) |
 
 - Laat precies één bot tegelijk met dezelfde database werken. Twee processen kunnen meldingen dubbel versturen. Stop de bot op de server voordat je met dezelfde gegevens op je eigen pc test.
 - De secret key geeft volledige toegang tot de database. Beveilig de server, geef panel- en SFTP-toegang alleen aan vertrouwde beheerders en zet de sleutel en het token nooit in Git.
 - Na het starten toont de console `Allytact-bot online als … Gekoppelde servers: …`. Het token en de databasesleutel komen niet in de logboeken.
 - Bij een update vervang je de bestanden, voer je opnieuw `npm ci --omit=dev` uit en herstart je de bot. Het commando `/alliantie` wordt bij elke start bijgewerkt.
 
+### Berichten vertalen
+
+Een lid klikt in Discord met rechts op een bericht, of houdt het ingedrukt op de telefoon, en kiest **Apps → Vertalen**. De bot antwoordt privé in de Discord-taal van dat lid. Dat werkt ook voor kaarten van de bot zelf en voor talen die de bot verder niet spreekt, zoals Pools of Frans.
+
+1. Maak in de [Claude Console](https://platform.claude.com/) een API-sleutel, bij voorkeur in een eigen workspace met een maandlimiet.
+2. Zet hem als `ANTHROPIC_API_KEY` in `.env` op de botserver en herstart de bot. De console toont `Vertalen staat aan.` Zonder sleutel staat **Vertalen** niet in Discord en werkt de rest gewoon.
+
+- Discord stuurt alleen het aangewezen bericht mee. De intent Message Content blijft uit. De tekst gaat naar Anthropic en komt niet in de database of de logboeken. De bot onthoudt een vertaling hooguit een uur, zodat hetzelfde bericht maar één keer per taal wordt vertaald.
+- Per lid zijn er 20 nieuwe vertalingen per tien minuten en per alliantie 500 per dag. Het model en de grenzen staan bovenaan in [discord/translate.mjs](discord/translate.mjs).
+- De leider kan vertalen uitzetten via **Discord → Kanalen instellen**.
+
 ### Een alliantie koppelt Discord
 
-De leider kiest in het dashboard **Discord → Bot toevoegen aan Discord** en daarna **Servercode maken**. Iemand met het recht **Server beheren** gebruikt in Discord `/alliantie koppel` (Engels: `/alliance link`) met die code. Een servercode werkt één keer en 30 minuten. De database bewaart alleen een vingerafdruk van servercodes en persoonlijke codes. Een Discord-server hoort bij één alliantie en een alliantie bij één server. Leden maken daarna hun eigen Discord-code, zoals in de [lokale versie](README.md#discord-instellen).
+De leider kiest in het dashboard **Discord → Bot toevoegen aan Discord** en daarna **Servercode maken**. Iemand met het recht **Server beheren** gebruikt in Discord `/alliantie koppel` (Engels: `/alliance link`) met die code. In het antwoord kiest die persoon de taal van de kanalen en wie ze mag zien; daarna maakt de bot de kanalen aan. Een servercode werkt één keer en 30 minuten. De database bewaart alleen een vingerafdruk van servercodes en persoonlijke codes. Een Discord-server hoort bij één alliantie en een alliantie bij één server. Leden maken daarna hun eigen Discord-code, zoals in de [lokale versie](README.md#discord-instellen).
 
 Direct na het koppelen vraagt de bot in Discord wie de meldingen mag lezen: een rol of iedereen op de server. Na die keuze maakt hij de categorie **Allytact** met een kanaal per onderwerp, in de taal van de bot, en zet hij de meldingen aan. Alleen wie de server koppelde, kan dit in Discord kiezen, en alleen in het eerste halfuur. In het dashboard kan de leider hetzelfde via **Discord → Kanalen laten aanmaken**, ook voor een deel van de onderwerpen of voor een kanaal dat later is verwijderd. Onderwerpen met een bereikbaar kanaal blijven zoals ze zijn. Eigen kanalen toewijzen kan nog steeds via **Kanalen instellen**.
 

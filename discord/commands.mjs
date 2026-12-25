@@ -6,7 +6,7 @@ import { clean,stamp,message,resourceNames,gameButton } from './cards.mjs';
 import { say,resWord,cmd as slash } from './text.mjs';
 
 // Discord toont namen en beschrijvingen in de taal van de gebruiker; de bot krijgt altijd de Nederlandse naam terug.
-const LOCALES={en:['en-US','en-GB'],de:['de'],it:['it'],es:['es-ES','es-419']};
+const LOCALES={en:['en-US','en-GB'],de:['de'],it:['it'],es:['es-ES','es-419'],tr:['tr'],el:['el']};
 const each=f=>Object.fromEntries(Object.entries(LOCALES).flatMap(([l,codes])=>codes.map(c=>[c,f(l)])));
 const names=key=>({name:key,name_localizations:each(l=>discordName(l,key))});
 const text=(key,vars,suffix)=>{
@@ -42,6 +42,9 @@ const options={
 export const command={...names('alliantie'),...text('cmdDesc'),type:1,
   options:COMMANDS.map(([name,description])=>({type:1,...names(name),description,description_localizations:each(l=>say(l,'dc.cmd.'+name).slice(0,100)),options:options[name] || []}))};
 
+// In het menu van een bericht: Apps → Vertalen. Wie Discord in een andere taal gebruikt, ziet de Engelse naam.
+export const translateCommand={type:3,name:say('en','tr.name'),name_localizations:{nl:say('nl','tr.name'),...each(l=>say(l,'tr.name'))}};
+
 export function autocomplete(v,me,cmd,field,input) {
   let matches=[];
   if (field==='dorp') matches=v.villages(me).map(p=>[clean(p.name,50)+' '+fmtXY(p),p.x+'|'+p.y]);
@@ -53,10 +56,11 @@ export function autocomplete(v,me,cmd,field,input) {
   }
   return matches.filter(r=>r.join(' ').toLowerCase().includes(String(input || '').toLowerCase())).slice(0,25).map(([name,value])=>({name:(name.trim() || value).slice(0,99),value}));
 }
-export const help=(lang='nl')=>message(say(lang,'hq'),[
+export const howToTranslate=lang=>say(lang,'tr.how',{name:say(lang,'tr.name')});
+export const help=(lang='nl',translate=false)=>message(say(lang,'hq'),[
   say(lang,'help.link',{cmd:slash(lang,'koppel')}),
   '',say(lang,'help.then',{cmd:slash(lang)}),...COMMANDS.map(([n])=>'**'+discordName(lang,n)+'** · '+say(lang,'dc.cmd.'+n)),
-  '',say(lang,'help.foot')
+  ...(translate?['',howToTranslate(lang)]:[]),'',say(lang,'help.foot')
 ].join('\n'));
 
 function future(str,v) {

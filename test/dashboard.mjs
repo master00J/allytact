@@ -4,6 +4,8 @@ import { serve } from '../web/serve.mjs';
 import { createApi } from '../api/[action].js';
 import { addPlayer, emptyState, put } from '../cloud/workspace.mjs';
 import { dashboard } from '../cloud/teams.mjs';
+import { discordApi } from '../cloud/discord.mjs';
+import { fresh } from '../discord/respond.mjs';
 
 const server = serve(createApi({env:{}}));
 await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
@@ -155,10 +157,16 @@ try {
   const team = {id:'local',state,owner_id:'owner',revision:0,trial_until:new Date(Date.now()+86400000).toISOString()};
   const db = {from:()=>({update(data){Object.assign(team,data);return this;},eq(){return this;},
     select(){return this;},maybeSingle:()=>({data:{id:'local'}})})};
+  // Een gekoppelde Discord-server met een bot die berichten kan vertalen.
+  const guild = {guild_id:'710000000000000001',alliance_id:'local',seen_at:new Date().toISOString(),status:{botName:'Allytact',translate:true},
+    inventory:{guildName:'Testserver',canCreate:true,roles:[],channels:[{id:'720000000000000001',name:'verdediging',category:'Allytact',public:false}]}};
+  state.discord = {...fresh(),enabled:true,guildId:guild.guild_id,lang:'nl',routes:{defense:{channel:'720000000000000001',since:1}}};
   await page.setViewportSize({width:1280,height:850});
   await page.route('**/api/**',async route=>{
     const req = route.request(), url = new URL(req.url()), key = url.pathname.split('/').at(-1);
-    if (key==='config') return route.fulfill({json:{url:'https://example.supabase.co',key:'sb_publishable_test'}});
+    if (key==='config') return route.fulfill({json:{url:'https://example.supabase.co',key:'sb_publishable_test',discord:true}});
+    if (key==='discord') return route.fulfill({json:await discordApi(null,team,'owner',req.method()==='POST' ? req.postDataJSON() : null,{DISCORD_APP_ID:'700000000000000001'},
+      {store:{guild:async()=>guild,save:async()=>{}}})});
     if (key==='world') return route.fulfill({json:{villages:[],growth:{},fetchedAt:Date.now()}});
     if (key==='coalition') return route.fulfill({json:{ids:[],coalitions:[],team:team.id}});
     const response = await dashboard(db,team,'owner',key,url.searchParams,req.method()==='POST' ? req.postDataJSON() : {});
@@ -179,8 +187,32 @@ try {
   await page.click('dialog[open] [value=yes]');
   await page.waitForSelector('#dual-code',{state:'detached'});
   assert.deepEqual(state.secret.duals,{});
+  // De taal van de bot en het vertalen van berichten in de online versie.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#dlg',{state:'hidden'});
+  await visit('discord');
+  const how = page.locator('main').getByText('Een bericht in een andere taal?');
+  await how.waitFor();
+  await action('dc-lang');
+  await page.selectOption('#dc-lang','el');
+  await submit();
+  assert.equal(state.discord.lang,'el');
+  assert.deepEqual(state.discord.outbox.map(i=>i.action),['names']);
+  await action('dc-routes');
+  assert.ok(await page.isChecked('[name=translate]'));
+  assert.equal(await page.inputValue('#dc-lang'),'el');
+  if (process.env.SCREENSHOTS==='1') await page.locator('[name=translate]').scrollIntoViewIfNeeded().then(()=>page.screenshot({path:'../dc-translate.png'}));
+  await page.uncheck('[name=translate]');
+  await submit();
+  assert.equal(state.discord.translate,false);
+  await how.waitFor({state:'detached'});
+  for (const width of [390,320]) {
+    await page.setViewportSize({width,height:850});
+    const overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+    assert.ok(overflow <= 1,`discord at ${width}px: ${overflow}px overflow`);
+  }
   assert.deepEqual(errors,[]);
-  console.log('Dashboard: import, privérapport, map, held, voorraad, groepsplan, dual, ledenrechten en drie schermbreedtes geslaagd.');
+  console.log('Dashboard: import, privérapport, map, held, voorraad, groepsplan, dual, ledenrechten, Discord-taal en vertalen en drie schermbreedtes geslaagd.');
 } finally {
   await browser.close();
   server.close();

@@ -311,16 +311,20 @@ function index() {
   }
 }
 
-// Geeft de melding in de gevraagde taal, of ongewijzigd als ze niet bekend is.
-export function translateServer(message, lang) {
-  const col = ORDER.indexOf(lang);
-  if (col <= 0 || typeof message !== 'string') return message;
+// Zoekt de rij van een melding. fill zet de variabele delen uit de melding in een vertaling.
+export function findServer(message) {
+  if (typeof message !== 'string') return null;
   if (!exact) index();
   const row = exact.get(message.trim());
-  if (row) return row[col];
+  if (row) return { row, fill: text => text };
   for (const [re, names, hit] of patterns) {
     const m = re.exec(message.trim());
-    if (m) return hit[col].replace(/\{(\w+)\}/g, (_, k) => m[names.indexOf(k) + 1] ?? '');
+    if (m) return { row: hit, fill: text => text.replace(/\{(\w+)\}/g, (_, k) => m[names.indexOf(k) + 1] ?? '') };
   }
-  return message;
+  return null;
+}
+// Geeft de melding in de gevraagde taal, of ongewijzigd als ze niet bekend is.
+export function translateServer(message, lang) {
+  const col = ORDER.indexOf(lang), hit = col > 0 && findServer(message);
+  return hit ? hit.fill(hit.row[col]) : message;
 }

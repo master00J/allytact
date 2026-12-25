@@ -1,5 +1,5 @@
-import { TOPICS, botInvite, commandList, topicLabel, slash } from './discord-options.js';
-import { t, getLang, LANGS, serverText } from './i18n.js';
+import { TOPICS, BOT_LANGUAGES, botInvite, commandList, topicLabel, slash } from './discord-options.js';
+import { t, getLang, serverText } from './i18n.js';
 
 // Commando zoals het lid het in Discord ziet, in de taal van het dashboard.
 const code=sub=>'<code>'+slash(getLang(),sub)+'</code>';
@@ -45,6 +45,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     </ol></div>`;
   const commands=()=>`<div class="panel">${section(t('dc.cmds'),`<span class="tag dim">${commandList().length}</span>`)}
     <p class="muted small">${t('dc.cmdsP',{cmd:code()})}</p>
+    ${state.translate?`<p class="note small">${t('dc.tr.how')}</p>`:''}
     <div class="dc-cmds">${commandList().map(([k,d])=>`<div><code>${esc(k)}</code><span>${esc(d)}</span></div>`).join('')}</div></div>`;
   function account() {
     const l=state.self;
@@ -61,6 +62,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     const make=state.online && !state.making && todo.length;
     return `<div class="panel">${section(t('dc.channels'),button('dc-routes',t('dc.setChannels'),make && none?'small':'small primary'))}
       ${state.making?`<p class="note small" role="status">${t('dc.rooms.busy')}</p>`:make && none?`<p>${t('dc.rooms.intro')}</p>${button('dc-rooms',t('action.makeChannels'),'primary')}`:''}
+      <div class="report-row"><span><b>${t('dc.botLang')}</b><small>${t('dc.botLangHint')}</small></span>${button('dc-lang',BOT_LANGUAGES[state.lang] || BOT_LANGUAGES.nl,'small')}</div>
       ${Object.keys(TOPICS).map(k=>{
         const [title,desc]=topicLabel(k);
         const id=state.channelsByTopic[k],ch=label(id);
@@ -213,6 +215,9 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     body:fld('dc-pick',t('common.player'),`<select id="dc-pick" name="memberId" required>${members().filter(m=>!state.links.some(x=>x.memberId===m.id)).map(m=>opt(m.id,m.name+(m.managed?' · '+t('common.managed'):''),'')).join('')}</select>`),
     onSubmit:fd=>createCode(fd.memberId)});
   const select=(k,title,items,sel,empty,tip='')=>fld('dc-'+k,title,`<select id="dc-${k}" name="${k}">${empty?opt('',empty,sel):''}${items.map(([id,n])=>opt(id,n,sel)).join('')}</select>`,tip);
+  const langSelect=(sel,tip=t('dc.botLangHint'))=>select('lang',t('dc.botLang'),Object.entries(BOT_LANGUAGES),sel,'',tip);
+  A['dc-lang']=()=>openForm({title:t('dc.botLang'),body:langSelect(state.lang || 'nl')+`<p class="note small">${t('dc.lang.p')}</p>`,
+    onSubmit:fd=>act('lang',{lang:fd.lang},t('toast.prefSaved'))});
   const channelOptions=()=>state.channels.map(c=>[c.id,channelTitle(c)]);
   A['dc-review']=el=>{
     const r=state.pending.find(r=>r.id===el.dataset.id);
@@ -233,7 +238,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     const s=state,items=channelOptions(),roles=s.roles;
     openForm({title:t('action.routesTitle'),body:`<p class="note small">${t('dc.routesP')}</p>
       ${!items.length?`<p class="err">${t('dc.noWritable')}</p>`:''}
-      ${select('lang',t('dc.botLang'),Object.entries(LANGS),s.lang || getLang(),'',t('dc.botLangHint'))}
+      ${langSelect(s.lang || getLang(),t('dc.lang.p'))}
       ${select('role',t('dc.whoCmds'),roles.map(r=>[r.id,r.name]),s.roleId,t('dc.allLinked'),t('dc.whoHint'))}
       <div class="fgrid">${Object.keys(TOPICS).map(k=>{const [label,desc]=topicLabel(k);return select('to-'+k,label,items,s.channelsByTopic[k],t('dc.off'),desc);}).join('')}</div>
       ${select('ping',t('dc.pingRole'),roles.filter(r=>r.mentionable).map(r=>[r.id,r.name]),s.pingRole,t('dc.nobody'),t('dc.pingHint'))}
@@ -244,13 +249,15 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       <p class="muted small">${t('dc.allowP')}</p>
       <label class="check"><input type="checkbox" name="chat" ${s.chat?'checked':''}>${t('dc.chatOpt',{cmd:code('overleg')})}</label>
       <p class="muted small">${t('dc.chatHint')}</p>
+      ${s.canTranslate?`<label class="check"><input type="checkbox" name="translate" ${s.translate?'checked':''}>${t('dc.tr.opt')}</label>
+      <p class="muted small">${t('dc.tr.how')} ${t('dc.tr.privacy')}</p>`:''}
       <div id="dc-public" hidden><label class="check note"><input type="checkbox" name="publicOK">${t('dc.publicOK')}</label></div>`,
       onInput(fd) {
         const warning=Object.keys(TOPICS).some(k=>label(fd['to-'+k])?.public);
         $('#dc-public').hidden=!warning;
         $('#dc-public input').required=warning;
       },
-      onSubmit:fd=>act('routes',{lang:fd.lang,roleId:fd.role,pingRole:fd.ping,digest:fd.digest,minutes:Number(fd.minutes),reminders:!!fd.reminders,chat:!!fd.chat,allowRequests:!!fd.allowRequests,publicOK:!!fd.publicOK,
+      onSubmit:fd=>act('routes',{lang:fd.lang,roleId:fd.role,pingRole:fd.ping,digest:fd.digest,minutes:Number(fd.minutes),reminders:!!fd.reminders,chat:!!fd.chat,allowRequests:!!fd.allowRequests,publicOK:!!fd.publicOK,...(s.canTranslate?{translate:!!fd.translate}:{}),
         channelsByTopic:Object.fromEntries(Object.keys(TOPICS).map(k=>[k,fd['to-'+k]]))},t('toast.channelsSaved'))});
   };
   A['dc-rooms']=()=>{
@@ -259,7 +266,7 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
     const roles=s.roles.map(r=>[r.id,r.name]);
     openForm({title,submit:t('dc.rooms.submit'),body:`<p class="note small">${t('dc.rooms.intro')}</p>
       ${fld('dc-audience',t('dc.rooms.who'),`<select id="dc-audience" name="audience" required>${[['',t('dc.rooms.choose')],...roles,['*',t('dc.rooms.everyone')]].map(([id,n])=>opt(id,n,s.roles.some(r=>r.id===s.roleId)?s.roleId:'')).join('')}</select>`,t('dc.rooms.whoHint'))}
-      ${select('lang',t('dc.botLang'),Object.entries(LANGS),s.lang || getLang(),'',t('dc.botLangHint'))}
+      ${langSelect(s.lang || getLang())}
       <p id="dc-topics"><b>${t('dc.rooms.topics')}</b></p>
       <div class="fgrid" role="group" aria-labelledby="dc-topics">${roomless().map(k=>`<label class="check"><input type="checkbox" name="topic-${k}" checked>${topicLabel(k)[0]}</label>`).join('')}</div>
       <p class="muted small">${t('dc.rooms.note')}</p>`,

@@ -3,32 +3,33 @@
 // Start met bot.js. Draai er maar één tegelijk, anders kunnen meldingen dubbel aankomen.
 import { log,requireThat } from '../domain.mjs';
 import { hasAccess } from '../cloud/db.mjs';
-import { hash,tidy } from '../cloud/discord.mjs';
-import { TOPICS,botInvite } from '../public/discord-options.js';
-import { translateServer } from '../public/server-text.js';
+import { hash,tidy,enqueue } from '../cloud/discord.mjs';
+import { TOPICS,BOT_LANGUAGES,botInvite } from '../public/discord-options.js';
 import { viewOf,clean,message } from './cards.mjs';
-import { help } from './commands.mjs';
+import { help,howToTranslate } from './commands.mjs';
 import { deliveries,topicOf } from './plan.mjs';
 import { partnerCalls } from '../cloud/coalition.mjs';
 import { connectAll,reason,roomReason,snowflake } from './gateway.mjs';
 import { fresh,replyLang,canUse,respond } from './respond.mjs';
-import { outgoing,planRooms,adoptRooms } from './settings.mjs';
-import { say,botLang,cmd } from './text.mjs';
+import { outgoing,planRooms,adoptRooms,renamePlan,roomExample,saveLang } from './settings.mjs';
+import { say,sayServer,botLang,localeLang,languageName,cmd } from './text.mjs';
 
 // Servercode uit het dashboard: alliantie-ID, punt, geheime sleutel.
 export const SERVER_CODE=/^([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\.([A-F0-9]{24})$/i;
-// Knoppen waarmee wie de server net koppelde, kiest wie de nieuwe kanalen ziet.
+// Keuzes voor wie de server net koppelde: de taal van de kanalen en wie ze ziet.
 const ROOMS='ah:kanalen:';
 const codesIn=state=>({
   get:pin=>state.secret?.discordCodes?.[hash(pin)],
   delete:pin=>{ if (state.secret?.discordCodes) delete state.secret.discordCodes[hash(pin)]; }
 });
 const entry=(guildId,allianceId,row={})=>({guildId,allianceId,team:null,receipts:row.receipts || {},failed:new Map(),
-  lastSent:row.status?.lastSent || 0,problem:'',shown:'',unsaved:false,busy:new Set()});
+  lastSent:row.status?.lastSent || 0,problem:'',nameProblem:'',shown:'',unsaved:false,busy:new Set()});
 
-export function createBot({store,token,adapter=connectAll,now=Date.now,logger=console,every=5000}) {
+// translate vertaalt een bericht (zie translate.mjs). Zonder die functie bestaat Vertalen niet in Discord.
+export function createBot({store,token,translate=null,adapter=connectAll,now=Date.now,logger=console,every=5000}) {
   const guilds=new Map(),interactions=new Map(),limited=new Map(),maps=new Map(),coalitions=new Map(),making=new Map();
   let api=null,timer=null,running=null,stopped=false,linksAt=0,beatAt=0;
+  const canTranslate=c=>!!translate && c?.translate!==false;
 
   // De dagkaart uit de database; het dashboard haalt hem op bij Travian.
   async function mapFor(team) {
@@ -95,14 +96,22 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     if (!state.discord.outbox.length) delete state.discord.outbox;
     return {dirty:true};
   });
-  // Kanalen aanmaken. Per server één aanvraag tegelijk, zodat dubbel klikken geen dubbele kanalen geeft.
-  function rooms(g,body) {
-    const job=(making.get(g.guildId) || Promise.resolve()).then(()=>makeRooms(g,body));
+  // Kanalen aanmaken en hernoemen. Per server één aanvraag tegelijk, zodat dubbel klikken geen dubbele kanalen geeft.
+  function inTurn(g,work) {
+    const job=(making.get(g.guildId) || Promise.resolve()).then(work);
     const settled=job.then(()=>{},()=>{});
     making.set(g.guildId,settled);
     settled.then(()=>{if (making.get(g.guildId)===settled) making.delete(g.guildId);});
     return job;
   }
+  const rooms=(g,body)=>inTurn(g,()=>makeRooms(g,body));
+  // De kanaalnamen volgen de taal van de bot.
+  const renames=g=>inTurn(g,async()=>{
+    const team=await store.load(g.allianceId),c=team?.state.discord;
+    if (!c?.enabled || c.guildId!==g.guildId || !hasAccess(team)) return;
+    try { await api.rename(g.guildId,renamePlan(c)); }
+    catch(e) { requireThat(false,roomReason(e),409); }
+  });
   async function makeRooms(g,body) {
     const team=await store.load(g.allianceId),c=team?.state.discord;
     requireThat(c?.enabled && c.guildId===g.guildId && hasAccess(team),'Koppel eerst je Discord-server.');
@@ -117,6 +126,7 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     const routes=await mutate(g,state=>{
       const c=state.discord;
       if (c?.guildId!==g.guildId) return {};
+      if ((c.lang || 'nl')!==plan.lang) enqueue(c,{action:'names'},now());
       adoptRooms(c,made,plan,now());
       if (!error) delete c.setup;
       if (Object.keys(made).length) {
@@ -128,22 +138,41 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     if (error) requireThat(false,roomReason(error),409);
     return routes || {};
   }
-  // De keuze direct na het koppelen: een rol of iedereen op de server.
+  // Het antwoord na het koppelen, in de taal van wie koppelde: kies de taal van de kanalen en wie ze ziet.
+  function welcome(g,c,name,lang) {
+    const L=(k,vars)=>say(lang,k,vars),allowed=api.inventory(g.guildId)?.canCreate;
+    const reply=message(L('srv.linked',{name:clean(name,50)}),[L('srv.lang',{lang:BOT_LANGUAGES[c.lang],ex:roomExample(c.lang)}),
+      L('srv.linkedP',{cmd:cmd(lang,'koppel')}),...(allowed?[]:[L('rooms.right')])].join('\n\n'),[
+      {type:2,style:2,label:L('rooms.everyone'),custom_id:ROOMS+'iedereen'},
+      ...(allowed?[]:[{type:2,style:5,label:L('rooms.allow'),url:botInvite(api.appId(),g.guildId)}])
+    ],0x277f78);
+    reply.components.unshift(
+      {type:1,components:[{type:3,custom_id:ROOMS+'taal',options:Object.entries(BOT_LANGUAGES).map(([value,label])=>({label,value,default:value===c.lang}))}]},
+      {type:1,components:[{type:6,custom_id:ROOMS+'rol',placeholder:L('rooms.pick'),min_values:1,max_values:1}]});
+    return reply;
+  }
+  // De keuze direct na het koppelen: een taal, een rol of iedereen op de server.
   async function pickRooms(g,e) {
     const team=await store.load(g.allianceId),c=team?.state.discord,lang=replyLang(e,c),L=(k,vars)=>say(lang,k,vars);
-    requireThat(e.manage && c?.guildId===e.guildId && c.setup?.by===e.userId && c.setup.until>now(),
+    const mine=c=>requireThat(e.manage && c?.guildId===e.guildId && c.setup?.by===e.userId && c.setup.until>now(),
       'Deze keuze is verlopen. Laat de kanalen aanmaken in het dashboard bij Discord.',409);
+    mine(c);
     if (!hasAccess(team)) return message(L('hq'),L('expired'));
     if (!c.enabled) return message(L('hq'),L('paused'));
+    if (e.key===ROOMS+'taal') return mutate(g,state=>{
+      mine(state.discord);
+      saveLang(state.discord,e.values?.[0]);
+      return {dirty:true,value:welcome(g,state.discord,state.docs.settings?.alliance?.data?.name || '',lang)};
+    },true);
     const roleId=e.key===ROOMS+'rol'?e.values?.[0]:'';
     const routes=await rooms(g,{topics:Object.keys(TOPICS),roleId,by:clean(e.name,60)+' · Discord',
       everyone:e.key===ROOMS+'iedereen' || roleId===e.guildId});
     return message(L('rooms.done'),Object.entries(routes).map(([k,r])=>'<#'+r.channel+'> · '+L('dc.topic.'+k)).join('\n')
-      +'\n\n'+L('rooms.next'),[],0x277f78);
+      +'\n\n'+L('rooms.next')+(canTranslate(c)?'\n\n'+howToTranslate(lang):''),[],0x277f78);
   }
   function context(team,c,e,world,flags) {
     const state=team.state,t=now();
-    return {db:state,c,v:viewOf(state,world,t,team.world,c.lang || 'nl').as(replyLang(e,c)),now:t,codes:codesIn(state),limited,
+    return {db:state,c,translate:canTranslate(c),v:viewOf(state,world,t,team.world,c.lang || 'nl').as(replyLang(e,c)),now:t,codes:codesIn(state),limited,
       once(id) {
         for (const [k,x] of interactions) if (x<=t) interactions.delete(k);
         return snowflake(id) && !interactions.has(id);
@@ -174,11 +203,33 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     interactions.set(e.id,now()+900000);
     return result;
   }
+  // Iemand koos Vertalen in het menu van een bericht. De vertaling is in de Discord-taal van dat lid, ook als
+  // de bot die taal zelf niet spreekt.
+  async function translated(g,e) {
+    const team=g && (g.team || await store.load(g.allianceId)),c=team?.state.discord;
+    const lang=replyLang(e,c),L=(k,vars)=>say(lang,k,vars),only=k=>message(L('tr.name'),L(k));
+    if (!c || c.guildId!==e.guildId) return message(L('hq'),L('srv.notLinked',{cmd:cmd(lang,'koppel')}));
+    if (!hasAccess(team)) return only('expired');
+    if (!c.enabled) return only('paused');
+    if (!canUse(c,e,snowflake)) return only('roleCheck');
+    if (!canTranslate(c)) return only('tr.off');
+    const {text,url}=e.translate;
+    if (!text.trim()) return only('tr.empty');
+    const to=localeLang(e.locale || lang);
+    let result;
+    try { result=await translate({text,locale:to,allianceId:g.allianceId,userId:e.userId}); }
+    catch(err) { return only('tr.'+(['wait','day'].includes(err.why)?err.why:'fail')); }
+    if (result.source===to || result.text===text.trim()) return only('tr.same');
+    // De tekst is van een lid, niet van de bot: geen link die achter andere woorden schuilgaat.
+    const words=result.text.replace(/\]\(/g,'] (');
+    return message(languageName(lang,result.source)+' → '+languageName(lang,to),
+      (words.length>3700?words.slice(0,3700)+'…':words)+'\n\n['+L('tr.original')+']('+url+')');
+  }
   // Een nog niet gekoppelde server: alleen de servercode uit het dashboard werkt hier.
   async function unlinked(e) {
-    const lang=botLang(e.locale) || 'nl',L=(k,vars)=>say(lang,k,vars);
+    const lang=botLang(e.locale) || 'en',L=(k,vars)=>say(lang,k,vars);
     if (e.autocomplete) return [];
-    if (e.cmd==='help') return help(lang);
+    if (e.cmd==='help') return help(lang,!!translate);
     const found=e.cmd==='koppel' && SERVER_CODE.exec(String(e.args?.code || '').trim());
     if (!found) return message(L('hq'),L('srv.notLinked',{cmd:cmd(lang,'koppel')}));
     requireThat(e.manage,'Alleen iemand met het recht Server beheren kan deze server koppelen.',403);
@@ -191,17 +242,17 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     requireThat(team && valid(team.state),'Deze servercode is ongeldig of verlopen.');
     requireThat(hasAccess(team),'Er is geen actief abonnement. Ga naar je account.',402);
     await store.link(e.guildId,g.allianceId);
-    let name;
+    let reply;
     try {
       g.team=team;
-      name=await mutate(g,state=>{
+      reply=await mutate(g,state=>{
         requireThat(valid(state),'Deze servercode is ongeldig of verlopen.');
         delete state.secret.discordServer;
         const {receipts,...settings}=fresh();
         state.discord={...settings,guildId:e.guildId,enabled:true,lang,setup:{by:e.userId,until:now()+1800000}};
         log(state,clean(e.name,60)+' · Discord','settings','Discord-server gekoppeld',clean(api?.inventory(e.guildId)?.guildName,60));
         state.rev++;
-        return {dirty:true,value:state.docs.settings?.alliance?.data?.name || ''};
+        return {dirty:true,value:welcome(g,state.discord,state.docs.settings?.alliance?.data?.name || '',lang)};
       });
     } catch(err) {
       await store.unlink(e.guildId).catch(()=>{});
@@ -209,24 +260,19 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     }
     limited.delete(tries);
     guilds.set(e.guildId,g);
-    const allowed=api.inventory(e.guildId)?.canCreate;
-    const reply=message(L('srv.linked',{name:clean(name,50)}),L('srv.linkedP',{cmd:cmd(lang,'koppel')})+(allowed?'':'\n\n'+L('rooms.right')),[
-      {type:2,style:2,label:L('rooms.everyone'),custom_id:ROOMS+'iedereen'},
-      ...(allowed?[]:[{type:2,style:5,label:L('rooms.allow'),url:botInvite(api.appId(),e.guildId)}])
-    ],0x277f78);
-    reply.components.unshift({type:1,components:[{type:6,custom_id:ROOMS+'rol',placeholder:L('rooms.pick'),min_values:1,max_values:1}]});
     return reply;
   }
   async function interact(e) {
-    let lang=botLang(e.locale) || 'nl';
+    let lang=botLang(e.locale) || 'en';
     try {
       if (!linksAt) await sync(true);
       const g=guilds.get(e.guildId);
       lang=replyLang(e,g?.team?.state.discord);
+      if (e.translate) return await translated(g,e);
       if (g && e.key?.startsWith(ROOMS)) return await pickRooms(g,e);
       return await (g?linked(g,e):unlinked(e));
     } catch(err) {
-      return e.autocomplete?[]:message(say(lang,'hq'),err.status && err.status<500?clean(translateServer(err.message,lang)):say(lang,'failed'),[],0xb13c31);
+      return e.autocomplete?[]:message(say(lang,'hq'),err.status && err.status<500?clean(sayServer(lang,err.message)):say(lang,'failed'),[],0xb13c31);
     }
   }
 
@@ -247,25 +293,28 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     const s=g.team?.state,l=s?.discord?.links?.[job.uid];
     return !stopped && !!l?.dm && l.memberId===job.memberId && !!s.docs.members?.[job.memberId]?.data?.approved;
   };
-  // Kanalen op verzoek van het dashboard. Dit loopt los van de ronde langs alle allianties, want Discord
+  // Kanalen aanmaken of hernoemen op verzoek van het dashboard. Dit loopt los van de ronde langs alle allianties, want Discord
   // kan een server laten wachten. De aanvraag blijft in de wachtrij tot hij klaar is, ook na een herstart.
+  // Elk houdt zijn eigen melding: gelukt hernoemen wist niet dat het aanmaken bleef steken.
+  const later={channels:rooms,names:renames};
   function roomsLater(g,item) {
+    const field=item.action==='names'?'nameProblem':'problem';
     g.busy.add(item.id);
-    rooms(g,item).then(()=>{g.problem='';},e=>{
+    later[item.action](g,item).then(()=>{g[field]='';},e=>{
       if (!(e.status && e.status<500)) throw e;
-      g.problem=e.message;
-    }).then(()=>unqueue(g,new Set([item.id]))).catch(e=>logger.warn('Kanalen aanmaken mislukt:',e?.code || e?.status || e?.name))
+      g[field]=e.message;
+    }).then(()=>unqueue(g,new Set([item.id]))).catch(e=>logger.warn('Kanalen bijwerken mislukt:',e?.code || e?.status || e?.name))
       .finally(()=>g.busy.delete(item.id));
   }
   // Testberichten en direct delen uit het dashboard.
   async function outbox(g,inv) {
     const team=g.team,c=team.state.discord,items=c.outbox.filter(i=>!g.busy.has(i.id)).slice(0,10);
-    for (const item of items) if (item.action==='channels') roomsLater(g,item);
-    const direct=items.filter(i=>i.action!=='channels');
+    for (const item of items) if (later[item.action]) roomsLater(g,item);
+    const direct=items.filter(i=>!later[i.action]);
     if (!direct.length) return;
     const v=viewOf(team.state,await mapFor(team),now(),team.world,c.lang || 'nl');
     for (const item of direct) {
-      if (item.action==='retry') { g.failed.clear();g.problem='';continue; }
+      if (item.action==='retry') { g.failed.clear();g.problem=g.nameProblem='';continue; }
       try {
         const {dest,payload,key,hash:sig}=outgoing(v,c,inv,item);
         const old=key && g.receipts[key];
@@ -343,7 +392,7 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
       if (g.unsaved) await persist(g);
       const inventory=api.inventory(g.guildId) || {missing:true,guildName:'',channels:[],roles:[]};
       const first=[...g.failed.values()][0];
-      const status={unsent:g.failed.size,error:first?.reason || g.problem || '',lastSent:g.lastSent || 0,botName:api.botName()};
+      const status={unsent:g.failed.size,error:first?.reason || g.problem || g.nameProblem || '',lastSent:g.lastSent || 0,botName:api.botName(),translate:!!translate};
       const shown=JSON.stringify([inventory,status]);
       if (shown===g.shown) continue;
       await store.status(g.guildId,{inventory,status,seen_at:at});
@@ -369,7 +418,7 @@ export function createBot({store,token,adapter=connectAll,now=Date.now,logger=co
     return running;
   }
   async function start() {
-    api=await adapter({token,onInteraction:interact,onStatus:s=>{
+    api=await adapter({token,translate:!!translate,onInteraction:interact,onStatus:s=>{
       if (s.state==='online') logger.log('Allytact-bot online als '+s.botName+'. Gekoppelde servers: '+guilds.size+'.');
       else if (s.detail) logger.warn('Discord: '+s.detail);
     }});
@@ -397,7 +446,11 @@ export async function startBot(env=process.env,{logger=console}={}) {
   if (missing.length) throw new Error('Vul eerst in: '+missing.join(', '));
   const {database}=await import('../cloud/db.mjs');
   const {discordStore}=await import('../cloud/discord-store.mjs');
-  const bot=createBot({store:discordStore(database(env)),token,logger});
+  // Zonder sleutel van Anthropic werkt alles behalve het vertalen van berichten.
+  const apiKey=env.ANTHROPIC_API_KEY?.trim();
+  const translate=apiKey?(await import('./translate.mjs')).createTranslator({apiKey,logger}):null;
+  logger.log('Vertalen staat '+(translate?'aan.':'uit, want ANTHROPIC_API_KEY ontbreekt.'));
+  const bot=createBot({store:discordStore(database(env)),token,translate,logger});
   await bot.start();
   return bot;
 }

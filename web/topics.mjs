@@ -309,13 +309,13 @@ export const TOPIC_TEXT = {
       h1: 'De Discord-bot voor Travian-allianties',
       lead: 'Je alliantie praat al in Discord. Met de Allytact-bot komen verdedigingsoproepen, operaties, stemmingen en het dagbericht daar vanzelf binnen, en reageren leden zonder het dashboard te openen.',
       sections: [
-        { h: 'Koppelen zonder tokens', p: 'Voeg de bot toe aan je server en koppel hem met een eenmalige servercode uit het dashboard. Je hoeft geen eigen bot te maken of een token te kopiëren. Daarna kies je wie de meldingen mag lezen en maakt de bot zelf een kanaal per onderwerp.' },
+        { h: 'Koppelen zonder tokens', p: 'Voeg de bot toe aan je server en koppel hem met een eenmalige servercode uit het dashboard. Je hoeft geen eigen bot te maken of een token te kopiëren. Daarna kies je de taal en wie de meldingen mag lezen, en maakt de bot zelf een kanaal per onderwerp.' },
         { h: 'Reageren met knoppen en commando’s', p: 'Leden stemmen, bevestigen taken en melden zich voor afspraken met knoppen. Met commando’s plannen ze hulp of een golf, zeggen ze grondstoffen toe of werken ze hun troepen bij. Antwoorden ziet alleen het lid zelf.' },
-        { h: 'Herinneringen in de taal van elk lid', p: 'Wie dat wil, krijgt vlak voor zijn vertrektijd een privébericht met een knop naar de verzamelplaats. De bot spreekt Nederlands, Engels, Duits, Italiaans en Spaans, en volgt de Discord-taal van elk lid.' }
+        { h: 'Herinneringen in de taal van elk lid', p: 'Wie dat wil, krijgt vlak voor zijn vertrektijd een privébericht met een knop naar de verzamelplaats. De bot spreekt Nederlands, Engels, Duits, Italiaans, Spaans, Turks en Grieks, en volgt de Discord-taal van elk lid. Schrijft iemand in een andere taal, dan vertaalt hij dat bericht op verzoek, alleen voor wie erom vraagt.' }
       ],
-      points: ['Kanalen per onderwerp: verdediging, operaties, agenda, stemmingen en meer', 'Commando’s voor hulp, golven, toezeggingen en troepen', 'Privéherinneringen voor vertrektijden', 'Leest geen chat en geen ledenlijst'],
+      points: ['Kanalen per onderwerp: verdediging, operaties, agenda, stemmingen en meer', 'Commando’s voor hulp, golven, toezeggingen en troepen', 'Privéherinneringen voor vertrektijden', 'Leest je kanalen en ledenlijst niet'],
       faq: [
-        { q: 'Welke rechten heeft de bot nodig?', a: 'Kanalen bekijken en beheren, berichten versturen en links insluiten. Kanalen beheren gebruikt de bot alleen om op jouw verzoek kanalen aan te maken. Beheerdersrechten zijn niet nodig, en de bot leest geen berichten in je kanalen.' },
+        { q: 'Welke rechten heeft de bot nodig?', a: 'Kanalen bekijken en beheren, berichten versturen en links insluiten. Kanalen beheren gebruikt de bot alleen om op jouw verzoek kanalen aan te maken of te hernoemen. Beheerdersrechten zijn niet nodig, en de bot leest niet mee in je kanalen. Laat een lid een bericht vertalen, dan krijgt de bot alleen dat ene bericht.' },
         { q: 'Wie mag de server koppelen?', a: 'De leider maakt een servercode in het dashboard. Iemand met het recht Server beheren gebruikt die code in Discord. Een code werkt één keer en 30 minuten lang.' },
         { q: 'Kost de bot extra?', a: 'Nee. De Discord-bot zit in het abonnement van je alliantie, net als alle andere functies.' }
       ]
@@ -326,13 +326,13 @@ export const TOPIC_TEXT = {
       h1: 'The Discord bot for Travian alliances',
       lead: 'Your alliance already talks in Discord. With the Allytact bot, defense calls, operations, polls and the daily report arrive there automatically, and members respond without opening the dashboard.',
       sections: [
-        { h: 'Link it without tokens', p: 'Add the bot to your server and link it with a one-time server code from the dashboard. No need to build your own bot or copy a token. Then choose who may read the notifications and the bot creates a channel for each topic.' },
+        { h: 'Link it without tokens', p: 'Add the bot to your server and link it with a one-time server code from the dashboard. No need to build your own bot or copy a token. Then choose the language and who may read the notifications, and the bot creates a channel for each topic.' },
         { h: 'Respond with buttons and commands', p: 'Members vote, confirm tasks and sign up for events with buttons. With commands they plan help or a wave, pledge resources or update their troops. Replies are visible only to the member.' },
-        { h: 'Reminders in every member’s language', p: 'Anyone who wants can get a private message right before their departure time, with a button to the rally point. The bot speaks English, Dutch, German, Italian and Spanish, and follows each member’s Discord language.' }
+        { h: 'Reminders in every member’s language', p: 'Anyone who wants can get a private message right before their departure time, with a button to the rally point. The bot speaks English, Dutch, German, Italian, Spanish, Turkish and Greek, and follows each member’s Discord language. When someone writes in another language, it translates that message on request, only for the member who asks.' }
       ],
-      points: ['Channels per topic: defense, operations, calendar, polls and more', 'Commands for help, waves, pledges and troops', 'Private reminders for departure times', 'Reads no chat and no member list'],
+      points: ['Channels per topic: defense, operations, calendar, polls and more', 'Commands for help, waves, pledges and troops', 'Private reminders for departure times', 'Does not read your channels or member list'],
       faq: [
-        { q: 'Which permissions does the bot need?', a: 'View and manage channels, send messages and embed links. The bot uses Manage Channels only to create channels when you ask for them. No admin rights are needed, and the bot does not read messages in your channels.' },
+        { q: 'Which permissions does the bot need?', a: 'View and manage channels, send messages and embed links. The bot uses Manage Channels only to create or rename channels when you ask for it. No admin rights are needed, and the bot does not read along in your channels. When a member has a message translated, the bot gets only that one message.' },
         { q: 'Who can link the server?', a: 'The leader creates a server code in the dashboard. Someone with the Manage Server permission uses that code in Discord. A code works once, for 30 minutes.' },
         { q: 'Does the bot cost extra?', a: 'No. The Discord bot is part of your alliance’s subscription, like every other feature.' }
       ]
@@ -343,13 +343,13 @@ export const TOPIC_TEXT = {
       h1: 'Der Discord-Bot für Travian-Allianzen',
       lead: 'Deine Allianz redet schon auf Discord. Mit dem Allytact-Bot kommen Verteidigungsaufrufe, Operationen, Umfragen und der Tagesbericht automatisch dort an, und Mitglieder reagieren, ohne das Dashboard zu öffnen.',
       sections: [
-        { h: 'Verknüpfen ohne Tokens', p: 'Füge den Bot deinem Server hinzu und verknüpfe ihn mit einem einmaligen Servercode aus dem Dashboard. Du musst keinen eigenen Bot bauen und kein Token kopieren. Danach wählst du, wer die Meldungen lesen darf, und der Bot legt für jedes Thema einen Kanal an.' },
+        { h: 'Verknüpfen ohne Tokens', p: 'Füge den Bot deinem Server hinzu und verknüpfe ihn mit einem einmaligen Servercode aus dem Dashboard. Du musst keinen eigenen Bot bauen und kein Token kopieren. Danach wählst du die Sprache und wer die Meldungen lesen darf, und der Bot legt für jedes Thema einen Kanal an.' },
         { h: 'Reagieren mit Schaltflächen und Befehlen', p: 'Mitglieder stimmen ab, bestätigen Aufgaben und melden sich mit Schaltflächen für Termine an. Mit Befehlen planen sie Hilfe oder eine Welle, sagen Rohstoffe zu oder aktualisieren ihre Truppen. Antworten sieht nur das Mitglied selbst.' },
-        { h: 'Erinnerungen in der Sprache jedes Mitglieds', p: 'Wer möchte, bekommt kurz vor seiner Abmarschzeit eine private Nachricht mit einem Knopf zum Versammlungsplatz. Der Bot spricht Deutsch, Englisch, Niederländisch, Italienisch und Spanisch und folgt der Discord-Sprache jedes Mitglieds.' }
+        { h: 'Erinnerungen in der Sprache jedes Mitglieds', p: 'Wer möchte, bekommt kurz vor seiner Abmarschzeit eine private Nachricht mit einem Knopf zum Versammlungsplatz. Der Bot spricht Deutsch, Englisch, Niederländisch, Italienisch, Spanisch, Türkisch und Griechisch und folgt der Discord-Sprache jedes Mitglieds. Schreibt jemand in einer anderen Sprache, übersetzt er diese Nachricht auf Wunsch, nur für den, der danach fragt.' }
       ],
-      points: ['Kanäle pro Thema: Verteidigung, Operationen, Kalender, Umfragen und mehr', 'Befehle für Hilfe, Wellen, Zusagen und Truppen', 'Private Erinnerungen für Abmarschzeiten', 'Liest keinen Chat und keine Mitgliederliste'],
+      points: ['Kanäle pro Thema: Verteidigung, Operationen, Kalender, Umfragen und mehr', 'Befehle für Hilfe, Wellen, Zusagen und Truppen', 'Private Erinnerungen für Abmarschzeiten', 'Liest deine Kanäle und die Mitgliederliste nicht'],
       faq: [
-        { q: 'Welche Rechte braucht der Bot?', a: 'Kanäle ansehen und verwalten, Nachrichten senden und Links einbetten. Kanäle verwalten nutzt der Bot nur, um auf deinen Wunsch Kanäle anzulegen. Adminrechte sind nicht nötig, und der Bot liest keine Nachrichten in deinen Kanälen.' },
+        { q: 'Welche Rechte braucht der Bot?', a: 'Kanäle ansehen und verwalten, Nachrichten senden und Links einbetten. Kanäle verwalten nutzt der Bot nur, um auf deinen Wunsch Kanäle anzulegen oder umzubenennen. Adminrechte sind nicht nötig, und der Bot liest in deinen Kanälen nicht mit. Lässt ein Mitglied eine Nachricht übersetzen, bekommt der Bot nur diese eine Nachricht.' },
         { q: 'Wer darf den Server verknüpfen?', a: 'Der Leiter erstellt im Dashboard einen Servercode. Jemand mit dem Recht „Server verwalten“ nutzt diesen Code in Discord. Ein Code gilt einmal und 30 Minuten lang.' },
         { q: 'Kostet der Bot extra?', a: 'Nein. Der Discord-Bot gehört zum Abo deiner Allianz, wie alle anderen Funktionen.' }
       ]
@@ -360,13 +360,13 @@ export const TOPIC_TEXT = {
       h1: 'Il bot Discord per le alleanze di Travian',
       lead: 'La tua alleanza parla già su Discord. Con il bot di Allytact, richieste di difesa, operazioni, sondaggi e il rapporto giornaliero arrivano lì da soli, e i membri rispondono senza aprire la dashboard.',
       sections: [
-        { h: 'Collegamento senza token', p: 'Aggiungi il bot al tuo server e collegalo con un codice server monouso dalla dashboard. Non serve creare un bot o copiare un token. Poi scegli chi può leggere gli avvisi e il bot crea un canale per ogni argomento.' },
+        { h: 'Collegamento senza token', p: 'Aggiungi il bot al tuo server e collegalo con un codice server monouso dalla dashboard. Non serve creare un bot o copiare un token. Poi scegli la lingua e chi può leggere gli avvisi, e il bot crea un canale per ogni argomento.' },
         { h: 'Rispondere con pulsanti e comandi', p: 'I membri votano, confermano compiti e si iscrivono agli appuntamenti con i pulsanti. Con i comandi pianificano aiuti o un’ondata, promettono risorse o aggiornano le truppe. Le risposte le vede solo il membro.' },
-        { h: 'Promemoria nella lingua di ogni membro', p: 'Chi vuole riceve un messaggio privato poco prima del suo orario di partenza, con un pulsante per il punto di raduno. Il bot parla italiano, inglese, tedesco, olandese e spagnolo, e segue la lingua Discord di ogni membro.' }
+        { h: 'Promemoria nella lingua di ogni membro', p: 'Chi vuole riceve un messaggio privato poco prima del suo orario di partenza, con un pulsante per il punto di raduno. Il bot parla italiano, inglese, tedesco, olandese, spagnolo, turco e greco, e segue la lingua Discord di ogni membro. Se qualcuno scrive in un’altra lingua, traduce quel messaggio su richiesta, solo per chi lo chiede.' }
       ],
-      points: ['Canali per argomento: difesa, operazioni, agenda, sondaggi e altro', 'Comandi per aiuti, ondate, promesse e truppe', 'Promemoria privati per gli orari di partenza', 'Non legge chat né elenco dei membri'],
+      points: ['Canali per argomento: difesa, operazioni, agenda, sondaggi e altro', 'Comandi per aiuti, ondate, promesse e truppe', 'Promemoria privati per gli orari di partenza', 'Non legge i tuoi canali né l’elenco dei membri'],
       faq: [
-        { q: 'Quali permessi servono al bot?', a: 'Vedere e gestire i canali, inviare messaggi e incorporare link. Il bot usa Gestisci canali solo per creare canali quando lo chiedi tu. Non servono permessi di amministratore e il bot non legge i messaggi nei tuoi canali.' },
+        { q: 'Quali permessi servono al bot?', a: 'Vedere e gestire i canali, inviare messaggi e incorporare link. Il bot usa Gestisci canali solo per creare o rinominare canali quando lo chiedi tu. Non servono permessi di amministratore e il bot non legge i tuoi canali. Se un membro fa tradurre un messaggio, il bot riceve solo quello.' },
         { q: 'Chi può collegare il server?', a: 'Il capo crea un codice server nella dashboard. Qualcuno con il permesso Gestisci server usa quel codice su Discord. Un codice vale una volta, per 30 minuti.' },
         { q: 'Il bot costa di più?', a: 'No. Il bot Discord è incluso nell’abbonamento dell’alleanza, come tutte le altre funzioni.' }
       ]
@@ -377,13 +377,13 @@ export const TOPIC_TEXT = {
       h1: 'El bot de Discord para alianzas de Travian',
       lead: 'Tu alianza ya habla en Discord. Con el bot de Allytact, las llamadas de defensa, las operaciones, las encuestas y el informe diario llegan allí solos, y los miembros responden sin abrir el panel.',
       sections: [
-        { h: 'Vinculación sin tokens', p: 'Añade el bot a tu servidor y vincúlalo con un código de servidor de un solo uso del panel. No hace falta crear tu propio bot ni copiar un token. Después eliges quién puede leer los avisos y el bot crea un canal por tema.' },
+        { h: 'Vinculación sin tokens', p: 'Añade el bot a tu servidor y vincúlalo con un código de servidor de un solo uso del panel. No hace falta crear tu propio bot ni copiar un token. Después eliges el idioma y quién puede leer los avisos, y el bot crea un canal por tema.' },
         { h: 'Responder con botones y comandos', p: 'Los miembros votan, confirman tareas y se apuntan a eventos con botones. Con comandos planifican ayuda o una oleada, prometen recursos o actualizan sus tropas. Las respuestas solo las ve el propio miembro.' },
-        { h: 'Recordatorios en el idioma de cada miembro', p: 'Quien quiera recibe un mensaje privado justo antes de su hora de salida, con un botón al punto de reunión. El bot habla español, inglés, alemán, italiano y neerlandés, y sigue el idioma de Discord de cada miembro.' }
+        { h: 'Recordatorios en el idioma de cada miembro', p: 'Quien quiera recibe un mensaje privado justo antes de su hora de salida, con un botón al punto de reunión. El bot habla español, inglés, alemán, italiano, neerlandés, turco y griego, y sigue el idioma de Discord de cada miembro. Si alguien escribe en otro idioma, traduce ese mensaje a petición, solo para quien lo pide.' }
       ],
-      points: ['Canales por tema: defensa, operaciones, agenda, encuestas y más', 'Comandos para ayuda, oleadas, promesas y tropas', 'Recordatorios privados para horas de salida', 'No lee el chat ni la lista de miembros'],
+      points: ['Canales por tema: defensa, operaciones, agenda, encuestas y más', 'Comandos para ayuda, oleadas, promesas y tropas', 'Recordatorios privados para horas de salida', 'No lee tus canales ni la lista de miembros'],
       faq: [
-        { q: '¿Qué permisos necesita el bot?', a: 'Ver y gestionar canales, enviar mensajes e insertar enlaces. El bot usa Gestionar canales solo para crear canales cuando tú lo pides. No necesita permisos de administrador y no lee los mensajes de tus canales.' },
+        { q: '¿Qué permisos necesita el bot?', a: 'Ver y gestionar canales, enviar mensajes e insertar enlaces. El bot usa Gestionar canales solo para crear o renombrar canales cuando tú lo pides. No necesita permisos de administrador y no lee tus canales. Si un miembro pide traducir un mensaje, el bot recibe solo ese mensaje.' },
         { q: '¿Quién puede vincular el servidor?', a: 'El líder crea un código de servidor en el panel. Alguien con el permiso Gestionar servidor usa ese código en Discord. Un código sirve una vez, durante 30 minutos.' },
         { q: '¿El bot cuesta más?', a: 'No. El bot de Discord está incluido en la suscripción de tu alianza, como todas las demás funciones.' }
       ]
