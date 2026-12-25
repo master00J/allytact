@@ -7,6 +7,7 @@ import { viewOf } from '../discord/cards.mjs';
 import { fresh,respond } from '../discord/respond.mjs';
 import { BOT_LANGS } from '../discord/text.mjs';
 import { FORM_TEXT } from '../discord/text-forms.mjs';
+import { CARD_TEXT } from '../discord/text-cards.mjs';
 
 let passed=0;
 const test=(name,fn)=>{ fn();console.log('  ok  '+name);passed++; };
@@ -59,7 +60,7 @@ function legal(modal,where) {
 
 test('elke tekst bestaat in zeven talen, met dezelfde invulplekken en binnen de grenzen van Discord',()=>{
   const slots=s=>(s.match(/\{\w+\}/g) || []).sort().join();
-  for (const [k,row] of Object.entries(FORM_TEXT)) {
+  for (const [k,row] of Object.entries({...FORM_TEXT,...CARD_TEXT})) {
     assert.equal(row.length,BOT_LANGS.length,k);
     for (const s of row) { assert.ok(s.trim(),k);assert.equal(slots(s),slots(row[0]),k+': '+s); }
   }
@@ -69,15 +70,15 @@ test('de vensters kloppen voor elk volk, elke taal en veel dorpen met lange name
   const many=Array.from({length:40},(_,i)=>({x:i+1,y:-3,name:'Dorp met een heel erg lange naam nummer '+i}));
   for (const tribe of [undefined,...PLAYABLE]) {
     Object.assign(w.db.docs.members.hand.data,{tribe,villages:many});
-    for (const lang of BOT_LANGS) for (const key of ['sent:call','plan:call','crop:call','res:need','later:need','gift:goal','who:sent:call'])
+    for (const lang of BOT_LANGS) for (const key of ['sent:call','plan:call','crop:call','res:need','later:need','gift:goal','who:sent:call','attack:new','who:attack:new'])
       legal(w.open(3,'ah:invul:'+key,lang).modal,[tribe,lang,key].join(' '));
   }
   for (const lang of BOT_LANGS) legal(w.open(99,'ah:invul:ask',lang).modal,lang+' aanvraag');
 });
 test('onder een oproep staan de knoppen, met graan alleen als dat gevraagd is, en niets na het sluiten',()=>{
   const w=make(),v=w.view();
-  assert.deepEqual(keys(v.card('defense',{...v.get('defense','call'),id:'call'})),['ah:invul:sent:call','ah:invul:plan:call','ah:invul:crop:call']);
-  assert.deepEqual(keys(v.card('defense',{...v.get('defense','call'),id:'call',needCrop:0})),['ah:invul:sent:call','ah:invul:plan:call']);
+  assert.deepEqual(keys(v.card('defense',{...v.get('defense','call'),id:'call'})),['ah:invul:sent:call','ah:invul:plan:call','ah:invul:crop:call','ah:invul:attack:new']);
+  assert.deepEqual(keys(v.card('defense',{...v.get('defense','call'),id:'call',needCrop:0})),['ah:invul:sent:call','ah:invul:plan:call','ah:invul:attack:new']);
   assert.deepEqual(keys(v.card('resreq',{...v.get('resreq','need'),id:'need'})),['ah:invul:res:need','ah:invul:later:need']);
   assert.deepEqual(keys(v.card('goals',{...v.get('goals','goal'),id:'goal'})),['ah:invul:gift:goal']);
   assert.deepEqual(keys(v.card('defense',{...v.get('defense','call'),id:'call',status:'gesloten'})),[]);

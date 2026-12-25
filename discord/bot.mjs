@@ -5,10 +5,10 @@ import { randomBytes } from 'node:crypto';
 import { log,requireThat } from '../domain.mjs';
 import { hasAccess } from '../cloud/db.mjs';
 import { hash,tidy,enqueue } from '../cloud/discord.mjs';
-import { TOPICS,BOT_LANGUAGES,CLOUD_PERMISSIONS,botInvite } from '../public/discord-options.js';
+import { ROOMS as KINDS,OPTIONAL,BOT_LANGUAGES,CLOUD_PERMISSIONS,botInvite } from '../public/discord-options.js';
 import { viewOf,clean,message } from './cards.mjs';
 import { help,howToTranslate } from './commands.mjs';
-import { deliveries,topicOf } from './plan.mjs';
+import { deliveries,mayPost,strayed } from './plan.mjs';
 import { partnerCalls } from '../cloud/coalition.mjs';
 import { connectAll,reason,roomReason,snowflake } from './gateway.mjs';
 import { peoplePlan,tribeRole,tribeKey,who } from './people.mjs';
@@ -122,27 +122,27 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     const team=await store.load(g.allianceId),c=team?.state.discord;
     requireThat(c?.enabled && c.guildId===g.guildId && hasAccess(team),'Koppel eerst je Discord-server.');
     const plan=planRooms(c,body,api.inventory(g.guildId));
-    let result={made:{}};
-    if (plan.rooms.length) {
+    let result={made:{},groups:{}};
+    if (plan.rooms.length || plan.moves.length) {
       try { result=await api.rooms(g.guildId,plan); }
-      catch(error) { result={made:{},error}; }
+      catch(error) { result={...result,error}; }
     }
-    const {made,error}=result;
+    const {made,groups,error}=result;
     // Bewaar ook bij een fout wat er al staat, zodat een nieuwe poging alleen de rest aanmaakt.
-    const routes=await mutate(g,state=>{
+    const all=await mutate(g,state=>{
       const c=state.discord;
       if (c?.guildId!==g.guildId) return {};
       if ((c.lang || 'nl')!==plan.lang) enqueue(c,{action:'names'},now());
-      adoptRooms(c,made,plan,now());
+      adoptRooms(c,{made,groups},plan,now());
       if (!error) delete c.setup;
       if (Object.keys(made).length) {
         log(state,clean(body.by,60),'settings','Discord-kanalen aangemaakt',clean(api.inventory(g.guildId)?.guildName,60));
         state.rev++;
       }
-      return {dirty:true,value:c.routes};
+      return {dirty:true,value:{...Object.fromEntries(Object.entries(c.routes).map(([k,r])=>[k,r.channel])),...c.rooms}};
     },true);
     if (error) requireThat(false,roomReason(error),409);
-    return routes || {};
+    return {all:all || {},made};
   }
   // Het antwoord na het koppelen, in de taal van wie koppelde: kies de taal van de kanalen en wie ze ziet.
   function welcome(g,c,name,lang) {
@@ -154,10 +154,12 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     ],0x277f78);
     reply.components.unshift(
       {type:1,components:[{type:3,custom_id:ROOMS+'taal',options:Object.entries(BOT_LANGUAGES).map(([value,label])=>({label,value,default:value===c.lang}))}]},
+      {type:1,components:[{type:6,custom_id:ROOMS+'leiding',placeholder:L('rooms.lead'),min_values:0,max_values:1,
+        ...(c.setup?.lead?{default_values:[{id:c.setup.lead,type:'role'}]}:{})}]},
       {type:1,components:[{type:6,custom_id:ROOMS+'rol',placeholder:L('rooms.pick'),min_values:1,max_values:1}]});
     return reply;
   }
-  // De keuze direct na het koppelen: een taal, een rol of iedereen op de server.
+  // De keuze direct na het koppelen: een taal, de rol van de leiding, en dan een rol of iedereen op de server.
   async function pickRooms(g,e) {
     const team=await store.load(g.allianceId),c=team?.state.discord,lang=replyLang(e,c),L=(k,vars)=>say(lang,k,vars);
     const mine=c=>requireThat(e.manage && c?.guildId===e.guildId && c.setup?.by===e.userId && c.setup.until>now(),
@@ -165,20 +167,22 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     mine(c);
     if (!hasAccess(team)) return message(L('hq'),L('expired'));
     if (!c.enabled) return message(L('hq'),L('paused'));
-    if (e.key===ROOMS+'taal') return mutate(g,state=>{
+    if ([ROOMS+'taal',ROOMS+'leiding'].includes(e.key)) return mutate(g,state=>{
       mine(state.discord);
-      saveLang(state.discord,e.values?.[0]);
+      // Een rolkeuze kan ook @everyone zijn, met het ID van de server. Dat is nooit de leiding.
+      if (e.key===ROOMS+'taal') saveLang(state.discord,e.values?.[0]);
+      else state.discord.setup.lead=e.values?.[0]===e.guildId?'':e.values?.[0] || '';
       return {dirty:true,value:welcome(g,state.discord,state.docs.settings?.alliance?.data?.name || '',replyLang(e,state.discord))};
     },true);
     const roleId=e.key===ROOMS+'rol'?e.values?.[0]:'';
-    const routes=await rooms(g,{topics:Object.keys(TOPICS),roleId,by:clean(e.name,60)+' · Discord',
+    const {all}=await rooms(g,{topics:KINDS.filter(k=>!OPTIONAL.includes(k)),roleId,leadRole:c.setup.lead || '',by:clean(e.name,60)+' · Discord',
       everyone:e.key===ROOMS+'iedereen' || roleId===e.guildId});
-    return message(L('rooms.done'),Object.entries(routes).map(([k,r])=>'<#'+r.channel+'> · '+L('dc.topic.'+k)).join('\n')
-      +'\n\n'+L('rooms.next')+(canTranslate(c)?'\n\n'+howToTranslate(lang,c.lang || 'nl'):''),[],0x277f78);
+    return message(L('rooms.done'),KINDS.filter(k=>all[k]).map(k=>'<#'+all[k]+'> · '+L('dc.topic.'+k)).join('\n')
+      +'\n\n'+L('rooms.next')+(c.setup.lead?'':'\n\n'+L('rooms.noLead'))+(canTranslate(c)?'\n\n'+howToTranslate(lang,c.lang || 'nl'):''),[],0x277f78);
   }
   function context(team,c,e,world,flags) {
     const state=team.state,t=now();
-    return {db:state,c,translate:canTranslate(c),v:viewOf(state,world,t,team.world,c.lang || 'nl').as(replyLang(e,c)),now:t,codes:codesIn(state),limited,
+    return {db:state,c,receipts:guilds.get(e.guildId)?.receipts,translate:canTranslate(c),v:viewOf(state,world,t,team.world,c.lang || 'nl').as(replyLang(e,c)),now:t,codes:codesIn(state),limited,
       once(id) {
         for (const [k,x] of interactions) if (x<=t) interactions.delete(k);
         return snowflake(id) && !interactions.has(id);
@@ -428,22 +432,21 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     // Verlopen bewijzen en kaarten in een kanaal dat niet meer voor dit onderwerp gekozen is.
     let stale=false;
     for (const [k,r] of Object.entries(g.receipts)) {
-      const topic=k.startsWith('coal:')?'defense':k.split(':')[k.startsWith('remind:')?1:0];
-      if (r.expires && r.expires<now() || Object.hasOwn(TOPICS,topic) && c.routes[topic]?.channel!==r.channel) { delete g.receipts[k];stale=true; }
+      if (r.expires && r.expires<now() || strayed(c,k,r)) { delete g.receipts[k];stale=true; }
     }
     if (stale) await persist(g);
     let count=0;
     const pending=new Set();
     const partners=await partnersFor(team);
-    for (const job of deliveries(v,{...c,receipts:g.receipts,partners})) {
+    const reach=new Set([...inv.channels,...(inv.voice || [])].map(ch=>ch.id));
+    for (const job of deliveries(v,{...c,receipts:g.receipts,partners,reach})) {
       pending.add(job.key);
       if (g.failed.get(job.key)?.until>now()) continue;
       if (++count>12) break;
       if (job.id && g.receipts[job.key]?.missing) continue;
       if (job.channel) {
         const room=inv.channels.find(ch=>ch.id===job.channel);
-        const topic=topicOf(job.key);
-        if (!room || room.public && !c.routes[topic]?.publicOK) {
+        if (!mayPost(c,job.key,room)) {
           g.failed.set(job.key,{until:now()+120000,count:1,reason:'Een kanaal is onbereikbaar of openbaar geworden. Controleer en bewaar de kanaalkeuzes opnieuw.'});
           continue;
         }

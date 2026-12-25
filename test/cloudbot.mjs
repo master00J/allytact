@@ -5,11 +5,12 @@ import { createBot } from '../discord/bot.mjs';
 import { commandsFor } from '../discord/commands.mjs';
 import { discordApi } from '../cloud/discord.mjs';
 import { emptyState,addPlayer,put,member,writeState } from '../cloud/workspace.mjs';
+import { LAYOUT,ROOMS,OPTIONAL,TOPICS,VOICE } from '../public/discord-options.js';
 
 let passed=0;
 async function test(name,fn){ await fn();console.log('  ok  '+name);passed++; }
 const APP='700000000000000001',GUILD='710000000000000001',OTHER_GUILD='710000000000000002';
-const ROOM='720000000000000001',OPEN='720000000000000002',ROLE='730000000000000001';
+const ROOM='720000000000000001',OPEN='720000000000000002',ROLE='730000000000000001',LEAD='730000000000000002';
 const UID='740000000000000001',UID2='740000000000000002',ADMIN='740000000000000003';
 const env={DISCORD_APP_ID:APP};
 const copy=v=>v==null?v:structuredClone(v);
@@ -67,7 +68,7 @@ store.teams.set(B,alliance(B,'owner-b','Bears'));
 let now=Date.now();
 const sent=[],direct=[];
 const inventories=new Map([[GUILD,{guildName:'Wolves HQ',channels:[{id:ROOM,name:'planning',category:'',public:false},{id:OPEN,name:'algemeen',category:'',public:true}],roles:[{id:ROLE,name:'Leden',mentionable:true}]}],
-  [OTHER_GUILD,{guildName:'Bears HQ',canCreate:true,channels:[],roles:[{id:ROLE,name:'Beren',mentionable:true}]}]]);
+  [OTHER_GUILD,{guildName:'Bears HQ',canCreate:true,channels:[],roles:[{id:ROLE,name:'Beren',mentionable:true},{id:LEAD,name:'Leiding',mentionable:true}]}]]);
 let handler=null,translation=null,renameError=null,blockDm=false,roomSeq=750000000000000000n,roomLimit=Infinity,roomGate=null;
 const roomCalls=[],spoken={};
 // Bijnamen en volksrollen op de nagebootste server.
@@ -81,14 +82,17 @@ const adapter=async({onInteraction,onStatus})=>{
     async rooms(guildId,plan) {
       roomCalls.push(plan);
       await roomGate;
-      const inv=inventories.get(guildId),made={};
+      const inv=inventories.get(guildId),made={},homes=Object.fromEntries(plan.groups.map(g=>[g.group,g.id || String(++roomSeq)]));
+      const title=k=>plan.groups.find(g=>g.group===k).name;
+      for (const m of plan.moves) inv.channels.find(c=>c.id===m.id).category=title(m.group);
       for (const r of plan.rooms) {
-        if (Object.keys(made).length>=roomLimit) return {made,error:Object.assign(new Error('Maximum number of guild channels reached (500)'),{code:30013,status:400})};
+        if (Object.keys(made).length>=roomLimit) return {made,groups:homes,error:Object.assign(new Error('Maximum number of guild channels reached (500)'),{code:30013,status:400})};
         const id=String(++roomSeq);
-        inv.channels.push({id,name:r.name,category:plan.category,public:plan.everyone});
+        if (r.voice) (inv.voice ||= []).push({id,name:r.name});
+        else inv.channels.push({id,name:r.name,category:title(r.group),public:plan.everyone && !r.lead});
         made[r.topic]=id;
       }
-      return {made};
+      return {made,groups:homes};
     },
     async rename(guildId,rooms) {
       if (renameError) throw renameError;
@@ -202,7 +206,10 @@ try {
     const queued=await dash(A,leaderOf(A),{action:'test',channel:ROOM});
     assert.equal(queued.queued,3,'kanaalkeuze, kanaalnamen in de nieuwe taal en test wachten op de bot');
     await bot.tick();
-    assert.match(text(sent.at(-1).payload),/test zonder alliantiegegevens/);
+    assert.equal(sent.filter(s=>/test zonder alliantiegegevens/.test(text(s.payload))).length,1);
+    // Het verdedigingskanaal krijgt één vaste kaart, om een aanval te melden of een waarschuwing te vragen.
+    const fixed=sent.filter(s=>title(s.payload)==='Word je aangevallen?');
+    assert.deepEqual([fixed.length,fixed[0].channel,fixed[0].payload.components[0].components.map(b=>b.custom_id)],[1,ROOM,['ah:invul:attack:new','ah:doe:meldingen']]);
     assert.equal(store.teams.get(A).state.discord.outbox,undefined);
     await assert.rejects(dash(A,leaderOf(A),{action:'test',channel:'799999999999999999'}),/beschikbaar kanaal/);
   });
@@ -410,7 +417,7 @@ try {
     await dash(A,lead,{action:'lang',lang:'en'});
     // Discord staat bij dit lid in het Nederlands, de bot op deze server in het Engels.
     const r=await ev('koppel',{code:(await dash(A,lead,{action:'code'})).code},{userId:UID2,name:'Robby'});
-    assert.deepEqual([title(r),text(r)],['Linked to Leider Wolves','Open **/alliance overview** for your planning. Use **/alliance notifications** for direct messages.']);
+    assert.deepEqual([title(r),text(r)],['Linked to Leider Wolves','Open **/alliance overview** for your planning. With **/alliance notifications** you choose whether you get direct messages, for example when your help can still be in time.']);
     const menu=x=>x.components.at(-1).components[0];
     assert.deepEqual([menu(r).type,menu(r).custom_id,menu(r).placeholder,menu(r).options.length,menu(r).options.find(o=>o.default).value],[3,'ah:taal:welkom','Language of your replies',7,'en']);
     assert.match(text(await ev('taken',{},{userId:'740000000000000008',locale:'de'})),/Open Allytact/,'ook zonder koppeling de taal van de server');
@@ -467,10 +474,11 @@ try {
     // Een bot die nog met de oude rechten op de server zit: uitleg en een knop om het recht te geven.
     inventories.get(OTHER_GUILD).canCreate=false;
     const reply=await link();
-    const [langs,menu,buttons]=reply.components.map(r=>r.components);
+    const [langs,lead,menu,buttons]=reply.components.map(r=>r.components);
     assert.deepEqual([langs[0].type,langs[0].options.length,langs[0].options.find(o=>o.default).value],[3,7,'de']);
     assert.match(text(reply),/\*\*Deutsch\*\*, zum Beispiel #pinnwand · #verteidigung/);
     assert.deepEqual([menu[0].type,menu[0].custom_id],[6,'ah:kanalen:rol']);
+    assert.deepEqual([lead[0].type,lead[0].custom_id,lead[0].min_values,lead[0].default_values],[6,'ah:kanalen:leiding',0,undefined]);
     assert.match(text(reply),/Kanäle verwalten/);
     assert.match(buttons[1].url,/permissions=402672656.*guild_id=710000000000000002/);
     assert.match(text(await pick()),/fehlt das Recht Kanäle verwalten/);
@@ -489,14 +497,31 @@ try {
     assert.match(text(await choose('en',{userId:UID2})),/süresi doldu/);
     assert.equal(bears().lang,'tr');
     await choose('de');
+    // De rol van de leiding, voor de kanalen die gewone leden niet zien. Leegmaken mag, en iedereen is geen leiding.
+    const leads=(values,extra={})=>pick({key:'ah:kanalen:leiding',values,...extra}),chosen=r=>r.components[1].components[0].default_values;
+    assert.deepEqual(chosen(await leads([LEAD])),[{id:LEAD,type:'role'}]);
+    assert.equal(chosen(await leads([])),undefined);
+    assert.equal(chosen(await leads([OTHER_GUILD])),undefined);
+    assert.match(text(await leads([ROLE],{userId:UID2})),/abgelaufen/);
+    await leads([ROLE]);
+    assert.match(text(await pick()),/andere Rolle/,'dezelfde rol voor leden en leiding kan niet');
+    assert.equal(roomCalls.length,0);
+    await leads([LEAD]);
     // Twee keer snel klikken geeft geen dubbele kanalen.
     const [done]=await Promise.all([pick(),pick()]);
     assert.equal(title(done),'Die Kanäle sind bereit');
     const inv=inventories.get(OTHER_GUILD);
-    assert.equal(inv.channels.length,9);
-    assert.ok(inv.channels.some(c=>c.name==='verteidigung') && inv.channels.every(c=>!c.public && c.category==='Allytact'));
-    assert.equal(Object.keys(bears().routes).length,9);
+    const standard=ROOMS.filter(k=>!OPTIONAL.includes(k)),plan=roomCalls.at(-1);
+    assert.equal(roomCalls.length,1);
+    assert.deepEqual([plan.rooms.map(r=>r.topic),plan.leadRole,plan.roleId],[standard,LEAD,ROLE]);
+    assert.deepEqual([inv.channels.length,inv.voice.length],[standard.length-1,1]);
+    assert.ok(inv.channels.every(c=>!c.public));
+    assert.deepEqual(['verteidigung','allgemeiner-chat','anmeldungen'].map(n=>inv.channels.find(c=>c.name===n).category),['Krieg','Allgemein','Führung']);
+    assert.deepEqual(Object.keys(bears().routes).sort(),Object.keys(TOPICS).sort());
+    assert.deepEqual([Object.keys(bears().rooms),Object.keys(bears().groups)],[standard.filter(k=>!Object.hasOwn(TOPICS,k)),Object.keys(LAYOUT)]);
     assert.match(text(done),new RegExp('<#'+bears().routes.defense.channel+'> · Verteidigung'));
+    assert.match(text(done),new RegExp('<#'+bears().rooms.chat+'> · Allgemeiner Chat'));
+    assert.ok(text(done).length<4096);
     assert.equal(bears().setup,undefined);
     // Commando's: een gekoppelde server krijgt zijn eigen taal, een server zonder alliantie geen vaste taal.
     await bot.tick();await bot.settled();
@@ -577,6 +602,120 @@ try {
     assert.equal(card.channel,bears().routes.announcements.channel);
     assert.equal((await dash(B,leaderOf(B))).unsent,0);
   });
+  await test('de vaste kaarten staan er één keer: uitleg in Start hier en Aanval melden bij verdediging',async()=>{
+    const cards=()=>sent.filter(s=>s.guildId===OTHER_GUILD && ['ah:doe:koppel','ah:invul:attack:new'].includes(s.payload.components[0]?.components[0]?.custom_id) && !s.edit);
+    const [start,attack]=[bears().rooms.start,bears().routes.defense.channel].map(ch=>cards().filter(s=>s.channel===ch));
+    assert.deepEqual([start.length,attack.length],[1,1]);
+    assert.equal(title(start[0].payload),'Willkommen bei Bears');
+    assert.ok(text(start[0].payload).includes('<#'+bears().rooms.chat+'>') && text(start[0].payload).includes('<#'+bears().routes.resreq.channel+'>'));
+    assert.ok(!text(start[0].payload).includes(bears().rooms.leaders),'de uitleg noemt de kanalen van de leiding niet');
+    const n=sent.length;
+    await bot.stop();bot=make();await bot.start();await bot.tick();
+    assert.equal(sent.length,n,'na een herstart niets dubbel');
+    // Een andere taal werkt dezelfde kaart bij.
+    await dash(B,leaderOf(B),{action:'lang',lang:'nl'});await bot.tick();await bot.settled();await bot.tick();
+    const edited=sent.findLast(s=>s.channel===bears().rooms.start);
+    assert.deepEqual([edited.edit,edited.id,title(edited.payload)],[true,start[0].id,'Welkom bij Bears']);
+  });
+  // Een lid van Bears dat zijn Discord-account koppelt en privéberichten aanzet.
+  const befriend=async(user,uid)=>{
+    const say=(cmd,args)=>ev(cmd,args,{guildId:OTHER_GUILD,userId:uid});
+    await say('koppel',{code:(await dash(B,user,{action:'code'})).code});await say('meldingen',{keuze:'aan'});
+  };
+  await test('een aanmelding komt bij de leider en in het kanaal, en wordt met één klik toegelaten',async()=>{
+    now=Date.now()-1000;
+    // De oproep uit de coalitietest hoort hier niet meer bij.
+    await write(B,Object.keys(store.teams.get(B).state.docs.defense).map(id=>({op:'delete',col:'defense',id})));
+    await befriend(leaderOf(B),ADMIN);await befriend(memberOf(B),UID);
+    now=Date.now()+1000;
+    const team=await store.load(B),fresh=addPlayer(team.state,'owner-b-nieuw','Nieuwe Wolf');
+    team.accounts.push('owner-b-nieuw');await store.save(team);
+    await bot.tick();
+    const dm=direct.at(-1),card=sent.findLast(s=>s.channel===bears().routes.members.channel);
+    assert.deepEqual([dm.userId,title(dm.payload),title(card.payload)],[ADMIN,'Nieuwe Wolf wil lid worden','Nieuwe Wolf wil lid worden']);
+    const [yes,no]=dm.payload.components[0].components.map(b=>b.custom_id),press=(key,uid=ADMIN)=>ev(null,{},{key,userId:uid,guildId:OTHER_GUILD});
+    const n=direct.length;await bot.tick();assert.equal(direct.length,n,'één bericht per aanmelding');
+    const status=()=>store.teams.get(B).state.docs.members[fresh]?.data;
+    assert.match(text(await press(yes,UID)),/Alleen de leider/);
+    assert.ok(!status().approved);
+    // Weigeren vraagt eerst om een bevestiging.
+    const ask=await press(no);
+    assert.match(title(ask),/weigeren\?/);assert.ok(status());
+    assert.equal(title(await press(ask.components[0].components[1].custom_id)),'Nieuwe Wolf wil lid worden');
+    store.clash(1);
+    assert.equal(title(await press(yes)),'Nieuwe Wolf is toegelaten');
+    assert.ok(status().approved);
+    assert.ok(store.teams.get(B).state.activity[0].who.endsWith('· Discord'));
+    await bot.tick();
+    const after=sent.findLast(s=>s.channel===bears().routes.members.channel);
+    assert.deepEqual([after.edit,after.id,title(after.payload)],[true,card.id,'Nieuwe Wolf is toegelaten']);
+    assert.deepEqual(after.payload.components,[],'geen knoppen meer');
+    // De knop om te weigeren doet daarna niets meer, ook niet als het lid later gepauzeerd wordt.
+    assert.equal(title(await press(no)),'Nieuwe Wolf is toegelaten');
+    await write(B,[{op:'merge',col:'members',id:fresh,data:{approved:false}}]);
+    await press(no+'ok');
+    assert.ok(status(),'een gepauzeerd lid is geen aanmelding');
+    const m=direct.length;await bot.tick();assert.equal(direct.length,m);
+  });
+  await test('een geplakte verzamelplaats wordt een oproep, en wie op tijd is krijgt één privébericht',async()=>{
+    const s=store.teams.get(B).state,lead=s.auth[leaderOf(B)].memberId,lid=s.auth[memberOf(B)].memberId;
+    await write(B,[{op:'merge',col:'members',id:lead,data:{villages:[{x:2,y:0,name:'Hol'}],tribe:1}},{op:'merge',col:'members',id:lid,data:{tribe:3,villages:[{x:0,y:0,name:'Bos'}]}}]);
+    await bot.tick();
+    const key='ah:invul:attack:new',mine={guildId:OTHER_GUILD,userId:ADMIN};
+    const {modal}=await ev(null,{},{...mine,key,instant:true});
+    assert.equal(modal.custom_id,key);
+    const {modal:same}=await ev('oproep',{},{...mine,instant:true});
+    assert.equal(same.custom_id,key,'het commando zonder opties opent hetzelfde venster');
+    const zone=s.docs.settings.alliance.data.tzOffset || 0,clock=new Date(now+3*3600000+zone*60000).toISOString().slice(11,19);
+    const calls=()=>Object.values(store.teams.get(B).state.docs.defense || {}).filter(r=>r.data?.x===2 && r.data.y===0);
+    store.clash(1);
+    const done=await ev(null,{},{...mine,key,fields:{text:'(2|0) '+clock+'; Raven'}});
+    assert.equal(title(done),'Aanval gemeld');assert.match(text(done),/privébericht krijgen: 1/);
+    assert.equal(calls().length,1,'één oproep, ook na een botsing');
+    const n=direct.length;
+    await bot.tick();
+    assert.equal(direct.length,n+1,'wie de aanval meldt, krijgt zelf geen bericht');
+    assert.deepEqual([direct.at(-1).userId,title(direct.at(-1).payload)],[UID,'Leider Bears heeft verdediging nodig']);
+    assert.match(text(direct.at(-1).payload),/Vertrek uiterlijk <t:\d+/);
+    assert.ok(Object.keys(store.guilds.get(OTHER_GUILD).receipts).some(k=>k.startsWith('dm:'+UID+':call:')));
+    await bot.stop();bot=make();await bot.start();await bot.tick();
+    assert.equal(direct.length,n+1,'na een herstart niet nog eens');
+    // Ongedaan maken sluit de kaart in het kanaal.
+    const undo=done.components.at(-1).components.map(b=>b.custom_id).find(k=>k.endsWith(':undo'));
+    assert.match(text(await ev(null,{},{...mine,key:undo})),/verwijderd/);
+    assert.equal(calls().length,0);
+    await bot.tick();
+    assert.equal(title(sent.findLast(s=>s.channel===bears().routes.defense.channel).payload),'Ingetrokken');
+    // De leider zet het uit: dan komt er geen bericht meer.
+    const set=await dash(B,leaderOf(B));
+    assert.equal(set.callouts,true);
+    const keep={action:'routes',channelsByTopic:set.channelsByTopic,minutes:10,digest:'08:00',lang:'nl'};
+    assert.equal((await dash(B,leaderOf(B),{...keep,callouts:false})).callouts,false);
+    await ev(null,{},{...mine,key,fields:{text:'(2|0) '+clock+'; Raven'}});
+    await bot.tick();
+    assert.equal(calls().length,1);assert.equal(direct.length,n+1);
+    await dash(B,leaderOf(B),{...keep,callouts:true,lang:'de'});await bot.tick();await bot.settled();
+    now=Date.now();
+  });
+  await test('kanalen die nog in de oude categorie staan, verhuizen op verzoek, ook als de bot halverwege herstart',async()=>{
+    const inv=inventories.get(OTHER_GUILD),ch=inv.channels.find(c=>c.id===bears().routes.defense.channel),state=()=>dash(B,leaderOf(B));
+    assert.equal((await state()).arrange,false);
+    ch.category='Allytact';await bot.tick();
+    assert.equal((await state()).arrange,true);
+    const ask={action:'channels',topics:[],arrange:true,roleId:ROLE,leadRole:LEAD};
+    await assert.rejects(dash(B,leaderOf(B),{...ask,leadRole:ROLE}),/andere rol/);
+    await dash(B,leaderOf(B),ask);
+    const again=structuredClone(store.teams.get(B).state.discord.outbox.at(-1)),made=inv.channels.length;
+    await bot.tick();await bot.settled();await bot.tick();
+    assert.deepEqual([ch.category,inv.channels.length,(await state()).arrange,(await state()).error],['Krieg',made,false,'']);
+    // Dezelfde opdracht nog eens, zoals na een herstart voor het afvinken.
+    const team=await store.load(B);(team.state.discord.outbox ||= []).push({...again,id:'nogmaals'});await store.save(team);
+    await bot.tick();await bot.settled();await bot.tick();
+    assert.equal((await state()).error,'');assert.equal(bears().outbox,undefined);
+    await assert.rejects(dash(B,leaderOf(B),ask),/bestaan al/);
+    const s=await state();
+    assert.deepEqual([s.audience,Object.keys(s.rooms).includes('chat')],[{everyone:false,roleId:ROLE,leadRole:LEAD},true]);
+  });
   await test('het dashboard laat een verdwenen kanaal opnieuw maken, zonder andere allianties op te houden',async()=>{
     const inv=inventories.get(OTHER_GUILD),old=bears().routes.defense.channel,other=bears().routes.ops.channel;
     inv.channels=inv.channels.filter(c=>c.id!==old);
@@ -585,7 +724,7 @@ try {
     await assert.rejects(dash(B,memberOf(B),ask),{status:403});
     await assert.rejects(dash(B,leaderOf(B),{...ask,roleId:''}),/wie de nieuwe kanalen/);
     await assert.rejects(dash(B,leaderOf(B),{...ask,topics:[]}),/minstens één/);
-    await assert.rejects(dash(B,leaderOf(B),{...ask,topics:['ops']}),/al een kanaal/);
+    await assert.rejects(dash(B,leaderOf(B),{...ask,topics:['ops','chat']}),/bestaan al/);
     let open;
     roomGate=new Promise(r=>{open=r;});
     assert.equal((await dash(B,leaderOf(B),ask)).making,true);
@@ -605,10 +744,10 @@ try {
     const inv=inventories.get(OTHER_GUILD);
     // Terug naar de echte klok: die bepaalt het tijdstip van nieuwe aankondigingen.
     now=Date.now();
-    inv.channels=[];
+    inv.channels=[];inv.voice=[];
     await bot.tick();
     roomLimit=3;
-    const ask={action:'channels',topics:Object.keys(bears().routes),everyone:true,lang:'en'};
+    const ask={action:'channels',topics:ROOMS,everyone:true,lang:'en'};
     await dash(B,leaderOf(B),ask);
     await bot.tick();await bot.settled();await bot.tick();
     assert.equal(inv.channels.length,3);
@@ -617,8 +756,14 @@ try {
     roomLimit=Infinity;
     await dash(B,leaderOf(B),ask);
     await bot.tick();await bot.settled();
-    assert.equal(inv.channels.length,9);assert.equal(new Set(inv.channels.map(c=>c.name)).size,9);
-    assert.ok(inv.channels.every(c=>c.public) && Object.values(bears().routes).every(r=>r.publicOK));
+    const total=ROOMS.length-VOICE.length,hidden=inv.channels.filter(c=>!c.public).map(c=>c.category);
+    assert.equal(inv.channels.length,total);assert.equal(new Set(inv.channels.map(c=>c.name)).size,total);assert.equal(inv.voice.length,VOICE.length);
+    assert.deepEqual(hidden,LAYOUT.lead.map(()=>'Leadership'),'de leiding blijft besloten');
+    assert.deepEqual(Object.entries(bears().routes).filter(([,r])=>!r.publicOK).map(([k])=>k),['members']);
+    // De uitleg voor nieuwe leden mag ook in een openbaar kanaal.
+    await bot.tick();
+    assert.ok(sent.some(s=>s.channel===bears().rooms.start && title(s.payload)==='Welcome to Bears'));
+    assert.equal((await dash(B,leaderOf(B))).unsent,0);
     assert.equal(bears().lang,'en');
     await write(B,[{op:'set',col:'announcements',id:'later',data:{title:'Na herstel',body:'...'}}]);
     now=Date.now();
@@ -632,7 +777,7 @@ try {
     await dash(B,leaderOf(B),{action:'channels',topics:['polls'],everyone:true});
     await bot.stop();bot=make();await bot.start();await bot.tick();await bot.settled();
     assert.ok(inv.channels.some(c=>c.id===bears().routes.polls.channel));
-    assert.equal(inv.channels.length,9);
+    assert.equal(inv.channels.length,ROOMS.length-VOICE.length);
   });
   console.log('\n'+passed+' tests van de online bot geslaagd');
 } finally {

@@ -14,6 +14,13 @@
 .dc-stack .report-row .tag{max-width:48%;text-align:right;white-space:normal;flex-shrink:0}
 .dc-stack .report-row>span:first-child{min-width:0}
 .dc-stack code,#dlg code{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--lapis);font-size:13px;font-weight:600}
+.dc-rooms{border:0;padding:0;margin:16px 0 0;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:2px 16px}
+.dc-rooms+p,.dc-rooms+.check{margin-top:16px}
+.dc-rooms legend{font-weight:700;padding:0;margin-bottom:4px}
+.dc-rooms .check{align-items:start;padding:5px 0;min-height:0}
+.dc-rooms .check input{margin-top:3px}
+.dc-rooms small{display:block;font-weight:400;color:var(--muted);line-height:1.45}
+.dc-also{margin:12px 0}
 .dc-guide ol{margin:14px 0;padding:0;counter-reset:guide}
 .dc-guide li{display:block;position:relative;padding-left:40px;margin-bottom:20px}
 .dc-guide li:before{counter-increment:guide;content:counter(guide);background:var(--lapis-soft);color:var(--lapis);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;position:absolute;left:0;top:-2px;font-weight:700}

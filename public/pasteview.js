@@ -3,9 +3,9 @@
 import { t } from './i18n.js';
 import { FARM_LIMITS, farmKey, parseFarmText } from './farms.js';
 import { parseTroopPaste } from './calc.js';
-import { addLinkCoords, readScreen, villageIndex } from './paste.js';
+import { addLinkCoords, planCalls, readScreen, villageIndex } from './paste.js';
 
-const BATCH = 50, CLOSE = 5000;
+const BATCH = 50;
 const SCREENS = ['rally', 'market', 'farm', 'troops', 'report', 'hero'];
 const RIGHTS = { attacks: 'defense', troops: 'troops', farms: 'farms', hero: 'heroes', report: 'intel' };
 
@@ -29,29 +29,9 @@ export function installPaste(x) {
   const unsure = rows => rows.some(r => r.arrival && !r.sure) ? note(t('pa.zone'), true) : '';
 
   // ---------- aanvallen ----------
-  function planAttacks(part, c, picked) {
-    const calls = list('defense');
-    return part.rows.map(r => {
-      const spot = r.to || c.targets.find(v => v.x + '|' + v.y === picked);
-      if (r.error) return { r, error: t('pa.noTime') };
-      if (!spot) return { r, error: t('pa.choose') };
-      const to = c.targets.find(v => v.x === spot.x && v.y === spot.y);
-      if (!to) return { r, to: spot, error: t('err.linkedVillage') };
-      if (r.arrival <= Date.now()) return { r, to, error: t('paste.past') };
-      const origin = r.from?.x != null;
-      const old = calls.find(d => d.x === to.x && d.y === to.y && Math.abs(d.arrival - r.arrival) <= CLOSE &&
-        (!origin || d.ax == null || d.ax === r.from.x && d.ay === r.from.y));
-      if (old) {
-        const before = Number(old.waves) || 1;
-        return r.waves > before && canEdit('defense', old)
-          ? { r, to, more: before, op: { op: 'merge', col: 'defense', id: old.id, ifV: old._v, data: { waves: Math.min(99, r.waves) } } }
-          : { r, to, known: true };
-      }
-      return { r, to, op: { op: 'set', col: 'defense', data: { x: to.x, y: to.y, vName: to.name, memberId: to.memberId, arrival: r.arrival,
-        attacker: r.from?.player || '', ...(origin ? { ax: r.from.x, ay: r.from.y } : {}), status: 'open', kind: 'onbekend',
-        waves: Math.min(99, r.waves), need: 'def', note: [r.raid ? t('pa.raid') : '', r.fromName].filter(Boolean).join(' · ') } } };
-    });
-  }
+  const WRONG = { time: 'pa.noTime', pick: 'pa.choose', village: 'err.linkedVillage', past: 'paste.past' };
+  const planAttacks = (part, c, picked) => planCalls(part.rows, { targets: c.targets, calls: list('defense'), picked, raid: t('pa.raid'),
+    canEdit: d => canEdit('defense', d) }).map(p => p.error ? { ...p, error: t(WRONG[p.error]) } : p);
   function attackRow({ r, to, error, known, more }) {
     const from = r.from ? [r.from.player, r.from.x != null ? place(r.from) : ''].map((s, i) => i ? s : esc(s)).filter(Boolean).join(' · ') : esc(r.fromName || t('pa.noAttacker'));
     const tag = error ? '' : `<span class="tag ${known ? 'dim' : 'ally'}">${known ? t('pa.known') : more ? t('pa.more', { a: more, b: r.waves }) : t('pa.new')}</span>`;

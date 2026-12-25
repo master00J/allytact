@@ -11,8 +11,23 @@ export const TOPICS = {
   ops: ['Operaties','Operatienaam, doel, landing en aantal geplande golven'],
   resreq: ['Grondstoffen','Ontvanger, dorp en nog benodigde hoeveelheden'],
   goals: ['Alliantiebonussen','Donatiedoel, voortgang en resterend bedrag'],
-  report: ['Dagbericht','Totalen van leden, kaart en planning']
+  report: ['Dagbericht','Totalen van leden, kaart en planning'],
+  members: ['Aanmeldingen','Wie lid wil worden, met knoppen om toe te laten of te weigeren']
 };
+// De server zoals de bot hem inricht: categorieën met hun kanalen, in de volgorde waarin leden ze zien. In de kanalen van
+// TOPICS en in start schrijft alleen de bot. In de andere praten de leden; de categorie lead is alleen voor de leiding.
+export const LAYOUT = {
+  info: ['start','announcements','events','polls','report'],
+  talk: ['chat','questions','battles','voice'],
+  war: ['defense','ops','warchat','warvoice'],
+  eco: ['resreq','tasks','goals'],
+  lead: ['leaders','members','diplomacy']
+};
+export const ROOMS = Object.values(LAYOUT).flat();
+export const VOICE = ['voice','warvoice'];
+// Niet elke alliantie heeft deze nodig. Ze staan in het dashboard klaar om aan te vinken.
+export const OPTIONAL = ['warvoice','diplomacy'];
+export const groupOf = k => Object.keys(LAYOUT).find(g => LAYOUT[g].includes(k));
 // Rechten in de uitnodiging: kanalen bekijken, berichten versturen, links insluiten en kanalen beheren.
 // Het laatste recht gebruikt de bot alleen om op verzoek van de leider kanalen aan te maken.
 export const BOT_PERMISSIONS = '19472';

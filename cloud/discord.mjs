@@ -6,7 +6,7 @@ import { log,requireThat,validId } from '../domain.mjs';
 import { TOPICS,BOT_LANGUAGES,CLOUD_PERMISSIONS,botInvite } from '../public/discord-options.js';
 import { viewOf } from '../discord/cards.mjs';
 import { fresh,pinCode } from '../discord/respond.mjs';
-import { saveRoutes,saveLang,planRooms,review,outgoing } from '../discord/settings.mjs';
+import { saveRoutes,saveLang,planRooms,roomsOf,canArrange,review,outgoing } from '../discord/settings.mjs';
 import { accountMember } from './workspace.mjs';
 import { requireAccess } from './db.mjs';
 import { discordStore } from './discord-store.mjs';
@@ -69,6 +69,7 @@ function summary(state,me,c,row,env,now) {
     canCreate:!!inv.canCreate,making:making(c),canTranslate:!!st.translate,
     guildId:linked?row.guild_id:'',roleId:c.roleId,pingRole:c.pingRole,digest:c.digest,reminders:!!c.reminders,
     channelsByTopic:Object.fromEntries(Object.entries(c.routes || {}).map(([k,r])=>[k,r.channel])),
+    rooms:roomsOf(c,inv),arrange:!!c.routes && canArrange(c,inv),audience:c.audience || null,callouts:c.callouts!==false,
     lastSent:st.lastSent || 0,allowRequests:!!c.allowRequests,
     pending:Object.entries(c.pending || {}).filter(([,r])=>r.until>now).map(([userId,r])=>({...r,userId})),
     links:links.map(l=>({memberId:l.memberId,name:l.name,dm:!!l.dm,warning:l.warning})),
@@ -195,9 +196,9 @@ export async function discordApi(db,team,userId,body,env,{store=discordStore(db)
     requireThat(c.enabled,'Discord is gepauzeerd.');
     requireThat(!making(c),'Er loopt nog een Discord-actie. Probeer zo opnieuw.',409);
     // Controleer nu; de bot controleert opnieuw vlak voor het aanmaken.
-    const {everyone,roleId,lang,rooms}=planRooms(c,body,inv);
-    requireThat(rooms.length,'Alle gekozen onderwerpen hebben al een kanaal.',409);
-    queue({action:'channels',topics:rooms.map(r=>r.topic),everyone,roleId,lang,by:me.name});
+    const {everyone,roleId,leadRole,lang,rooms,moves}=planRooms(c,body,inv);
+    requireThat(rooms.length || moves.length,'Alle gekozen kanalen bestaan al.',409);
+    queue({action:'channels',topics:rooms.map(r=>r.topic),everyone,roleId,leadRole,lang,arrange:moves.length>0,by:me.name});
     await save();
     return show();
   }

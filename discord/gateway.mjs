@@ -3,7 +3,8 @@
 // bericht dat een lid zelf aanwijst om te vertalen, stuurt Discord mee.
 import { commandsFor,COMMAND,TRANSLATE } from './commands.mjs';
 import { message,signature } from './cards.mjs';
-import { isForm } from './forms.mjs';
+import { isForm } from './window.mjs';
+import { pastes } from './respond.mjs';
 import { say,botLang } from './text.mjs';
 
 export const snowflake=id=>typeof id==='string' && /^[1-9]\d{15,19}$/.test(id);
@@ -40,39 +41,62 @@ function inventoryOf(g,P,ChannelType) {
       canCreate:!!g.members.me?.permissions?.has(P.ManageChannels),
       canNick:!!g.members.me?.permissions?.has(P.ManageNicknames),canRoles:!!g.members.me?.permissions?.has(P.ManageRoles),owner:g.ownerId || '',
       roles:[...g.roles.cache.values()].filter(r=>r.id!==g.id && !r.managed).map(r=>({id:r.id,name:r.name,mentionable:r.mentionable})),
+      voice:[...g.channels.cache.values()].filter(c=>c.type===ChannelType.GuildVoice && c.permissionsFor(g.members.me)?.has(P.ViewChannel)).map(c=>({id:c.id,name:c.name})),
       channels:[...g.channels.cache.values()].filter(canSend).map(c=>({id:c.id,name:c.name,
         category:c.parent?.name || '',public:!!c.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)}))
     };
   };
   return {canSend,inventory};
 }
-// Maak de categorie en de gevraagde kanalen. Alleen de bot schrijft erin; lezen mag de gekozen rol of
-// iedereen. Bestaat een passend kanaal al in de categorie, bijvoorbeeld na een onderbroken poging, dan
-// gebruikt de bot dat. Bij een fout halverwege tellen de kanalen die er al zijn gewoon mee.
-async function createRooms(g,{PermissionFlagsBits:P,ChannelType,OverwriteType},{category,rooms,roleId,everyone}) {
+// Maak de categorieën en de gevraagde kanalen (zie planRooms). Lezen mag de gekozen rol of iedereen; schrijven mogen leden
+// alleen in de kanalen om te praten (talk). Wat van de leiding is (lead), ziet alleen de leidingrol. Bestaat een passend
+// kanaal al in de categorie, bijvoorbeeld na een onderbroken poging, dan gebruikt de bot dat. Bij een fout halverwege tellen
+// de kanalen die er al zijn gewoon mee.
+async function createRooms(g,{PermissionFlagsBits:P,ChannelType,OverwriteType},{groups,rooms,moves=[],roleId,leadRole,everyone}) {
   const me=g?.members.me;
   if (!me?.permissions?.has(P.ManageChannels)) throw gone(50013);
   const {canSend}=inventoryOf(g,P,ChannelType);
   const sees=(ch,who)=>!!ch.permissionsFor(who)?.has(P.ViewChannel);
-  const fits=ch=>canSend(ch) && sees(ch,g.roles.everyone)===everyone && (everyone || sees(ch,g.roles.cache.get(roleId)));
+  const role=id=>id && g.roles.cache.get(id),V=P.ViewChannel,S=P.SendMessages;
+  // Wat van de leiding is, mag niet per ongeluk zichtbaar zijn voor de leden.
+  const fits=(ch,{lead,voice})=>(voice?ch.type===ChannelType.GuildVoice && sees(ch,me):canSend(ch))
+    && (lead?!sees(ch,g.roles.everyone) && (!role(leadRole) || sees(ch,role(leadRole))) && (!role(roleId) || !sees(ch,role(roleId)))
+      :sees(ch,g.roles.everyone)===everyone && (everyone || !!role(roleId) && sees(ch,role(roleId))));
   const existing=test=>[...g.channels.cache.values()].find(test);
-  const permissionOverwrites=[
-    {id:g.id,type:OverwriteType.Role,allow:everyone?[P.ViewChannel]:[],deny:everyone?[P.SendMessages]:[P.ViewChannel,P.SendMessages]},
-    ...(everyone?[]:[{id:roleId,type:OverwriteType.Role,allow:[P.ViewChannel],deny:[]}]),
-    {id:me.id,type:OverwriteType.Member,allow:[P.ViewChannel,P.SendMessages,P.EmbedLinks],deny:[]}
-  ];
-  const made={};
+  // Discord staat alleen rechten toe die de bot zelf heeft. Verbinden en spreken volgen dus de gewone rechten van de server.
+  function permissionOverwrites({lead,voice,talk}) {
+    const open=everyone && !lead,who=lead?leadRole:roleId,may=talk?[V,S]:[V],shut=voice || talk && open?[]:[S];
+    return [
+      {id:g.id,type:OverwriteType.Role,allow:open?may:[],deny:open?shut:voice?[V]:[V,S]},
+      ...(!open && who?[{id:who,type:OverwriteType.Role,allow:may,deny:[]}]:[]),
+      {id:me.id,type:OverwriteType.Member,allow:[V,S,P.EmbedLinks],deny:[]}
+    ];
+  }
+  const made={},homes={};
   try {
-    const parent=existing(ch=>ch.type===ChannelType.GuildCategory && ch.name.toLowerCase()===category.toLowerCase()
-      && ch.permissionsFor(me)?.has([P.ViewChannel,P.ManageChannels]))
-      || await g.channels.create({name:category,type:ChannelType.GuildCategory,permissionOverwrites,reason:'Allytact'});
-    for (const {topic,name,about} of rooms) {
-      const room=existing(ch=>ch.parentId===parent.id && ch.name===name && fits(ch))
-        || await g.channels.create({name,type:ChannelType.GuildText,topic:about,parent:parent.id,permissionOverwrites,reason:'Allytact'});
+    for (const {group,id,name,...kind} of groups) {
+      const usable=ch=>ch.type===ChannelType.GuildCategory && ch.permissionsFor(me)?.has([V,P.ManageChannels]);
+      const home=existing(ch=>ch.id===id && usable(ch)) || existing(ch=>usable(ch) && ch.name.toLowerCase()===name.toLowerCase())
+        || await g.channels.create({name,type:ChannelType.GuildCategory,permissionOverwrites:permissionOverwrites(kind),reason:'Allytact'});
+      homes[group]=home.id;
+    }
+    // Eerst de bestaande kanalen, zodat de nieuwe eronder komen. Hun rechten blijven zoals ze zijn.
+    for (const {id,group} of moves) {
+      const ch=g.channels.cache.get(id);
+      if (!ch || ch.parentId===homes[group]) continue;
+      if (!ch.permissionsFor(me)?.has([V,P.ManageChannels])) throw gone(50013);
+      await ch.edit({parent:homes[group],lockPermissions:false,reason:'Allytact'});
+    }
+    for (const {topic,group,name,about,...kind} of rooms) {
+      const parent=homes[group],type=kind.voice?ChannelType.GuildVoice:ChannelType.GuildText;
+      const room=existing(ch=>ch.parentId===parent && ch.name===name && fits(ch,kind))
+        || await g.channels.create({name,type,...(about?{topic:about}:{}),parent,permissionOverwrites:permissionOverwrites(kind),reason:'Allytact',
+          // De uitleg voor nieuwe leden hoort bovenaan, ook als de andere kanalen er al stonden.
+          ...(topic==='start'?{position:0}:{})});
       made[topic]=room.id;
     }
-    return {made};
-  } catch(error) { return {made,error}; }
+    return {made,groups:homes};
+  } catch(error) { return {made,groups:homes,error}; }
 }
 // Hernoem kanalen die nog een automatische naam hebben (zie renamePlan). Een eigen omschrijving blijft staan.
 async function renameRooms(g,{PermissionFlagsBits:P},rooms) {
@@ -105,12 +129,19 @@ async function roleFor(g,{PermissionFlagsBits:P,Routes},rest,{id,own,name,color,
 const textOf=m=>[m.content,
   ...(m.author?.bot || m.webhookId?m.embeds || []:[]).flatMap(e=>[e.title,e.description,...(e.fields || []).flatMap(f=>[f.name,f.value])]),
   ...[...(m.messageSnapshots?.values() || [])].map(textOf)].filter(Boolean).join('\n');
+// Een knop in een privébericht hoort bij geen server. Daarom staat het server-ID daar achter elke sleutel, ook in een
+// venster of antwoord dat eruit volgt.
+const HOME=/@([1-9]\d{15,19})$/;
+export const tagged=(payload,guildId)=>JSON.parse(JSON.stringify(payload,(k,x)=>k==='custom_id' && typeof x==='string' && x.startsWith('ah:') && !HOME.test(x)?x+'@'+guildId:x));
+const homeOf=i=>i.guildId || HOME.exec(i.customId || '')?.[1] || '';
+// Deze knoppen vervangen het bericht waar ze onder staan, als alleen de lezer dat bericht ziet.
+const STAYS=/^ah:(members:|kanalen:leiding$)/;
 // Een Discord-interactie als eenvoudig verzoek.
 function describe(i,target,extra) {
   const data=target?null:i.options?.data?.[0],focused=data?.options?.find(o=>o.focused);
   return {
-    id:i.id,guildId:i.guildId,userId:i.user.id,name:i.user.username,locale:i.locale,roles:i.member?.roles?.cache?[...i.member.roles.cache.keys()]:i.member?.roles || [],joined:i.member?.joinedTimestamp || Date.parse(i.member?.joined_at) || 0,
-    cmd:data?.name,key:i.customId,values:i.values,
+    id:i.id,guildId:homeOf(i),userId:i.user.id,name:i.user.username,locale:i.locale,roles:i.member?.roles?.cache?[...i.member.roles.cache.keys()]:i.member?.roles || [],joined:i.member?.joinedTimestamp || Date.parse(i.member?.joined_at) || 0,
+    cmd:data?.name,key:i.customId?.replace(HOME,''),values:i.values,
     // Een ingevuld venster: per veld de tekst of de gekozen optie.
     ...(i.isModalSubmit?.()?{fields:Object.fromEntries([...i.fields.fields].map(([id,x])=>[id,x.values?x.values[0]:x.value]))}:{}),
     args:Object.fromEntries((data?.options || []).map(o=>[o.name,o.value])),
@@ -120,24 +151,41 @@ function describe(i,target,extra) {
 }
 // Beantwoordt een interactie. Alleen wie klikte ziet het antwoord.
 async function answer(bot,i,{onInteraction,MessageFlags,Routes,extra={}}) {
-  const autocomplete=i.isAutocomplete();
+  const autocomplete=i.isAutocomplete(),alone=!i.guildId;
   const target=i.isMessageContextMenuCommand?.()?i.targetMessage:null;
+  const own=payload=>alone?tagged(payload,homeOf(i)):payload;
   try {
     const event=describe(i,target,extra);
+    // In een privébericht stuurt Discord geen rollen mee. De bot vraagt ze zelf op.
+    let member=null,known=!alone;
+    const asking=alone && bot.rest.get(Routes.guildMember(event.guildId,event.userId)).then(m=>{member=m;known=true;},e=>{
+      if (e?.code!==10007 && e?.status!==404) throw e;
+      known=true;
+    });
+    asking && asking.catch(()=>{});
+    const joined=()=>{
+      if (!alone) return true;
+      if (!member || member.pending) return false;
+      Object.assign(event,{roles:member.roles || [],joined:Date.parse(member.joined_at) || 0});
+      return true;
+    };
     // Een invulvenster kan alleen het eerste antwoord zijn, binnen drie seconden. Komt er geen venster, dan volgt
     // hetzelfde antwoord als bij elke andere knop.
     let result=null;
-    if (i.isButton?.() && isForm(i.customId)) {
-      result=await onInteraction({...event,instant:true});
-      if (result?.modal) return await i.showModal({toJSON:()=>result.modal});
+    if (i.isButton?.() && isForm(event.key) || i.isChatInputCommand?.() && pastes(event)) {
+      if (alone) await Promise.race([asking.catch(()=>{}),new Promise(done=>setTimeout(done,1800).unref?.())]);
+      if (known && joined()) result=await onInteraction({...event,instant:true});
+      if (result?.modal) { const window=own(result.modal);return await i.showModal({toJSON:()=>window}); }
     }
-    // Een keuzelijst werkt het bericht bij waar hij in staat; al het andere krijgt een eigen privéantwoord.
-    if (i.isStringSelectMenu?.()) await i.deferUpdate();
+    // Een keuzelijst werkt het bericht bij waar hij in staat; bijna al het andere krijgt een eigen privéantwoord.
+    if (i.isStringSelectMenu?.() || STAYS.test(event.key || '') && (alone || i.message?.flags?.has?.(MessageFlags.Ephemeral))) await i.deferUpdate();
     else if (!autocomplete) await i.deferReply({flags:MessageFlags.Ephemeral});
+    if (alone) await asking;
+    if (!joined()) { const lang=botLang(i.locale) || 'en';result=message(say(lang,'hq'),say(lang,'roleCheck')); }
     result ||= await onInteraction(event);
     if (autocomplete) return await i.respond(result);
     // Gebruik het API-formaat ook voor de knoppen in privé-antwoorden.
-    await bot.rest.patch(Routes.webhookMessage(i.applicationId,i.token,'@original'),{auth:false,body:result});
+    await bot.rest.patch(Routes.webhookMessage(i.applicationId,i.token,'@original'),{auth:false,body:own(result)});
   } catch {
     const lang=botLang(i.locale) || 'en';
     const fallback=message(say(lang,'hq'),say(lang,'retryCheck'));
@@ -202,7 +250,7 @@ export async function connect({token,guildId,lang='nl',onStatus,onInteraction,cr
   bot.on(Events.ShardResume,register);
   bot.on(Events.Error,()=>{if(!closed && !bot.isReady()) onStatus({state:'verbinden',detail:'Discord wordt opnieuw verbonden…'});});
   bot.on(Events.InteractionCreate,async i=>{
-    if (closed || i.guildId!==guildId || i.user.bot || !ours(i)) return;
+    if (closed || i.user.bot || !ours(i) || homeOf(i)!==guildId) return;
     await answer(bot,i,{onInteraction,MessageFlags,Routes});
   });
   const post=posting(bot,Routes);
@@ -230,7 +278,7 @@ export async function connect({token,guildId,lang='nl',onStatus,onInteraction,cr
     },
     async dm(userId,payload,{roleId,nonce,active}) {
       if (closed || !registered) throw gone(10003);
-      return direct(bot,Routes,guildId,userId,{roleId,active:()=>!closed && active()},dest=>post(dest,payload,nonce));
+      return direct(bot,Routes,guildId,userId,{roleId,active:()=>!closed && active()},dest=>post(dest,tagged(payload,guildId),nonce));
     },
     async close() { closed=true; await bot.destroy(); }
   };
@@ -284,7 +332,7 @@ export async function connectAll({token,translate=false,onInteraction,onGuilds=(
   }
   bot.on(Events.ShardResume,()=>onGuilds());
   bot.on(Events.InteractionCreate,async i=>{
-    if (closed || !i.guildId || i.user.bot || !ours(i)) return;
+    if (closed || i.user.bot || !ours(i) || !homeOf(i)) return;
     // Server beheren of beheerder: nodig om de server aan een alliantie te koppelen.
     await answer(bot,i,{onInteraction,MessageFlags,Routes,extra:{manage:!!i.memberPermissions?.has(P.ManageGuild)}});
   });
@@ -329,7 +377,7 @@ export async function connectAll({token,translate=false,onInteraction,onGuilds=(
     },
     async dm(guildId,userId,payload,{roleId,nonce,active}) {
       if (closed || !guild(guildId)) throw gone(10003);
-      return direct(bot,Routes,guildId,userId,{roleId,active:()=>!closed && active()},dest=>post(dest,payload,nonce));
+      return direct(bot,Routes,guildId,userId,{roleId,active:()=>!closed && active()},dest=>post(dest,tagged(payload,guildId),nonce));
     },
     async close() { closed=true; await bot.destroy(); }
   };

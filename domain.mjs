@@ -458,6 +458,8 @@ export function applyOps(db, me, ops) {
       for (const [k,v] of Object.entries(patch)) {
         if (v === null && d) delete next[k]; else next[k] = v;
       }
+      // Zo blijft een gepauzeerd lid te onderscheiden van een nieuwe aanmelding.
+      if (c === 'members' && d && !d.approved && next.approved) next.admitted = Date.now();
       requireThat(JSON.stringify(next).length <= 16000, 'Te veel tekst in één onderdeel.',413);
       validate(c,id,d,next,patch);
       const v = (table(c)[id]?.v || 0) + 1;

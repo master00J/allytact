@@ -490,7 +490,7 @@ await t('de Discord-bot heeft elke zin in elke taal, met dezelfde invulvelden', 
   }
   // Turks en Grieks van de teksten die uit de catalogus van het dashboard komen.
   const { catalogs } = await import('../public/locales.js');
-  const shared = Object.keys(catalogs.en).filter(k => /^(ballot|wave|dc\.topic|dc\.cmd)\.|^status\.(actief|weg|vakantie)$|^res\.(wood|clay|iron|crop)$|^tribe\.[1236789]$/.test(k));
+  const shared = Object.keys(catalogs.en).filter(k => /^(ballot|wave|dc\.topic|dc\.group|dc\.cmd)\.|^status\.(actief|weg|vakantie)$|^res\.(wood|clay|iron|crop)$|^tribe\.[1236789]$/.test(k));
   assert.deepEqual(Object.keys(MORE_TEXT).sort(), shared.sort());
   for (const [key, row] of Object.entries(MORE_TEXT)) {
     assert.equal(row.length, 2, key);

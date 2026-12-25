@@ -1,12 +1,41 @@
 import { shipment } from '../public/calc.js';
-import { TOPICS } from '../public/discord-options.js';
-import { message,signature,stamp,clean,gameButton } from './cards.mjs';
+import { TOPICS,LAYOUT } from '../public/discord-options.js';
+import { message,signature,stamp,clean,gameButton,button } from './cards.mjs';
+import { callouts,callCard,callKey } from './callout.mjs';
+import { ATTACK } from './window.mjs';
 
 // Het onderwerp van een bewijs: hulpvragen van partners volgen het verdedigingskanaal.
-export const topicOf=key=>key.startsWith('day:')?'report':key.startsWith('coal:')?'defense':key.split(':')[key.startsWith('remind:')?1:0];
+export const topicOf=key=>key.startsWith('day:')?'report':key.startsWith('coal:')?'defense':key.split(':')[/^(remind|start):/.test(key)?1:0];
+// Het kanaal van een onderwerp, of van een ander kanaal dat de bot aanmaakte.
+export const channelOf=(c,topic)=>c.routes?.[topic]?.channel || c.rooms?.[topic];
+// Meldingen in een openbaar kanaal mogen alleen als de leider dat bevestigde. De uitleg voor nieuwe leden is geen melding.
+export const mayPost=(c,key,room)=>!!room && (!room.public || topicOf(key)==='start' || !!c.routes[topicOf(key)]?.publicOK);
+// Een kaart in een kanaal dat niet meer bij dit onderwerp hoort. Een dagbericht blijft staan.
+export const strayed=(c,key,receipt)=>{
+  const topic=topicOf(key);
+  return !key.startsWith('day:') && (topic==='start' || Object.hasOwn(TOPICS,topic)) && channelOf(c,topic)!==receipt.channel;
+};
+// Knoppen die hetzelfde doen als een commando (zie respond.mjs).
+export const DO={link:'ah:doe:koppel',warn:'ah:doe:meldingen',help:'ah:doe:help'};
 
 export const shareable=(topic,d)=>!!d && topic!=='report' && Object.hasOwn(TOPICS,topic)
-  && (topic!=='tasks' || d.assignee==='iedereen') && (topic!=='goals' || d.metric==='donation');
+  && (topic!=='tasks' || d.assignee==='iedereen') && (topic!=='goals' || d.metric==='donation')
+  && (topic!=='members' || !d.approved && !d.managed && !d.admitted);
+
+// Vaste kaarten: de uitleg in Start hier en de knop om een aanval te melden bij Verdediging.
+function fixedCards(v,c) {
+  const L=v.L,at=topic=>{const id=channelOf(c,topic);return c.reach?.has(id)?id:'';},cards=[];
+  const warn=button(L('start.warn'),DO.warn),attack=button(L('at.btn'),ATTACK,4);
+  if (at('start')) {
+    const list=Object.entries(LAYOUT).filter(([g])=>g!=='lead').map(([,keys])=>keys.filter(k=>k!=='start' && at(k)).map(k=>'<#'+at(k)+'> · '+L('dc.topic.'+k+'.p')).join('\n')).filter(Boolean);
+    cards.push({topic:'start',channel:at('start'),payload:message(L('start.title',{name:clean(v.s.name || L('alliance'),50)}),
+      [L('start.p',{link:L('start.link'),warn:L('start.warn'),attack:L('at.btn')}),...(list.length?['**'+L('start.where')+'**\n'+list.join('\n\n')]:[])].join('\n\n'),
+      [button(L('start.link'),DO.link,3),{...warn,style:1},attack,button(L('start.help'),DO.help)])});
+  }
+  if (at('defense')) cards.push({topic:'defense',channel:at('defense'),
+    payload:message(L('start.defTitle'),L('start.defP',{attack:L('at.btn'),warn:L('start.warn')}),[attack,warn],0xc95145)});
+  return cards;
+}
 
 // Herbereken de gewenste berichten uit de lokale staat. Een kaart krijgt een
 // vaste sleutel en wordt bij gewijzigde aantallen op Discord bijgewerkt.
@@ -18,6 +47,10 @@ export function* deliveries(base,c) {
   const before=Number(c.minutes || 10)*60000;
   const soon=t=>t>now && t<=now+before;
   const sendOnce=(key,target,payload,expires)=>({key,...target,payload,expires});
+  for (const {topic,channel,payload} of fixedCards(v,c)) {
+    const key='start:'+topic,old=receipts[key],hash=signature(payload),id=old?.channel===channel && old.messageId || undefined;
+    if (!id || old.hash!==hash) yield {key,channel,payload,hash,id,expires:null};
+  }
   for (const [topic,route] of Object.entries(routes)) {
     const channel=route.channel;
     if (topic==='report') {
@@ -40,7 +73,8 @@ export function* deliveries(base,c) {
       // Bij een nieuw verbonden kanaal blijven eerdere gegevens privé.
       const created=topic==='tasks' && d?.repeat && d.round>1?d.upd:d?.at;
       if (!shared && (!active || !(created>=route.since))) continue;
-      const payload=v.card(topic,ok?d:null);
+      // De kaart van een aanmelding vertelt ook dat iemand is toegelaten.
+      const payload=v.card(topic,ok || topic==='members'?d:null);
       const hash=signature(payload);
       if (!shared || old.hash!==hash) {
         if (!shared && topic==='defense' && c.pingRole) {
@@ -75,10 +109,18 @@ export function* deliveries(base,c) {
       if (!shared || old.hash!==hash) yield {key,channel:defense.channel,payload,hash,id:shared || undefined,expires:live?null:now+7*86400000};
     }
   }
+  const calls=callouts(v,c);
   for (const [uid,link] of Object.entries(links)) {
-    if (!link.dm || !v.get('members',link.memberId)?.approved) continue;
+    const self=v.get('members',link.memberId);
+    if (!link.dm || !self?.approved) continue;
     const dest={uid,memberId:link.memberId},base='dm:'+uid+':';
     const me=v.as(link.speaks || v.lang),L=me.L;
+    // Een oproep gaat voor: daar telt elke minuut.
+    for (const {d,hit} of calls.get(uid) || []) yield sendOnce(callKey(uid,d.id),dest,callCard(me,d,hit),d.arrival+7200000);
+    if (self.role==='leider') for (const m of v.open('members')) {
+      const key=base+'join:'+m.id;
+      if (m.at>=link.dm && m.at>now-7*86400000 && !receipts[key]) yield sendOnce(key,dest,me.card('members',m),m.at+8*86400000);
+    }
     for (const t of v.tasks(link.memberId)) {
       const key=base+'task:'+t.id+':'+(t.round || 1);
       const created=t.upd || t.at;

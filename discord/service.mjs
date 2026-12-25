@@ -1,12 +1,12 @@
 import { log,requireThat,validId } from '../domain.mjs';
 import { TOPICS,BOT_LANGUAGES } from '../public/discord-options.js';
 import { viewOf,clean,message } from './cards.mjs';
-import { deliveries } from './plan.mjs';
+import { deliveries,mayPost } from './plan.mjs';
 import { connect,reason,roomReason,snowflake } from './gateway.mjs';
 import { secretStore } from './secret.mjs';
 import { say,sayServer } from './text.mjs';
 import { fresh,pinCode,denied,replyLang as langOf,canUse as allowed,respond } from './respond.mjs';
-import { saveRoutes,saveLang,renamePlan,planRooms,adoptRooms,review,outgoing } from './settings.mjs';
+import { saveRoutes,saveLang,renamePlan,planRooms,adoptRooms,roomsOf,canArrange,review,outgoing } from './settings.mjs';
 
 const leader=me=>requireThat(me?.approved && me.role==='leider','Dit kan alleen de leider beheren.',403);
 const nowIso=()=>new Date().toISOString();
@@ -63,7 +63,8 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
       let count=0;
       const snapshot=view(),rev=read().rev;
       const pending=new Set();
-      for (const job of deliveries(snapshot,config())) {
+      const open=inventory(),reach=new Set([...open.channels,...(open.voice || [])].map(ch=>ch.id));
+      for (const job of deliveries(snapshot,{...config(),reach})) {
         if (version!==ver || !online()) break;
         // Na een wijziging opnieuw plannen voordat we de volgende melding delen.
         if (rev!==read().rev) { rerun=true;break; }
@@ -73,8 +74,7 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
         if (job.id && config().receipts[job.key]?.missing) continue;
         if (job.channel) {
           const room=inventory().channels.find(ch=>ch.id===job.channel);
-          const topic=job.key.startsWith('day:')?'report':job.key.split(':')[job.key.startsWith('remind:')?1:0];
-          if (!room || room.public && !config().routes[topic]?.publicOK) {
+          if (!mayPost(config(),job.key,room)) {
             failed.set(job.key,{until:now()+120000,count:1,reason:'Een kanaal is onbereikbaar of openbaar geworden. Controleer en bewaar de kanaalkeuzes opnieuw.'});
             continue;
           }
@@ -173,6 +173,7 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
     return {...base,...info,detail:status.detail,botName:status.botName,appId:status.appId,
       guildId:c.guildId,roleId:c.roleId,pingRole:c.pingRole,digest:c.digest,reminders:c.reminders,
       channelsByTopic:Object.fromEntries(Object.entries(c.routes).map(([k,r])=>[k,r.channel])),
+      rooms:roomsOf(c,info),arrange:canArrange(c,info),audience:c.audience || null,callouts:c.callouts!==false,
       tokenEnv:secret.env,hasToken:!!c.hasToken || secret.env,lastSent:c.lastSent,
       allowRequests:!!c.allowRequests,pending:Object.entries(c.pending || {}).filter(([,r])=>r.until>now()).map(([userId,r])=>({...r,userId})),
       links:Object.values(c.links).map(l=>({memberId:l.memberId,name:l.name,dm:!!l.dm,warning:l.warning})),
@@ -248,12 +249,12 @@ export function createDiscord({read,world,save,dir,offline=false,adapter=connect
     }
     if (body.action==='channels') {
       const plan=planRooms(c,body,inv),ver=version;
-      requireThat(plan.rooms.length,'Alle gekozen onderwerpen hebben al een kanaal.',409);
+      requireThat(plan.rooms.length || plan.moves.length,'Alle gekozen kanalen bestaan al.',409);
       let result;
       try { result=await api.rooms(plan); }
       catch(e) { requireThat(false,roomReason(e),502); }
       requireThat(version===ver,'De verbinding is gewijzigd. Controleer Discord.');
-      adoptRooms(c,result.made,plan,now());
+      adoptRooms(c,result,plan,now());
       failed.clear();
       if (Object.keys(result.made).length) changed(me.name,'Discord-kanalen aangemaakt');
       rename();

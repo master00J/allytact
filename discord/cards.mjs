@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
+import { villageIndex } from '../public/paste.js';
 import { dist, estimateTrip, fmtXY, parseXY, toLocalInput, defenseValue, helpPoints, sendLink, plannedUnits, PLAYABLE } from '../public/calc.js';
+import { ATTACK } from './window.mjs';
 import { say, sayNum, resWord, cmd, botLang } from './text.mjs';
 
 export const stamp = ms => '<t:'+Math.floor(ms/1000)+':f> · <t:'+Math.floor(ms/1000)+':R>';
@@ -18,6 +20,25 @@ export const message = (title,description,buttons=[],color=0x4863bd) => ({
 });
 // Linkknop naar de verzamelplaats in Travian. Discord wil een nette URL, dus de haken worden gecodeerd.
 export const gameButton = (url,lang='nl') => url ? [{type:2,style:5,label:say(lang,'openGame'),url:url.replace(/\[/g,'%5B').replace(/\]/g,'%5D')}] : [];
+// Dorpen op speler, dorpen op plaats en spelers op naam. Eén keer per dagkaart, want een wereld telt tienduizenden dorpen.
+const books=new WeakMap();
+function bookOf(world) {
+  const rows=world?.villages || [];
+  if (books.get(rows)?.size===rows.length) return books.get(rows);
+  const byUid=new Map(),byXY=new Map(),byName=new Map();
+  let index;
+  for (const r of rows) {
+    if (!byUid.has(r[5])) byUid.set(r[5],[]);
+    byUid.get(r[5]).push(r);
+    byXY.set(r[0]+'|'+r[1],r);
+    const name=String(r[6] || '').toLowerCase();
+    if (name && !byName.has(name)) byName.set(name,r);
+  }
+  const book={size:rows.length,of:uid=>byUid.get(uid) || [],at:p=>byXY.get(p.x+'|'+p.y),named:name=>byName.get(String(name || '').trim().toLowerCase()),
+    index:()=>index ||= villageIndex(rows.map(r=>({x:r[0],y:r[1],name:r[4] || '',player:r[6] || '',uid:r[5]})))};
+  books.set(rows,book);
+  return book;
+}
 // Eén weergave per taal. as(taal) geeft dezelfde gegevens in een andere taal.
 export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()) => {
   lang=botLang(lang) || 'nl';
@@ -25,27 +46,26 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
   const L=(k,vars)=>say(lang,k,vars), N=n=>sayNum(lang,n);
   // Een commando zoals het op de server van de alliantie heet, ook in een antwoord in een andere taal.
   const run=sub=>cmd(db.discord?db.discord.lang:lang,sub);
-  const cache={};
+  const cache={},book=bookOf(world);
   const get=(col,id)=>db.docs[col]?.[id]?.data;
   const list=col=>cache[col] ||= Object.entries(db.docs[col] || {}).flatMap(([id,r])=>r.data?[{...r.data,id}]:[]);
   const people=list('members').filter(m=>m.approved);
   const name=id=>clean(get('members',id)?.name || L('oldMember'),40);
   const s=get('settings','alliance') || {};
   const villages=m=>{
-    const mine=(m.uid && world?.villages || []).filter(v=>v[5]===m.uid).map(v=>({x:v[0],y:v[1],name:v[4],pop:v[9]}));
+    const mine=(m.uid?book.of(m.uid):[]).map(v=>({x:v[0],y:v[1],name:v[4],pop:v[9]}));
     return [...mine,...(m.villages || []).filter(v=>!mine.some(k=>k.x===v.x && k.y===v.y))];
   };
   // Het volk van een lid: eigen keuze, anders dat van zijn dorpen op de dagkaart. 0 als het onbekend is.
   const tribe=m=>{
-    const k=Number(m.tribe) || (m.uid && (world?.villages || []).find(v=>v[5]===m.uid)?.[2]) || 0;
+    const k=Number(m.tribe) || (m.uid && book.of(m.uid)[0]?.[2]) || 0;
     return PLAYABLE.includes(k)?k:0;
   };
   // Een speler op de dagkaart, op naam of op de coördinaten van een dorp. undefined: niet gevonden, null: geen speler.
   const player=text=>{
-    const rows=world?.villages || [],at=parseXY(text),low=String(text || '').trim().toLowerCase();
-    const hit=low && rows.find(r=>at?r[0]===at.x && r[1]===at.y:String(r[6] || '').toLowerCase()===low);
+    const at=parseXY(text),hit=at?book.at(at):book.named(text);
     if (!hit) return undefined;
-    return hit[5] && hit[2]!==5?{uid:hit[5],name:hit[6],villages:rows.filter(r=>r[5]===hit[5]).length}:null;
+    return hit[5] && hit[2]!==5?{uid:hit[5],name:hit[6],villages:book.of(hit[5]).length}:null;
   };
   const time=toLocalInput(now,s.tzOffset || 0), day=time.slice(0,10);
   const replies=new Map();
@@ -66,7 +86,9 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     ops:()=>d.status!=='afgerond' && d.landing+3600000>now,
     tasks:()=>!d.done, resreq:()=>d.status!=='klaar',
     goals:()=>d.metric==='donation' && donated(d)<d.target,
-    announcements:()=>true
+    announcements:()=>true,
+    // Wie nog nooit is toegelaten. Een gepauzeerd lid is geen nieuwe aanmelding.
+    members:()=>!d.approved && !d.managed && !d.admitted
   })[col]?.();
   const open=col=>list(col).filter(r=>current(col,r));
   const report=()=>{
@@ -85,7 +107,30 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     ];
     return message(clean(s.name || L('alliance'),50)+' · '+day,lines.join('\n'));
   };
+  // Wat er nog ontbreekt aan een oproep, na de hulp die op tijd komt. null: daar is niet om gevraagd.
+  const missing=d=>{
+    const help=list('defense_resp').filter(r=>r.callId===d.id && r.eta<=d.arrival && (r.sent || r.sendAt>=now));
+    const left=(asked,got)=>asked?Math.max(0,asked-got):null,units=sum(help,'units');
+    return {promised:units,defenders:left(d.needUnits,units),crop:left(d.needCrop,sum(help,'crop')),
+      def:left(d.needDef,help.reduce((n,r)=>n+defenseValue(helpPoints(r,0),d.vs || 'mix'),0))};
+  };
+  // Wie er aanvalt en met hoeveel golven, voor zover bekend.
+  const foe=d=>[d.attacker || d.ax!=null?L('at.attacker',{name:[clean(d.attacker,40),d.ax!=null?fmtXY({x:d.ax,y:d.ay}):''].filter(Boolean).join(' ')}):'',
+    d.waves>1?L('at.waves',{n:N(d.waves)}):''].filter(Boolean);
+  // Een aanmelding. Iedereen kan elke naam invullen, dus de kaart toont wat de dagkaart over die naam weet.
+  function joinCard(d) {
+    if (!d || d.managed) return message(L('dc.topic.members'),L('join.gone'),[],0x747b83);
+    const who=clean(d.name,40),key='ah:members:'+d.id+':0:';
+    if (!current('members',d)) return message(L('join.ok',{name:who}),L('join.okP'),[],0x277f78);
+    const hit=d.uid?book.of(d.uid)[0]:book.named(d.name),all=hit?book.of(hit[5]):[];
+    const kept=people.find(m=>m.managed && m.name.toLowerCase()===d.name.toLowerCase());
+    return message(L('join.title',{name:who}),[
+      ...(world?.villages?[hit?L('join.map',{n:N(all.length),pop:N(all.reduce((n,r)=>n+(r[9] || 0),0)),tag:clean(hit[8],20) || '–'}):L('join.notMap')]:[]),
+      ...(kept?[L('join.takes',{name:clean(kept.name,40),role:L('rank.'+kept.role)})]:[]),'',L('join.check')
+    ].join('\n').trim(),[button(L('join.yes'),key+'admit',3),button(L('join.no'),key+'refuse',4)]);
+  }
   function card(col,d,personal=false) {
+    if (col==='members') return joinCard(d);
     if (!d || d.removed) return message(L('gone'),L('goneP'),[],0x747b83);
     const live=current(col,d), votes=responses(col,d);
     // Een knop die meteen een invulvenster opent (zie forms.mjs).
@@ -105,13 +150,13 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
       text=[d.due?L('due',{date:d.due}):L('noDue'),d.assignee==='iedereen'?L('doneOf',{n:votes.length,m:people.length}):L('forYou'),personal?clean(d.note):''];
       buttons=[button(L('done'),key+'done',3)];
     } else if (col==='defense') {
-      const promises=list('defense_resp').filter(r=>r.callId===d.id && r.eta<=d.arrival && (r.sent || r.sendAt>=now));
+      const gap=missing(d);
       title=L('defTitle',{name:name(d.memberId)});
-      text=[clean(d.vName)+' '+fmtXY(d),L('arrival',{when:stamp(d.arrival)}),
-        d.needDef?L('needDef.'+(['inf','cav'].includes(d.vs)?d.vs:'mix'),{n:N(Math.max(0,d.needDef-promises.reduce((n,r)=>n+defenseValue(helpPoints(r,0),d.vs || 'mix'),0)))})
-          :d.needUnits?L('needUnits',{n:N(Math.max(0,d.needUnits-sum(promises,'units')))}):L('promised',{n:N(sum(promises,'units'))}),
-        d.needCrop?L('needCrop',{n:N(Math.max(0,d.needCrop-sum(promises,'crop')))}):'',live?L('useCode',{cmd:run('hulp'),id:d.id}):''];
-      buttons=[fill('f.sent','sent',3),fill('f.plan','plan',1),...(d.needCrop?[fill('f.cropSent','crop',2)]:[])];
+      text=[clean(d.vName)+' '+fmtXY(d),L('arrival',{when:stamp(d.arrival)}),...foe(d),
+        gap.def!=null?L('needDef.'+(['inf','cav'].includes(d.vs)?d.vs:'mix'),{n:N(gap.def)})
+          :gap.defenders!=null?L('needUnits',{n:N(gap.defenders)}):L('promised',{n:N(gap.promised)}),
+        gap.crop!=null?L('needCrop',{n:N(gap.crop)}):'',live?L('useCode',{cmd:run('hulp'),id:d.id}):''];
+      buttons=[fill('f.sent','sent',3),fill('f.plan','plan',1),...(d.needCrop?[fill('f.cropSent','crop',2)]:[]),button(L('at.btn'),ATTACK)];
     } else if (col==='ops') {
       title=L('opTitle',{name:clean(d.name)});
       const parts=list('ops_part').filter(r=>r.opId===d.id);
@@ -144,9 +189,8 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
   }
   // Vertrekdorp in het spel (newdid), alleen als het dorp volgens de kaart van dit lid is.
   const did=(id,p)=>{
-    const uid=get('members',id)?.uid;
-    const v=uid && (world?.villages || []).find(v=>v[0]===p.fx && v[1]===p.fy && v[5]===uid);
-    return v ? v[3] : 0;
+    const uid=get('members',id)?.uid,v=uid && book.at({x:p.fx,y:p.fy});
+    return v && v[5]===uid ? v[3] : 0;
   };
   const travianLink=(id,p,x,y,move)=>sendLink(host,{x,y,move,units:plannedUnits(p) || [],hero:p.hero,did:did(id,p)});
   const helpLink=(id,p)=>{ const call=get('defense',p.callId);return travianLink(id,p,call.x,call.y,'reinforce'); };
@@ -165,7 +209,7 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     }
     return items.sort((a,b)=>a.time-b.time);
   };
-  const view={lang,L,N,run,list,get,people,name,s,villages,tribe,player,helpLink,tasks,current,open,card,partnerCard,report,has,departures,day,time,now,
+  const view={lang,L,N,run,list,get,people,name,s,villages,tribe,player,index:book.index,missing,foe,helpLink,tasks,current,open,card,partnerCard,report,has,departures,day,time,now,
     as:l=>viewOf(db,world,now,host,l,views)};
   views.set(lang,view);
   return view;

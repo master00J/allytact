@@ -161,7 +161,23 @@ Een lid klikt in Discord met rechts op een bericht, of houdt het ingedrukt op de
 
 De leider kiest in het dashboard **Discord → Bot toevoegen aan Discord** en daarna **Servercode maken**. Iemand met het recht **Server beheren** gebruikt in Discord `/alliantie koppel` (Engels: `/alliance link`) met die code. In het antwoord kiest die persoon de taal van de kanalen en wie ze mag zien; daarna maakt de bot de kanalen aan. Zolang een server niet gekoppeld is, ziet elk lid de commando’s in de eigen Discord-taal, of in het Engels als de bot die taal niet spreekt. Daarna staan de commando’s en alle antwoorden in de taal van de bot. Een lid kan voor zijn eigen antwoorden een andere taal kiezen onder `/alliantie help`. Een servercode werkt één keer en 30 minuten. De database bewaart alleen een vingerafdruk van servercodes en persoonlijke codes. Een Discord-server hoort bij één alliantie en een alliantie bij één server. Leden maken daarna hun eigen Discord-code, zoals in de [lokale versie](README.md#discord-instellen).
 
-Direct na het koppelen vraagt de bot in Discord wie de meldingen mag lezen: een rol of iedereen op de server. Na die keuze maakt hij de categorie **Allytact** met een kanaal per onderwerp, in de taal van de bot, en zet hij de meldingen aan. Alleen wie de server koppelde, kan dit in Discord kiezen, en alleen in het eerste halfuur. In het dashboard kan de leider hetzelfde via **Discord → Kanalen laten aanmaken**, ook voor een deel van de onderwerpen of voor een kanaal dat later is verwijderd. Onderwerpen met een bereikbaar kanaal blijven zoals ze zijn. Eigen kanalen toewijzen kan nog steeds via **Kanalen instellen**.
+Direct na het koppelen vraagt de bot in Discord welke rol de leiding heeft en wie de kanalen mag zien: een rol of iedereen op de server. Na die laatste keuze maakt hij de kanalen aan, in de taal van de bot, en zet hij de meldingen aan. Alleen wie de server koppelde, kan dit in Discord kiezen, en alleen in het eerste halfuur. In het dashboard kan de leider hetzelfde via **Discord → Kanalen laten aanmaken**, ook voor een deel van de kanalen of voor een kanaal dat later is verwijderd. Wat al een bereikbaar kanaal heeft, blijft zoals het is. Eigen kanalen toewijzen kan nog steeds via **Kanalen instellen**.
+
+### Kanalen op de server
+
+| Categorie | Kanalen | Wie schrijft |
+| --- | --- | --- |
+| Allytact | Start hier, Prikbord, Agenda, Stemmingen, Dagbericht | De bot |
+| Algemeen | Algemene chat, Vragen en hulp, Gevechtsverslagen, Spraakchat | De leden |
+| Oorlog | Verdediging, Operaties | De bot |
+| | Oorlogschat, Commandokamer (spraak) | De leden |
+| Economie | Grondstoffen, Groepstaken, Alliantiebonussen | De bot |
+| Leiding | Leidingoverleg, Diplomatie | De leiding |
+| | Aanmeldingen | De bot |
+
+De indeling staat in `public/discord-options.js`. De Commandokamer en Diplomatie staan eerst uit; vink ze in het dashboard aan als je ze nodig hebt. De categorie Leiding is alleen zichtbaar voor de gekozen leidingrol, ook als de andere kanalen openbaar zijn. Zonder leidingrol zien alleen beheerders van de server ze. In **Start hier** staat één vaste uitleg met knoppen om te koppelen, privéberichten aan te zetten en een aanval te melden.
+
+Een server van voor deze indeling heeft alles in de categorie **Allytact**. Kies dan **Discord → Kanalen toevoegen**. Daar vink je de nieuwe kanalen aan en laat je de bestaande naar de juiste categorie verplaatsen. Hun rechten en berichten blijven zoals ze zijn. Een kanaal met een eigen naam of op een eigen plek verplaatst de bot niet.
 
 De bot geeft de rechten mee bij het aanmaken van een kanaal en wijzigt ze daarna niet. Een server die de bot al had voor deze functie, mist het recht Kanalen beheren. Het dashboard toont dan een link om de uitnodiging opnieuw te openen; de koppeling en de instellingen blijven bestaan. Werk bij een update eerst de bot bij en daarna de website.
 
@@ -173,6 +189,12 @@ Zodra een lid zijn Discord-account koppelt, krijgt het op de server zijn Travian
 - Discord staat de bot alleen toe leden te wijzigen van wie de hoogste rol onder de rol van de bot staat. Sleep de rol **Allytact** daarom boven de rollen van je leden. De eigenaar van een server kan door geen enkele bot worden hernoemd. Het dashboard noemt bij wie het niet lukte en waarom.
 - Volksrollen hebben geen rechten en heten zoals het volk in de taal van de bot. Bestaat er al een rol met die naam zonder extra rechten, dan gebruikt de bot die. Een rol met extra rechten deelt hij nooit uit.
 - De bot onthoudt wat hij instelde en wijzigt pas weer iets als de naam of het volk in Travian verandert. Kiest iemand daarna zelf een andere bijnaam, dan blijft die staan.
+
+### Verdedigen en toelaten in Discord
+
+- **Aanval melden.** Een lid klikt op de knop bij Verdediging of Start hier, of gebruikt `/alliantie oproep` zonder opties, en plakt zijn verzamelplaats. De bot leest aankomst, aanvaller en golven met dezelfde regels als het plakvenster op de website en maakt per aanval een oproep. Wat er al stond, komt er niet dubbel in. Een lid meldt alleen eigen dorpen; de leider en verdedigingsleider ook die van anderen. De geplakte tekst wordt niet bewaard. Discord staat 4000 tekens per veld toe, dus bij een lange pagina kopieert het lid alleen de aankomende troepen.
+- **Gericht oproepen.** Wie privéberichten aanzette en nog op tijd kan zijn, krijgt een bericht met de uiterste vertrektijd en een knop naar de verzamelplaats. Een troepenopgave van de laatste 48 uur gaat voor; anders rekent de bot met de traagste verdediger van het volk vanaf het dichtstbijzijnde dorp. Hoogstens twaalf leden per oproep en vijf berichten per lid per uur. De eigenaar van het dorp, afwezige leden en wie al hulp toezegde, krijgen niets. De leider zet dit uit via **Kanalen instellen**. De regels staan in `discord/callout.mjs`.
+- **Leden toelaten.** Een nieuwe aanmelding komt in het kanaal Aanmeldingen en als privébericht bij een leider die dat aanzette, met wat de dagkaart over die naam weet. Alleen de leider kan **Toelaten** of **Weigeren** gebruiken, en weigeren vraagt om een bevestiging. Iedereen kan zich met elke naam aanmelden, dus vraag het na in Travian. Zonder kanaal of privébericht staan de aanmeldingen ook onder `/alliantie overzicht`.
 
 ### Invullen onder een oproep
 

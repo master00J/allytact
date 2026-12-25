@@ -202,6 +202,32 @@ function waves(rows) {
   return out;
 }
 
+// Welke oproepen de gelezen aanvallen opleveren. De website en de Discord-bot gebruiken allebei deze regel.
+// Elk deel is { r, to } met een opdracht (op), met known (staat er al in) of met error: time, pick, village of past.
+const CLOSE = 5000;
+export function planCalls(rows, { targets, calls, now = Date.now(), picked = '', raid = '', canEdit = () => true }) {
+  return rows.map(r => {
+    const spot = r.to || targets.find(v => v.x + '|' + v.y === picked);
+    if (r.error) return { r, error: 'time' };
+    if (!spot) return { r, error: 'pick' };
+    const to = targets.find(v => same(v, spot));
+    if (!to) return { r, to: spot, error: 'village' };
+    if (r.arrival <= now) return { r, to, error: 'past' };
+    const origin = r.from?.x != null;
+    const old = calls.find(d => same(d, to) && Math.abs(d.arrival - r.arrival) <= CLOSE &&
+      (!origin || d.ax == null || d.ax === r.from.x && d.ay === r.from.y));
+    if (old) {
+      const before = Number(old.waves) || 1;
+      return r.waves > before && canEdit(old)
+        ? { r, to, more: before, op: { op: 'merge', col: 'defense', id: old.id, ifV: old._v, data: { waves: Math.min(99, r.waves) } } }
+        : { r, to, known: true };
+    }
+    return { r, to, op: { op: 'set', col: 'defense', data: { x: to.x, y: to.y, vName: to.name, memberId: to.memberId, arrival: r.arrival,
+      attacker: r.from?.player || '', ...(origin ? { ax: r.from.x, ay: r.from.y } : {}), status: 'open', kind: 'onbekend',
+      waves: Math.min(99, r.waves), need: 'def', note: [r.raid ? raid : '', r.fromName].filter(Boolean).join(' · ') } } };
+  });
+}
+
 // Zelf getypte regels: "Haven (12|-3) over 03:00:00; Noord".
 function typedAttacks(text, now, offset) {
   const lines = text.split('\n').filter(s => s.trim());

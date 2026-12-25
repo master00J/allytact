@@ -4,15 +4,15 @@ import { Client,Events,PermissionFlagsBits as P,GatewayIntentBits,ChannelType,Me
 import { connect,connectAll,roomReason } from '../discord/gateway.mjs';
 import { commandsFor } from '../discord/commands.mjs';
 import { message } from '../discord/cards.mjs';
-import { planRooms,renamePlan } from '../discord/settings.mjs';
+import { planRooms,adoptRooms,canArrange,renamePlan } from '../discord/settings.mjs';
 import { BOT_LANGS } from '../discord/text.mjs';
 import { tribeRole } from '../discord/people.mjs';
-import { TOPICS,BOT_PERMISSIONS,CLOUD_PERMISSIONS } from '../public/discord-options.js';
+import { TOPICS,LAYOUT,ROOMS,VOICE,OPTIONAL,groupOf,BOT_PERMISSIONS,CLOUD_PERMISSIONS } from '../public/discord-options.js';
 
 const gid='111111111111111111',appId='222222222222222222',roomId='333333333333333333',roleId='444444444444444444',userId='555555555555555555';
 const log=[],events=[],calls=[];
 let instant=null;
-let bot,readable=false,memberRoles=[roleId],deferrals=0;
+let bot,readable=false,memberRoles=[roleId],memberGone=false,deferrals=0;
 const room={id:roomId,type:ChannelType.GuildText,name:'leden',guild:{id:gid},permissionsFor:member=>({has:flags=>member==='everyone'?readable:Array.isArray(flags) && [P.ViewChannel,P.SendMessages,P.EmbedLinks].every(f=>flags.includes(f))})};
 const guild={id:gid,name:'Proef',available:true,members:{me:{id:appId}},
   roles:{everyone:'everyone',cache:new Map([[gid,{id:gid}],[roleId,{id:roleId,name:'Team',mentionable:true}]])},
@@ -27,7 +27,11 @@ const createClient=options=>{
   };
   bot.rest.post=async(path,opts)=>{calls.push({path,opts,method:'POST'});return {id:roomId};};
   bot.rest.patch=async(path,opts)=>{calls.push({path,opts,method:'PATCH'});return {id:roomId};};
-  bot.rest.get=async(path)=>{calls.push({path,method:'GET'});return {roles:memberRoles};};
+  bot.rest.get=async(path)=>{
+    calls.push({path,method:'GET'});
+    if (memberGone) throw Object.assign(new Error('Unknown Member'),{code:10007,status:404});
+    return {roles:memberRoles};
+  };
   return bot;
 };
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -95,6 +99,49 @@ try {
   assert.equal(events.at(-1).key,'ah:invul:sent:abc');
   assert.equal(deferrals,5);
   console.log('  ok  Privé-antwoorden, knoppen, aanvullen en afscherming van andere servers');
+  // Een knop in een privébericht: Discord noemt dan geen server en geen rollen. De server staat achter de sleutel.
+  const ids=r=>JSON.stringify(r).match(/"custom_id":"[^"]*"/g) || [];
+  let updates=0;
+  const alone={...press,guildId:null,member:null,customId:'ah:invul:sent:abc@'+gid,deferUpdate:async()=>{updates++;}};
+  const before=events.length;
+  await emit({...alone,customId:'ah:invul:sent:abc'});await emit({...alone,customId:'ah:invul:sent:abc@'+roomId});
+  assert.equal(events.length,before,'zonder server of voor een andere server: geen antwoord');
+  instant={modal:{custom_id:'ah:invul:sent:abc',title:'Naar West',components:[]}};
+  await emit(alone);await tick();
+  assert.deepEqual([events.at(-1).guildId,events.at(-1).key,events.at(-1).roles],[gid,'ah:invul:sent:abc',[roleId]],'de rollen vraagt de bot zelf op');
+  assert.equal(shown.at(-1).custom_id,'ah:invul:sent:abc@'+gid,'het venster weet daarna nog bij welke server het hoort');
+  instant=null;
+  await emit({...alone,isButton:()=>false,isModalSubmit:()=>true,fields:{fields:new Map([['n',{type:4,value:'5'}]])}});await tick();
+  assert.deepEqual([events.at(-1).guildId,events.at(-1).key,events.at(-1).fields],[gid,'ah:invul:sent:abc',{n:'5'}]);
+  // Toelaten of weigeren werkt het bericht zelf bij: in een privébericht, en in een antwoord dat alleen de lezer ziet.
+  const waits=deferrals;
+  await emit({...alone,customId:'ah:members:nieuw:0:admit@'+gid});await tick();
+  assert.deepEqual([updates,deferrals,events.at(-1).key],[1,waits,'ah:members:nieuw:0:admit']);
+  await emit({...press,customId:'ah:members:nieuw:0:admit',message:{flags:{has:f=>f===MessageFlags.Ephemeral}},deferUpdate:alone.deferUpdate});
+  assert.deepEqual([updates,deferrals],[2,waits]);
+  await emit({...press,customId:'ah:members:nieuw:0:admit',message:{flags:{has:()=>false}},deferUpdate:alone.deferUpdate});
+  assert.deepEqual([updates,deferrals],[2,waits+1],'in een kanaal blijft de kaart voor iedereen staan');
+  // Wie de server verliet, krijgt geen gegevens meer.
+  const seen=events.length;
+  memberGone=true;
+  await emit({...alone,customId:'ah:members:nieuw:0:admit@'+gid});await tick();
+  assert.equal(events.length,seen);
+  assert.match(calls.at(-1).opts.body.embeds[0].description,/rol/);
+  memberGone=false;
+  await bridge.dm(userId,message('Hoi','Proef',[{type:2,style:1,label:'Klik',custom_id:'ah:doe:help'}]),{roleId,active:()=>true,nonce:'dm'});
+  assert.deepEqual(ids(calls.at(-1).opts.body),['"custom_id":"ah:doe:help@'+gid+'"']);
+  await bridge.send(roomId,message('Hoi','Proef',[{type:2,style:1,label:'Klik',custom_id:'ah:doe:help'}]),{nonce:['a']});
+  assert.deepEqual(ids(calls.at(-1).opts.body),['"custom_id":"ah:doe:help"'],'in een kanaal is de server bekend');
+  // /alliantie oproep zonder opties opent meteen het plakvenster.
+  instant={modal:{custom_id:'ah:invul:attack:new',title:'Aanval melden',components:[]}};
+  const call=options=>emit({options:{data:[{name:'oproep',options}]},showModal:press.showModal});
+  await call([]);
+  assert.equal(shown.at(-1).custom_id,'ah:invul:attack:new');
+  const count=shown.length;
+  await call([{name:'dorp',value:'1|1'},{name:'aankomst',value:'12:00:00'}]);
+  assert.equal(shown.length,count,'met opties een gewoon antwoord');
+  instant=null;
+  console.log('  ok  Knoppen en vensters in privéberichten, met de rollen van dat moment');
   const body=message('Hoi','Proef');
   await bridge.send(roomId,body,{nonce:['events','kaart']});
   assert.ok(calls.at(-1).opts.body.enforce_nonce);
@@ -198,7 +245,8 @@ try {
 // Kanalen aanmaken met een echt serverobject van discord.js; alleen het netwerk is nagebootst.
 {
   const botRole='777777777777777771',member='777777777777777772',admin='777777777777777773',boss='777777777777777774';
-  const base=P.ViewChannel|P.SendMessages|P.UseApplicationCommands|P.ReadMessageHistory;
+  const leadRole='777777777777777775',chief='777777777777777776';
+  const base=P.ViewChannel|P.SendMessages|P.UseApplicationCommands|P.ReadMessageHistory|P.Connect|P.Speak;
   const posts=[],patches=[],events3=[];
   let bot3,ids=800000000000000000n,failAt=Infinity;
   const all=await connectAll({token:'test-zonder-netwerk',createClient:options=>{
@@ -210,7 +258,7 @@ try {
       const id=path.split('/').pop(),old=bot3.channels.cache.get(id);
       if (!old) return {};
       patches.push({id,...body});
-      return {id,type:old.type,guild_id:gid,name:body.name ?? old.name,topic:body.topic===undefined?old.topic:body.topic,parent_id:old.parentId,position:1,
+      return {id,type:old.type,guild_id:gid,name:body.name ?? old.name,topic:body.topic===undefined?old.topic:body.topic,parent_id:body.parent_id ?? old.parentId,position:1,
         permission_overwrites:[...old.permissionOverwrites.cache.values()].map(o=>({id:o.id,type:o.type,allow:String(o.allow.bitfield),deny:String(o.deny.bitfield)}))};
     };
     bot3.rest.post=async(path,{body})=>{
@@ -223,13 +271,13 @@ try {
   },onInteraction:e=>{events3.push(e);return message('Hoi','Antwoord');}});
   const role=(id,name,permissions,managed=false)=>({id,name,permissions:String(permissions),managed,mentionable:true,position:1,color:0,hoist:false});
   const person=(id,...roles)=>({user:{id,username:'u'+id.slice(-1),discriminator:'0',avatar:null},roles,joined_at:new Date().toISOString(),deaf:false,mute:false,flags:0});
-  const join=permissions=>{
+  const join=(permissions,channels=[])=>{
     bot3.guilds.cache.delete(gid);
-    return bot3.guilds._add({id:gid,name:'Wolves HQ',owner_id:boss,channels:[],
-      roles:[role(gid,'@everyone',base),role(roleId,'Leden',0n),role(botRole,'Allytact',permissions,true),role(admin,'Beheer',P.Administrator)],
-      members:[person(appId,botRole),person(member,roleId),person(userId),person(admin,admin)]});
+    return bot3.guilds._add({id:gid,name:'Wolves HQ',owner_id:boss,channels,
+      roles:[role(gid,'@everyone',base),role(roleId,'Leden',0n),role(leadRole,'Leiding',0n),role(botRole,'Allytact',permissions,true),role(admin,'Beheer',P.Administrator)],
+      members:[person(appId,botRole),person(member,roleId),person(chief,roleId,leadRole),person(userId),person(admin,admin)]});
   };
-  const plan=(body,inv=all.inventory(gid))=>planRooms({routes:{},lang:'nl'},{topics:Object.keys(TOPICS),...body},inv);
+  const plan=(body,inv=all.inventory(gid),c={routes:{},lang:'nl'})=>planRooms(c,{topics:ROOMS,...body},inv);
   try {
     await tick();
     // De uitnodiging geeft precies de rechten die de bot nodig heeft.
@@ -237,7 +285,7 @@ try {
     join(P.ViewChannel|P.SendMessages|P.EmbedLinks);
     assert.equal(all.inventory(gid).canCreate,false);
     assert.throws(()=>plan({roleId}),/Kanalen beheren/);
-    await assert.rejects(all.rooms(gid,{category:'Allytact',rooms:[],roleId,everyone:false}),{code:50013});
+    await assert.rejects(all.rooms(gid,{groups:[],rooms:[],roleId,everyone:false}),{code:50013});
     assert.match(roomReason({code:50013}),/Kanalen beheren/);
     assert.equal(posts.length,0,'zonder recht geen enkel verzoek aan Discord');
 
@@ -245,57 +293,114 @@ try {
     assert.ok(all.inventory(gid).canCreate);
     assert.throws(()=>plan({}),/wie de nieuwe kanalen/);
     assert.throws(()=>plan({roleId:botRole}),/wie de nieuwe kanalen/,'een botrol is geen doelgroep');
-    const {made,error}=await all.rooms(gid,plan({roleId}));
+    assert.throws(()=>plan({roleId,leadRole:roleId}),/andere rol/,'anders lezen alle leden mee met de leiding');
+    assert.throws(()=>plan({roleId,leadRole:botRole}),/andere rol/);
+    const first=plan({roleId,leadRole}),{made,groups,error}=await all.rooms(gid,first);
     assert.equal(error,undefined);
-    assert.deepEqual(Object.keys(made),Object.keys(TOPICS));
-    assert.deepEqual(posts.map(p=>p.name),['Allytact','prikbord','groepstaken','agenda','stemmingen','verdediging','operaties','grondstoffen','alliantiebonussen','dagbericht']);
-    const category=g.channels.cache.find(ch=>ch.type===ChannelType.GuildCategory);
-    const can=(ch,id,flag)=>ch.permissionsFor(g.members.cache.get(id)).has(flag);
-    for (const id of Object.values(made)) {
-      const ch=g.channels.cache.get(id);
-      assert.equal(ch.parentId,category.id);assert.ok(ch.topic);
-      assert.ok(can(ch,appId,[P.ViewChannel,P.SendMessages,P.EmbedLinks]),'de bot schrijft');
-      assert.ok(can(ch,member,P.ViewChannel) && !can(ch,member,P.SendMessages),'de gekozen rol leest alleen');
-      assert.ok(can(ch,member,P.UseApplicationCommands),'commando’s blijven werken');
-      assert.ok(!can(ch,userId,P.ViewChannel),'anderen zien niets');
+    assert.deepEqual(Object.keys(made),ROOMS);assert.deepEqual(Object.keys(groups),Object.keys(LAYOUT));
+    assert.deepEqual(posts.map(p=>p.name),['Allytact','Algemeen','Oorlog','Economie','Leiding',
+      'start-hier','prikbord','agenda','stemmingen','dagbericht','algemene-chat','vragen-en-hulp','gevechtsverslagen','Spraakchat',
+      'verdediging','operaties','oorlogschat','Commandokamer','grondstoffen','groepstaken','alliantiebonussen','leidingoverleg','aanmeldingen','diplomatie']);
+    const at=id=>g.channels.cache.get(id),can=(ch,id,flag)=>ch.permissionsFor(g.members.cache.get(id)).has(flag);
+    for (const [k,id] of Object.entries(made)) {
+      const ch=at(id),voice=VOICE.includes(k),lead=groupOf(k)==='lead',talks=!voice && k!=='start' && !Object.hasOwn(TOPICS,k),reader=lead?chief:member;
+      assert.equal(ch.parentId,groups[groupOf(k)],k);
+      assert.equal(ch.type,voice?ChannelType.GuildVoice:ChannelType.GuildText,k);
+      if (!voice) assert.ok(ch.topic,k);
+      assert.ok(can(ch,appId,[P.ViewChannel,P.SendMessages,P.EmbedLinks]),k+': de bot schrijft');
+      assert.ok(can(ch,reader,P.ViewChannel),k+': de gekozen rol leest');
+      assert.equal(can(ch,reader,P.SendMessages),talks || voice,k+': schrijven kan alleen waar leden praten');
+      if (voice) assert.ok(can(ch,member,[P.Connect,P.Speak]),k);
+      else assert.ok(can(ch,reader,[P.UseApplicationCommands,P.ReadMessageHistory]),k+': commando’s blijven werken');
+      assert.ok(!can(ch,userId,P.ViewChannel),k+': anderen zien niets');
+      if (lead) assert.ok(!can(ch,member,P.ViewChannel),k+': leden zien de kanalen van de leiding niet');
+      assert.ok(can(ch,admin,P.ViewChannel),k);
     }
+    for (const [k,id] of Object.entries(groups)) assert.deepEqual([can(at(id),member,P.ViewChannel),can(at(id),chief,P.ViewChannel),can(at(id),userId,P.ViewChannel)],[k!=='lead',true,false],k);
     // Discord staat alleen rechten toe die de bot zelf heeft; Rollen beheren is niet nodig.
-    for (const o of posts.flatMap(p=>p.permission_overwrites)) assert.equal((BigInt(o.allow)|BigInt(o.deny)) & ~(BigInt(BOT_PERMISSIONS)|base),0n);
+    for (const o of posts.flatMap(p=>p.permission_overwrites)) assert.equal((BigInt(o.allow)|BigInt(o.deny)) & ~BigInt(BOT_PERMISSIONS),0n);
     const inv=all.inventory(gid);
-    assert.equal(inv.channels.length,9);assert.ok(inv.channels.every(ch=>!ch.public && ch.category==='Allytact'));
+    assert.deepEqual([inv.channels.length,inv.voice.length],[ROOMS.length-VOICE.length,VOICE.length]);
+    assert.ok(inv.channels.every(ch=>!ch.public));
+    assert.equal(inv.channels.find(ch=>ch.id===made.chat).category,'Algemeen');
+    console.log('  ok  Kanalen in categorieën: leden praten in de chat, lezen de meldingen en zien de leiding niet');
 
     // Een andere taal: automatische namen veranderen mee, een eigen naam of omschrijving blijft staan.
-    const routes=Object.fromEntries(Object.entries(made).map(([k,channel])=>[k,{channel}]));
-    const named=k=>g.channels.cache.get(made[k]);
-    named('polls').name='onze-stemhoek';named('ops').topic='Eigen uitleg';
-    await all.rename(gid,renamePlan({lang:'tr',routes}));
-    assert.deepEqual([named('defense').name,named('defense').topic.slice(0,6),named('polls').name,named('ops').name,named('ops').topic],['savunma','Oyuncu','onze-stemhoek','operasyonlar','Eigen uitleg']);
-    assert.equal(patches.length,8);
+    const c={routes:{},lang:'nl'},named=k=>at(made[k]);
+    adoptRooms(c,{made,groups},first,Date.now());
+    assert.deepEqual([Object.keys(c.routes).sort(),Object.keys(c.rooms).sort()],[Object.keys(TOPICS).sort(),ROOMS.filter(k=>!Object.hasOwn(TOPICS,k)).sort()]);
+    named('polls').name='onze-stemhoek';named('ops').topic='Eigen uitleg';named('chat').name='kroeg';at(groups.eco).name='Handel';
+    await all.rename(gid,renamePlan({...c,lang:'tr'}));
+    assert.deepEqual([named('defense').name,named('defense').topic.slice(0,6),named('polls').name,named('ops').name,named('ops').topic,named('chat').name,named('voice').name,at(groups.war).name,at(groups.eco).name],
+      ['savunma','Oyuncu','onze-stemhoek','operasyonlar','Eigen uitleg','kroeg','Sesli sohbet','Savaş','Handel']);
+    assert.ok(patches.every(p=>p.id!==made.chat && p.id!==groups.eco));
     assert.ok(can(named('defense'),member,P.ViewChannel) && !can(named('defense'),userId,P.ViewChannel),'de rechten blijven gelijk');
-    await all.rename(gid,renamePlan({lang:'tr',routes}));
-    assert.equal(patches.length,8,'niets te doen, dus geen verzoek aan Discord');
-    named('polls').name='stemmingen';named('ops').topic=null;
-    await all.rename(gid,renamePlan({lang:'nl',routes}));
-    assert.deepEqual([named('defense').name,named('polls').name],['verdediging','stemmingen']);
+    const sentPatches=patches.length;
+    await all.rename(gid,renamePlan({...c,lang:'tr'}));
+    assert.equal(patches.length,sentPatches,'niets te doen, dus geen verzoek aan Discord');
+    named('polls').name='stemmingen';named('ops').topic=null;named('chat').name='algemene-chat';at(groups.eco).name='Economie';
+    await all.rename(gid,renamePlan(c));
+    assert.deepEqual([named('defense').name,named('polls').name,named('voice').name,at(groups.war).name],['verdediging','stemmingen','Spraakchat','Oorlog']);
 
     // Nog een keer, bijvoorbeeld na een herstart voor het opslaan: dezelfde kanalen, niets dubbel.
     const n=posts.length;
-    assert.deepEqual((await all.rooms(gid,plan({roleId}))).made,made);
+    assert.deepEqual((await all.rooms(gid,plan({roleId,leadRole}))).made,made);
     assert.equal(posts.length,n);
-    // Voor iedereen: eigen, openbare kanalen. De besloten kanalen blijven besloten.
-    const open=await all.rooms(gid,plan({everyone:true,topics:['defense']}));
-    assert.notEqual(open.made.defense,made.defense);
+    // Wat al gekoppeld is, blijft staan. Alleen een verwijderd kanaal komt terug, in dezelfde categorie.
+    assert.deepEqual(plan({roleId,leadRole},undefined,c).rooms,[]);
+    g.channels.cache.delete(made.chat);g.channels.cache.delete(made.voice);
+    const again=plan({roleId,leadRole},undefined,c);
+    assert.deepEqual([again.rooms.map(r=>r.topic),again.groups.map(x=>x.id)],[['chat','voice'],[groups.talk]]);
+    const back=await all.rooms(gid,again);
+    assert.deepEqual([posts.length,at(back.made.chat).parentId],[n+2,groups.talk]);
+    // Voor iedereen: eigen, openbare kanalen. De besloten kanalen blijven besloten, en de leiding altijd.
+    const open=await all.rooms(gid,plan({everyone:true,leadRole,topics:['defense','chat','leaders']}));
+    assert.notEqual(open.made.defense,made.defense);assert.equal(open.made.leaders,made.leaders);
     assert.equal(all.inventory(gid).channels.find(ch=>ch.id===open.made.defense).public,true);
-    assert.ok(!can(g.channels.cache.get(open.made.defense),userId,P.SendMessages));
+    assert.deepEqual([can(at(open.made.defense),userId,P.SendMessages),can(at(open.made.chat),userId,P.SendMessages)],[false,true]);
+    console.log('  ok  Kanalen aanmaken: eigen namen blijven, niets dubbel en alleen openbaar op verzoek');
+
+    // Zonder leidingrol zien alleen beheerders de kanalen van de leiding, ook als de rest openbaar is.
+    for (const who of [{roleId},{everyone:true}]) {
+      g=join(BigInt(BOT_PERMISSIONS));
+      const {made:hidden}=await all.rooms(gid,plan({...who,topics:['leaders','members']}));
+      for (const id of Object.values(hidden)) assert.deepEqual([member,chief,userId,admin,appId].map(p=>can(at(id),p,P.ViewChannel)),[false,false,false,true,true]);
+    }
 
     // Halverwege vol: wat er al staat telt mee, en een nieuwe poging maakt alleen de rest.
-    g=join(BigInt(BOT_PERMISSIONS));posts.length=0;failAt=4;
-    const half=await all.rooms(gid,plan({roleId}));
-    assert.equal(Object.keys(half.made).length,3);assert.match(roomReason(half.error),/500 kanalen/);
+    g=join(BigInt(BOT_PERMISSIONS));posts.length=0;failAt=8;
+    const half=await all.rooms(gid,plan({roleId,leadRole}));
+    assert.deepEqual([Object.keys(half.made).length,Object.keys(half.groups).length],[3,5]);assert.match(roomReason(half.error),/500 kanalen/);
     failAt=Infinity;
-    const rest=await all.rooms(gid,plan({roleId}));
-    assert.equal(Object.keys(rest.made).length,9);assert.equal(posts.length,10);
+    const rest=await all.rooms(gid,plan({roleId,leadRole}));
+    assert.equal(Object.keys(rest.made).length,ROOMS.length);assert.equal(posts.length,ROOMS.length+5);
     assert.equal(rest.made.announcements,half.made.announcements);
+
+    // Een server van voor deze indeling: alles stond in één categorie. Op verzoek verhuizen de kanalen, met hun eigen rechten.
+    const cat='790000000000000001',mine=[{id:appId,type:1,allow:String(P.ViewChannel|P.SendMessages|P.EmbedLinks),deny:'0'}];
+    const secret=[{id:gid,type:0,allow:'0',deny:String(P.ViewChannel|P.SendMessages)},{id:roleId,type:0,allow:String(P.ViewChannel),deny:'0'},...mine];
+    const older=['announcements','defense','resreq','goals','ops'].map((k,i)=>({k,id:'79000000000000001'+i,name:['prikbord','verdediging','hulp-gezocht','alliantiebonussen','operaties'][i]}));
+    g=join(BigInt(BOT_PERMISSIONS),[{id:cat,type:ChannelType.GuildCategory,name:'Allytact',position:0,permission_overwrites:secret},
+      ...older.map((o,i)=>({id:o.id,type:ChannelType.GuildText,name:o.name,position:i,parent_id:o.k==='ops'?null:cat,permission_overwrites:secret}))]);
+    const was={lang:'nl',routes:Object.fromEntries(older.map(o=>[o.k,{channel:o.id,since:1}]))};
+    assert.ok(canArrange(was,all.inventory(gid)));
+    posts.length=patches.length=0;
+    const tidy=plan({roleId,leadRole,arrange:true,topics:['start','chat']},undefined,was);
+    assert.deepEqual(tidy.moves,[{id:older[1].id,group:'war'},{id:older[3].id,group:'eco'}],'een eigen naam of eigen plek blijft waar hij is');
+    const moved=await all.rooms(gid,tidy);
+    assert.equal(moved.error,undefined);
+    assert.equal(moved.groups.info,cat,'de bestaande categorie wordt gebruikt');
+    assert.deepEqual(posts.map(p=>p.name),['Algemeen','Oorlog','Economie','start-hier','algemene-chat']);
+    assert.equal(posts[3].position,0,'de uitleg voor nieuwe leden komt bovenaan');
+    assert.deepEqual(patches.map(p=>[p.id,p.parent_id]),[[older[1].id,moved.groups.war],[older[3].id,moved.groups.eco]]);
+    assert.ok(patches.every(p=>p.permission_overwrites===undefined),'de rechten van een verhuisd kanaal blijven zoals ze zijn');
+    adoptRooms(was,moved,tidy,2);
+    assert.equal(canArrange(was,all.inventory(gid)),false);
+    assert.equal(was.routes.defense.since,1,'verhuizen verandert niets aan de meldingen');
+    // Alleen verhuizen, zonder nieuwe kanalen, kan ook. Een tweede keer is er niets te doen.
+    assert.deepEqual(plan({roleId,arrange:true,topics:[]},undefined,was),{everyone:false,roleId,leadRole:'',lang:'nl',rooms:[],moves:[],groups:[]});
+    assert.throws(()=>plan({roleId,topics:[]},undefined,was),/minstens één/);
+    console.log('  ok  Leiding afgeschermd, verder na een fout en een oude server netjes in categorieën');
 
     // Namen en volksrollen: alleen met de extra rechten uit de online uitnodiging.
     assert.equal(BigInt(CLOUD_PERMISSIONS),BigInt(BOT_PERMISSIONS)|P.ManageNicknames|P.ManageRoles);
@@ -335,13 +440,17 @@ try {
       customId:'ah:kanalen:rol',values:[roleId],deferReply:async()=>{}});
     await tick();
     assert.deepEqual([events3[0].key,events3[0].values,events3[0].manage],['ah:kanalen:rol',[roleId],true]);
-    console.log('  ok  Kanalen aanmaken: rechten per rol, geen dubbele kanalen en verder na een fout');
   } finally { await all.close(); }
 }
 // Elke taal geeft per onderwerp een eigen, geldige kanaalnaam.
+assert.ok(OPTIONAL.every(k=>ROOMS.includes(k)) && Object.keys(TOPICS).every(k=>ROOMS.includes(k)));
 for (const lang of BOT_LANGS) {
-  const {rooms}=planRooms({routes:{},lang},{topics:Object.keys(TOPICS),everyone:true},{canCreate:true,channels:[],roles:[]});
-  assert.equal(new Set(rooms.map(r=>r.name)).size,9,lang);
-  for (const r of rooms) { assert.match(r.name,/^[\p{Ll}\p{N}]+(-[\p{Ll}\p{N}]+)*$/u);assert.ok(r.about.length<=1024); }
+  const {rooms,groups}=planRooms({routes:{},lang},{topics:ROOMS,everyone:true},{canCreate:true,channels:[],roles:[]});
+  assert.equal(new Set(rooms.map(r=>r.name)).size,ROOMS.length,lang);
+  assert.equal(new Set(groups.map(x=>x.name)).size,5,lang);
+  for (const r of rooms) {
+    if (VOICE.includes(r.topic)) { assert.ok(r.name && r.name.length<=100 && r.about===undefined);continue; }
+    assert.match(r.name,/^[\p{Ll}\p{N}]+(-[\p{Ll}\p{N}]+)*$/u);assert.ok(r.about.length<=1024);
+  }
 }
-console.log('\n6 Gateway-tests geslaagd');
+console.log('\n9 Gateway-tests geslaagd');

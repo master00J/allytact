@@ -1,6 +1,6 @@
 // Instellingen die de leider in het dashboard beheert. Lokaal en online gelden dezelfde controles.
 import { requireThat,validId } from '../domain.mjs';
-import { TOPICS,channelName } from '../public/discord-options.js';
+import { TOPICS,LAYOUT,ROOMS,VOICE,groupOf,channelName } from '../public/discord-options.js';
 import { message,signature } from './cards.mjs';
 import { shareable } from './plan.mjs';
 import { BOT_LANGS,say } from './text.mjs';
@@ -8,11 +8,14 @@ import { BOT_LANGS,say } from './text.mjs';
 const find=(list,id)=>id && list?.find(x=>x.id===id);
 // Een kaart in een ander kanaal wordt opnieuw geplaatst, niet in het oude kanaal bijgewerkt.
 function forgetCards(c,topic) {
-  for (const key of Object.keys(c.receipts || {})) if (key.startsWith(topic+':') || key.startsWith('remind:'+topic+':')) delete c.receipts[key];
+  for (const key of Object.keys(c.receipts || {})) if (key.startsWith(topic+':') || key.startsWith('remind:'+topic+':') || key==='start:'+topic) delete c.receipts[key];
 }
 
-// De naam en omschrijving die de bot een kanaal geeft, in de gekozen taal.
-const roomText=(lang,k)=>({name:channelName(say(lang,'dc.topic.'+k)),about:say(lang,'dc.topic.'+k+'.p')});
+// De naam en omschrijving die de bot een kanaal geeft, in de gekozen taal. Een spraakkanaal mag hoofdletters en spaties
+// hebben en kent geen omschrijving.
+const roomText=(lang,k)=>VOICE.includes(k)?{name:say(lang,'dc.topic.'+k)}:{name:channelName(say(lang,'dc.topic.'+k)),about:say(lang,'dc.topic.'+k+'.p')};
+const groupText=(lang,g)=>({name:say(lang,'dc.group.'+g)});
+const everyLang=(text,k)=>BOT_LANGS.map(l=>text(l,k));
 // Een voorbeeld van de kanaalnamen in een taal, voor wie nog moet kiezen.
 export const roomExample=lang=>['announcements','defense'].map(k=>'#'+roomText(lang,k).name).join(' · ');
 export function saveLang(c,lang) {
@@ -20,8 +23,13 @@ export function saveLang(c,lang) {
   c.lang=lang;
 }
 // Na een andere taal krijgen kanalen met hun automatische naam de naam in de nieuwe taal. De bot
-// herkent die aan de namen in alle talen; een kanaal met een eigen naam blijft zoals het is.
-export const renamePlan=c=>Object.entries(c.routes).map(([k,r])=>({id:r.channel,...roomText(c.lang || 'nl',k),known:BOT_LANGS.map(l=>roomText(l,k))}));
+// herkent die aan de namen in alle talen; een kanaal met een eigen naam blijft zoals het is. Ook categorieën doen mee.
+export const renamePlan=c=>[
+  ...[...Object.entries(c.routes).map(([k,r])=>[k,r.channel]),...Object.entries(c.rooms || {})].map(([k,id])=>({id,...roomText(c.lang || 'nl',k),known:everyLang(roomText,k)})),
+  ...Object.entries(c.groups || {}).map(([g,id])=>({id,...groupText(c.lang || 'nl',g),known:everyLang(groupText,g)}))
+];
+// De kanalen die geen onderwerp zijn, zoals de chat en spraak, voor zover ze nog bestaan: soort → kanaal-ID.
+export const roomsOf=(c,inv)=>Object.fromEntries(Object.entries(c.rooms || {}).filter(([,id])=>find(inv.channels,id) || find(inv.voice,id)));
 
 // Kanalen per onderwerp, rollen, tijden en taal. inv is de lijst kanalen en rollen die de bot kan gebruiken.
 export function saveRoutes(c,body,inv,now) {
@@ -39,32 +47,55 @@ export function saveRoutes(c,body,inv,now) {
   requireThat(!body.pingRole || routes.defense && find(inv.roles,body.pingRole)?.mentionable,'Kies een vermeldbare rol en een verdedigingskanaal.');
   requireThat([1,5,10,15,30,60].includes(body.minutes) && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.digest),'Kies een geldige tijd en waarschuwingstermijn.');
   if (body.lang) saveLang(c,body.lang);
-  for (const k of ['translate','nicks','tribes']) if (typeof body[k]==='boolean') c[k]=body[k];
+  for (const k of ['translate','nicks','tribes','callouts']) if (typeof body[k]==='boolean') c[k]=body[k];
   for (const [k,old] of Object.entries(c.routes)) if (old.channel!==routes[k]?.channel) forgetCards(c,k);
   Object.assign(c,{routes,lang:c.lang || 'nl',roleId:body.roleId || '',pingRole:body.pingRole || '',minutes:body.minutes,digest:body.digest,
     reminders:!!body.reminders,chat:body.chat===true,allowRequests:body.allowRequests===true});
 }
 
-// Kanalen die de bot zelf aanmaakt: één categorie met een kanaal per onderwerp. Onderwerpen die al een
-// bereikbaar kanaal hebben, blijven zoals ze zijn. De bot kan rechten alleen bij het aanmaken meegeven,
-// dus de leider kiest vooraf wie de kanalen ziet.
+// Vroeger maakte de bot één categorie voor alles. Kanalen die daar nog staan met hun automatische naam, kan hij verplaatsen.
+const OLD_GROUP='Allytact';
+const strays=(c,inv)=>Object.entries(c.routes).flatMap(([k,r])=>{
+  const ch=find(inv.channels,r.channel),group=groupOf(k);
+  return ch?.category===OLD_GROUP && group!=='info' && everyLang(roomText,k).some(x=>x.name===ch.name)?[{id:ch.id,group}]:[];
+});
+export const canArrange=(c,inv)=>strays(c,inv).length>0;
+
+// Kanalen die de bot zelf aanmaakt, in de categorieën van LAYOUT. Wat al een bereikbaar kanaal heeft, blijft zoals het is.
+// De bot kan rechten alleen bij het aanmaken meegeven, dus de leider kiest vooraf wie de kanalen ziet. leadRole is de rol
+// voor de kanalen van de leiding; zonder die rol zien alleen beheerders van de server ze.
 export function planRooms(c,body,inv) {
-  const everyone=body.everyone===true,lang=body.lang || c.lang || 'nl';
-  const topics=Object.keys(TOPICS).filter(k=>Array.isArray(body.topics) && body.topics.includes(k));
-  requireThat(topics.length,'Kies minstens één onderwerp.');
+  const everyone=body.everyone===true,lang=body.lang || c.lang || 'nl',leadRole=body.leadRole || '';
+  const keys=ROOMS.filter(k=>Array.isArray(body.topics) && body.topics.includes(k)),moves=body.arrange===true?strays(c,inv):[];
+  // Alleen indelen mag ook. Is dat al gebeurd, bijvoorbeeld net voor een herstart, dan is er niets te doen.
+  requireThat(keys.length || body.arrange===true,'Kies minstens één kanaal.');
   requireThat(BOT_LANGS.includes(lang),'Kies een taal voor de bot.');
   requireThat(everyone || find(inv?.roles,body.roleId),'Kies wie de nieuwe kanalen mag zien.');
+  requireThat(!leadRole || find(inv.roles,leadRole) && leadRole!==body.roleId,'Kies voor de leiding een andere rol dan voor de leden.');
   requireThat(inv.canCreate,'De bot mist het recht Kanalen beheren. Open de uitnodiging opnieuw en sta het toe.');
-  return {category:'Allytact',everyone,roleId:everyone?'':body.roleId,lang,
-    rooms:topics.filter(k=>!find(inv.channels,c.routes[k]?.channel))
-      .map(k=>({topic:k,...roomText(lang,k)}))};
+  const known=roomsOf(c,inv);
+  const rooms=keys.filter(k=>!known[k] && !find(inv.channels,c.routes[k]?.channel)).map(k=>{
+    const group=groupOf(k),lead=group==='lead',voice=VOICE.includes(k),talk=!voice && k!=='start' && !Object.hasOwn(TOPICS,k);
+    return {topic:k,group,lead,voice,talk,...roomText(lang,k)};
+  });
+  const used=Object.keys(LAYOUT).filter(g=>rooms.some(r=>r.group===g) || moves.some(m=>m.group===g));
+  return {everyone,roleId:everyone?'':body.roleId,leadRole,lang,rooms,moves,
+    groups:used.map(g=>({group:g,id:c.groups?.[g] || '',lead:g==='lead',talk:g==='talk',...groupText(lang,g)}))};
 }
-// Zet de meldingen aan voor de aangemaakte kanalen. made: onderwerp → kanaal-ID.
-export function adoptRooms(c,made,{everyone,lang},now) {
+// Zet de meldingen aan voor de aangemaakte kanalen en onthoud de rest. made: soort → kanaal-ID, groups: categorie → ID.
+export function adoptRooms(c,{made,groups={}},{everyone,roleId,leadRole,lang},now) {
   for (const [k,channel] of Object.entries(made)) {
+    if (!Object.hasOwn(TOPICS,k)) {
+      if (c.rooms?.[k]!==channel) forgetCards(c,k);
+      (c.rooms ||= {})[k]=channel;
+      continue;
+    }
     if (c.routes[k]?.channel!==channel) forgetCards(c,k);
-    c.routes[k]={channel,since:now,publicOK:everyone};
+    c.routes[k]={channel,since:now,publicOK:everyone && groupOf(k)!=='lead'};
   }
+  if (Object.keys(groups).length) c.groups={...c.groups,...groups};
+  // De volgende keer staat in het dashboard dezelfde keuze klaar.
+  c.audience={everyone,roleId,leadRole};
   c.lang=lang;
 }
 

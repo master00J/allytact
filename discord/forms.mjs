@@ -6,30 +6,28 @@
 //   gift        bijdrage aan een donatiedoel
 //   who         welke speler een lid in Travian is, met daarachter het venster dat iemand wilde openen
 //   ask         een koppeling aanvragen zonder account op Allytact
+//   attack      een aanval melden door de verzamelplaats te plakken (zie attack.mjs)
 import { requireThat } from '../domain.mjs';
 import { PLAYABLE,UNIT_CLASS,defensePoints,dist,fmtDuration,fmtXY,merchants,parseXY,shipment,travelSec,units } from '../public/calc.js';
 import { button,clean,gameButton,message,resourceNames,stamp } from './cards.mjs';
+import { openAttack,submitAttack } from './attack.mjs';
 import { future } from './commands.mjs';
+import { FORM,field,input,modal,select } from './window.mjs';
 import { resWord,say } from './text.mjs';
 
-export const FORM='ah:invul:';
-const LABEL={sent:'f.sent',plan:'f.plan',crop:'f.cropSent',res:'f.sent',later:'f.plan',gift:'f.gave'};
+const LABEL={sent:'f.sent',plan:'f.plan',crop:'f.cropSent',res:'f.sent',later:'f.plan',gift:'f.gave',attack:'at.btn'};
 // De knop die een venster (opnieuw) opent. rest is soort:id.
 const opener=(v,rest,label=LABEL[rest.split(':')[0]] || 'f.again')=>button(v.L(label),FORM+rest,1);
-export const isForm=key=>typeof key==='string' && key.startsWith(FORM);
+const nextStep=(v,rest)=>v.L(rest.startsWith('attack:')?'at.next':'f.whoNext');
 const RES=Object.keys(resourceNames);
 const CLOSED='Gesloten of gewijzigd. Bekijk het nieuwe bericht.';
 // Een venster kan alleen het eerste antwoord zijn. Kon dat niet, dan komt deze knop.
-export const reopen=(v,key)=>message(v.L('hq'),v.L('f.whoNext'),[opener(v,key.slice(FORM.length))],0x277f78);
+export const reopen=(v,key)=>message(v.L('hq'),nextStep(v,key.slice(FORM.length)),[opener(v,key.slice(FORM.length))],0x277f78);
 const amount=text=>{
   const s=String(text ?? '').replace(/[\s.,'’]/g,'');
   requireThat(!s || /^\d{1,9}$/.test(s),'Vul hele aantallen in vanaf nul.');
   return Number(s) || 0;
 };
-const field=(label,component,description='')=>({type:18,label:label.slice(0,45),...(description?{description:description.slice(0,100)}:{}),component});
-const input=(custom_id,more={})=>({type:4,custom_id,style:1,required:true,max_length:12,...more});
-const select=(custom_id,options,more={})=>({type:3,custom_id,options:options.slice(0,25),...more});
-const modal=(key,title,components)=>({modal:{custom_id:key,title:title.slice(0,45),components}});
 
 export function askForm(v) {
   return modal(FORM+'ask',v.L('f.ask'),[field(v.L('f.name'),input('name',{min_length:2,max_length:40}))]);
@@ -63,6 +61,7 @@ function origins(v,me,d) {
 export function open(v,me,key) {
   const [,,kind,id,next]=key.split(':'),L=v.L;
   if (kind==='who') return whoForm(v,[id,next].join(':'));
+  if (kind==='attack') return openAttack(v,me) || whoForm(v,'attack:new');
   const {col,d,place,left}=target(v,me,kind,id),title=L('f.toTitle',{to:place});
   if (col==='goals') return modal(key,place,[field(L('f.gift'),input('n',{placeholder:'5000'}))]);
   const own=(d.memberId || d.by)===me.id;
@@ -85,10 +84,11 @@ export function open(v,me,key) {
     field(L('f.count'),input('n',{placeholder:'200'})),arrive]);
 }
 
-// write voert wijzigingen uit en geeft het eerste resultaat terug: {id, v, data}.
-export function submit(v,me,key,fields,write) {
+// write voert wijzigingen uit en geeft het eerste resultaat terug: {id, v, data}, met alle resultaten in all.
+export function submit(v,me,key,fields,write,c) {
   const [,,kind,id,next]=key.split(':'),L=v.L;
   if (kind==='who') return who(v,me,[id,next].join(':'),fields,write);
+  if (kind==='attack') return submitAttack(v,me,fields,write,c);
   const {col,d,left}=target(v,me,kind,id),add=(col,data)=>write([{op:'set',col,data}]);
   const undo=(col,id)=>button(L('f.undo'),'ah:'+col+':'+id+':0:undo'),more=button(L('f.more'),key,1);
   const ok=(lines,buttons)=>message(L('f.saved'),lines.filter(Boolean).join('\n'),buttons,0x277f78);
@@ -145,9 +145,9 @@ function who(v,me,rest,fields,write) {
   const go=opener(v,rest);
   if (p) {
     save({uid:p.uid,tribe:null});
-    return message(L('f.whoOk',{name:clean(p.name,40),n:v.N(p.villages)}),L('f.whoNext'),[go],0x277f78);
+    return message(L('f.whoOk',{name:clean(p.name,40),n:v.N(p.villages)}),nextStep(v,rest),[go],0x277f78);
   }
   if (!at || p===null) return message(L('hq'),L('f.whoNo'),[opener(v,'who:'+rest)],0xb13c31);
   save({villages:[...(me.villages || []).filter(q=>q.x!==at.x || q.y!==at.y),{x:at.x,y:at.y,name:''}],...(fields.tribe?{tribe:Number(fields.tribe)}:{})});
-  return message(L('f.saved'),L('f.whoAdded',{xy:fmtXY(at)})+'\n'+L('f.whoNext'),[go],0x277f78);
+  return message(L('f.saved'),L('f.whoAdded',{xy:fmtXY(at)})+'\n'+nextStep(v,rest),[go],0x277f78);
 }

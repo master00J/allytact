@@ -2,7 +2,10 @@ import { requireThat,validId } from '../domain.mjs';
 import { BALLOT,LEADS } from '../public/policy.js';
 import { COMMANDS,discordName } from '../public/discord-options.js';
 import { fmtXY,parseXY,parseDuration,fromLocalInput,toLocalInput } from '../public/calc.js';
-import { clean,stamp,message,resourceNames,gameButton } from './cards.mjs';
+import { clean,stamp,message,button,resourceNames,gameButton } from './cards.mjs';
+import { undoAttack } from './attack.mjs';
+import { admit } from './join.mjs';
+import { ATTACK } from './window.mjs';
 import { say,resWord,botLang,cmd as slash } from './text.mjs';
 
 // Alle talen waarin iemand Discord kan zetten.
@@ -36,7 +39,7 @@ function build(lang) {
     koppel:[str('code',text('o.linkCode'),80,false),str('spelernaam',text('o.player'),40,false)],
     operaties:[{...reference,required:false},{...village,required:false},str('looptijd',text('o.duration'),12,false),num('vertraging',text('o.delay'),false,0,3600),
       {...choice('golf',text('o.wave'),{opruimen:'wave.opruimen',kata:'wave.kata',verovering:'wave.verovering',nep:'wave.nep'}),required:false}],
-    oproep:[village,str('aankomst',text('o.arrival',null,'o.time'),19),num('verdedigers',text('o.want')),num('graan',text('o.cropNeed'))],
+    oproep:[{...village,required:false},str('aankomst',text('o.arrival',null,'o.time'),19,false),num('verdedigers',text('o.want')),num('graan',text('o.cropNeed'))],
     hulp:[reference,village,str('looptijd',text('o.duration'),12),num('verdedigers',text('o.units'),true,1),str('vertrek',text('o.depart',null,'o.time'),19,false)],
     toezeggen:[reference,...resources,{...village,required:false},str('reistijd',text('o.market'),12,false)],
     verzoek:[village,...resources,str('reden',text('o.reason'),100,false)],
@@ -96,8 +99,9 @@ export function future(str,v) {
 }
 
 const topics={prikbord:'announcements',taken:'tasks',agenda:'events',stemmen:'polls',verdediging:'defense',operaties:'ops',grondstoffen:'resreq',bonussen:'goals'};
+const SIGNUPS='aanmeldingen';
 function overview(v,me,cmd,page=0) {
-  const col=topics[cmd];
+  const col=cmd===SIGNUPS && me.role==='leider'?'members':topics[cmd];
   requireThat(col && Number.isInteger(page) && page>=0,'Deze lijst bestaat niet.');
   const dates={events:'start',defense:'arrival',ops:'landing',polls:'deadline',resreq:'deadline'};
   const data=cmd==='taken'?v.tasks(me.id):v.open(col);
@@ -115,7 +119,8 @@ function overview(v,me,cmd,page=0) {
       Object.keys(resourceNames).filter(k=>p[k]).map(k=>v.N(p[k])+' '+resWord(v.lang,k)).join(' · ')+'\n'+v.L('markAfter'),[
         {type:2,style:3,label:v.L('markSent'),custom_id:'ah:respledge:'+p.id+':'+p.at+':sent'}])));
   }
-  if (!items.length) return message(v.L('hq'),v.L('allClear',{cmd:v.run(cmd)}));
+  if (!items.length) return cmd===SIGNUPS?message(v.L('dc.topic.members'),v.L('join.wait',{n:0}))
+    :message(v.L('hq'),v.L('allClear',{cmd:v.run(cmd)}),cmd==='verdediging'?[button(v.L('at.btn'),ATTACK,1)]:[]);
   const i=Math.min(page,items.length-1),result=items[i]();
   result.embeds[0].footer={text:v.L('page',{hq:v.L('hq'),i:i+1,n:items.length})};
   const nav=(label,to)=>({type:2,style:2,label,custom_id:'ah:pagina:'+cmd+':'+to});
@@ -137,6 +142,8 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     const [prefix,col,id,version,answer]=key.split(':');
     requireThat(prefix==='ah' && validId(id),'Onbekende actie.');
     if (col==='pagina') return overview(v,me,id,Number(version));
+    if (col==='members') return admit(v,me,id,answer,write);
+    if (col==='defense' && answer==='undo') return undoAttack(v,id,write);
     if (['defense_resp','ops_part','respledge'].includes(col) && answer==='sent') {
       const row=v.get(col,id);
       requireThat(row && row.memberId===me.id && !row.sent,'Deze toezegging is vervallen of is van iemand anders.');
@@ -180,6 +187,11 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     report.embeds[0].description+='\n\n'+v.L('openTasks',{name:'**'+clean(me.name)+'**',n:v.tasks(me.id).length});
     const next=v.departures(me.id).find(p=>p.time>v.now);
     if (next) report.embeds[0].description+='\n'+v.L('nextDep',{title:next.title,when:stamp(next.time)});
+    const waiting=me.role==='leider'?v.open('members').length:0;
+    if (waiting) {
+      report.embeds[0].description+='\n'+v.L('join.wait',{n:waiting});
+      report.components=message('','',[button(v.L('join.show'),'ah:pagina:'+SIGNUPS+':0',1)]).components;
+    }
     return report;
   }
   if (cmd==='overleg') {
@@ -198,6 +210,7 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     return ok(v.L('statusOk'));
   }
   if (cmd==='oproep') {
+    requireThat(args.dorp && args.aankomst,'Vul dorp en aankomst samen in. Zonder opties plak je je verzamelplaats.');
     const {x,y,name}=ownVillage(),arrival=future(args.aankomst,v);
     requireThat(!v.open('defense').some(d=>d.x===x && d.y===y && d.arrival===arrival),'Deze oproep bestaat al.');
     add('defense',{memberId:me.id,x,y,vName:name,arrival,status:'open',kind:'onbekend',waves:1,need:args.graan?'beide':'def',needUnits:args.verdedigers || 0,needCrop:args.graan || 0});

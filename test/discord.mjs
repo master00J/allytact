@@ -35,12 +35,13 @@ const fake=async({onStatus,onInteraction,token:t,guildId:g,lang})=>{
   onStatus({state:'online',appId:'777777777777777777',botName:'HQ',detail:'Verbonden'});
   return {
     async rooms(plan){
-      const made={};
-      for (const r of plan.rooms.slice(0,roomError?1:9)) {
+      const made={},title=k=>plan.groups.find(g=>g.group===k).name;
+      for (const m of plan.moves) created.find(c=>c.id===m.id).category=title(m.group);
+      for (const r of plan.rooms.slice(0,roomError?1:99)) {
         const id=String(880000000000000000n+BigInt(created.length));
-        created.push({id,name:r.name,category:plan.category,public:plan.everyone});made[r.topic]=id;
+        created.push({id,name:r.name,category:title(r.group),public:plan.everyone && !r.lead});made[r.topic]=id;
       }
-      return {made,error:roomError};
+      return {made,groups:Object.fromEntries(plan.groups.map((g,i)=>[g.group,g.id || '77000000000000000'+i])),error:roomError};
     },
     async rename(rooms){renamed.push(rooms);if (roomError) throw roomError;},
     async names(lang){named.push(lang);},
@@ -163,11 +164,12 @@ try {
     write(op('tasks','mine',{title:'Specifiek lid',assignee:M.id}),op('messages','lead',{body:'privé',channel:'leiding'}));
     assert.match(text(event('bericht',{titel:'Geen rechten',tekst:'...'})),/leiding/);
     await service.pump();
-    assert.equal(sent.length,0);assert.equal(direct.length,0);
+    // Alleen de vaste kaart om een aanval te melden staat er.
+    assert.deepEqual(sent.map(s=>s.payload.embeds[0].title),['Word je aangevallen?']);assert.equal(direct.length,0);
     event('meldingen',{keuze:'aan'});
     event('taak',{titel:'Eigen taak',lid:M.id},{userId:other});
     await service.pump();
-    assert.equal(sent.length,0);
+    assert.equal(sent.length,1);
     assert.equal(direct.at(-1).user,uid);
     click(firstButton(direct.at(-1).payload));
     assert.equal(rows('responses').length,1);
@@ -298,6 +300,16 @@ try {
     assert.deepEqual(created.map(c=>c.name),['verdediging','operaties']);
     assert.equal(s.channelsByTopic.ops,created[1].id);assert.equal(s.channelsByTopic.tasks,channel);
     await assert.rejects(request(L,'channels',all),{status:409});
+    // De chat is geen onderwerp met meldingen. Hij staat apart, en de leiding krijgt eigen kanalen.
+    const extra=await request(L,'channels',{topics:['chat','leaders','members'],roleId:role});
+    assert.deepEqual(created.slice(2).map(c=>[c.name,c.category]),[['algemene-chat','Algemeen'],['leidingoverleg','Leiding'],['aanmeldingen','Leiding']]);
+    assert.deepEqual([extra.rooms,extra.channelsByTopic.members,extra.audience],[{chat:created[2].id,leaders:created[3].id},created[4].id,{everyone:false,roleId:role,leadRole:''}]);
+    assert.equal((await request(M)).rooms,undefined);
+    await assert.rejects(request(L,'channels',{topics:['chat'],roleId:role}),/bestaan al/);
+    created[0].category='Allytact';
+    assert.equal((await request(L)).arrange,true);
+    assert.equal((await request(L,'channels',{topics:[],arrange:true,roleId:role})).arrange,false);
+    assert.equal(created[0].category,'Oorlog');
     // Een andere taal hernoemt de kanalen. Lukt dat niet, dan ziet de leider waarom.
     assert.equal(renamed.length,0);
     await assert.rejects(request(M,'lang',{lang:'tr'}),{status:403});

@@ -20,11 +20,13 @@ const server = await start({
     onStatus({state:'online',appId:'333333333333333333',botName:'Testbot'});
     return {
       async close(){},
-      inventory:()=>({guildName:'Testserver',canCreate,roles:[{id:'444444444444444444',name:'Leden',mentionable:true}],channels:[{id:channelId,name:'alliantie',public:true},...created]}),
+      inventory:()=>({guildName:'Testserver',canCreate,roles:[{id:'444444444444444444',name:'Leden',mentionable:true},{id:'555555555555555555',name:'Leiding',mentionable:true}],channels:[{id:channelId,name:'alliantie',public:true},...created]}),
       async rooms(plan){
-        return {made:Object.fromEntries(plan.rooms.map(r=>{
+        const title=k=>plan.groups.find(g=>g.group===k).name;
+        for (const m of plan.moves) created.find(c=>c.id===m.id).category=title(m.group);
+        return {groups:Object.fromEntries(plan.groups.map((g,i)=>[g.group,g.id || '66000000000000000'+i])),made:Object.fromEntries(plan.rooms.map(r=>{
           const id=String(880000000000000000n+BigInt(created.length));
-          created.push({id,name:r.name,category:plan.category,public:plan.everyone});
+          created.push({id,name:r.name,category:title(r.group),public:plan.everyone && !r.lead});
           return [r.topic,id];
         }))};
       },
@@ -348,16 +350,26 @@ try {
   await a.waitForFunction(()=>!document.querySelector('dialog[open]'));
   await a.waitForTimeout(300);
   await click(a,'dc-rooms');
-  assert.equal(await a.locator('#dlg-form [name^=topic-]:checked').count(),9);
+  // Alle kanalen per categorie, met uitleg. Wat niet elke alliantie nodig heeft, staat uit.
+  const picks=()=>a.locator('#dlg-form [name^=topic-]').evaluateAll(els=>els.filter(e=>!e.checked).map(e=>e.name));
+  assert.deepEqual([await a.locator('#dlg-form [name^=topic-]').count(),await picks()],[19,['topic-warvoice','topic-diplomacy']]);
+  assert.deepEqual(await a.locator('#dlg-form fieldset legend').allInnerTexts(),['Allytact','Algemeen','Oorlog','Economie','Leiding']);
+  assert.match(await a.locator('#dlg-form').innerText(),/Algemene chat/);
+  assert.equal(await a.locator('[name=arrange]').count(),0);
   await a.selectOption('#dc-audience',{label:'Leden'});
+  await a.selectOption('#dc-lead',{label:'Leiding'});
   await a.uncheck('[name=topic-goals]');
   if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-rooms-form.png'});
   await submit(a);
   await a.getByText('#verdediging',{exact:true}).waitFor();
-  assert.equal(created.length,8);assert.ok(created.every(c=>!c.public));
+  assert.equal(created.length,16);assert.ok(created.every(c=>!c.public));
+  assert.equal(created.find(c=>c.name==='algemene-chat').category,'Algemeen');
+  assert.match(await a.locator('main').innerText(),/Algemene chat, Vragen en hulp/);
   // Daarna biedt de knop alleen nog het ontbrekende onderwerp aan.
   await click(a,'dc-rooms');
-  assert.deepEqual(await a.locator('#dlg-form [name^=topic-]').evaluateAll(els=>els.map(e=>e.name)),['topic-goals']);
+  assert.deepEqual(await a.locator('#dlg-form [name^=topic-]').evaluateAll(els=>els.map(e=>e.name)),['topic-warvoice','topic-goals','topic-diplomacy']);
+  // De vorige keuze voor de rollen staat klaar.
+  assert.deepEqual([await a.inputValue('#dc-audience'),await a.inputValue('#dc-lead')],['444444444444444444','555555555555555555']);
   await a.click('.dh [data-close]');
   if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-rooms-done.png'});
   // De bot spreekt zeven talen; de kanalen krijgen hun naam in de gekozen taal.
@@ -379,12 +391,27 @@ try {
   await a.check('#dc-public input');
   await a.check('[name=allowRequests]');
   await a.check('[name=chat]');
+  assert.ok(await a.isChecked('[name=callouts]'));
+  await a.uncheck('[name=callouts]');
   await submit(a);
+  // Kanalen van voor deze indeling staan nog in één categorie. Het dashboard biedt aan ze te verplaatsen.
+  created.find(c=>c.name==='verdediging').category='Allytact';
+  await click(a,'dc-refresh');
+  await a.waitForTimeout(300);
+  await click(a,'dc-rooms');
+  assert.ok(await a.isChecked('[name=arrange]'));
+  await a.locator('#dlg-form [name^=topic-]:checked').evaluateAll(els=>els.forEach(e=>e.click()));
+  if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-rooms-arrange.png'});
+  await submit(a);
+  assert.equal(created.find(c=>c.name==='verdediging').category,'Oorlog');
+  assert.equal(created.length,16);
   await click(a,'dc-test');
   await a.selectOption('#dc-channel',channelId);
   await submit(a);
-  assert.equal(outbound.length,1);
-  assert.match(outbound[0].payload.embeds[0].description,/test zonder alliantiegegevens/);
+  // De andere berichten zijn de vaste kaarten in Start hier en Verdediging.
+  const tests=outbound.filter(o=>/test zonder alliantiegegevens/.test(o.payload.embeds[0].description));
+  assert.deepEqual(tests.map(o=>o.dest),[channelId]);
+  assert.deepEqual([...new Set(outbound.filter(o=>!tests.includes(o)).map(o=>created.find(c=>c.id===o.dest).name))].sort(),['start-hier','verdediging']);
   const newcomer={guildId,id:'977777777777777777',userId:'666666666666666666',name:'MikaDiscord',roles:[]};
   discordHandler({...newcomer,cmd:'koppel',args:{spelernaam:'Mika'}});
   await click(a,'dc-refresh');
