@@ -1,5 +1,6 @@
 // Eén venster voor alles wat een speler uit Travian kopieert. Aanvallen en farmlijsten slaat het zelf
 // op. Troepen, handelaren, held en rapport gaan ingevuld naar hun eigen venster, met de controles daar.
+import { serverNow } from './clock.js';
 import { t } from './i18n.js';
 import { FARM_LIMITS, farmKey, parseFarmText } from './farms.js';
 import { parseTroopPaste } from './calc.js';
@@ -20,7 +21,7 @@ export function installPaste(x) {
   function context() {
     const owned = m => m.vills.map(v => ({ ...v, name: v.name || '', memberId: m.id, owner: m.name }));
     const mine = owned(meInfo()), friends = [...mine, ...members().filter(m => m.id !== S.me).flatMap(owned)];
-    return { now: Date.now(), offset: tz(), index: villages(), mine, friends,
+    return { now: serverNow(), offset: tz(), index: villages(), mine, friends,
       targets: ['leider', 'verdedigingsleider'].includes(role()) ? friends : mine };
   }
   const note = (html, bad) => `<p class="note small${bad ? ' err' : ''}">${html}</p>`;

@@ -1,5 +1,6 @@
+import { serverNow, syncClock, clockOffset } from './clock.js';
 import * as C from './calc.js';
-import { ROLES, LEADS, ROUTE_EVERY, allowed, editable } from './policy.js';
+import { ROLES, LEADS, COMMAND, ROUTE_EVERY, allowed, editable } from './policy.js';
 import { parseReport } from './reports.js';
 import { installTeam } from './team.js';
 import { installCoalition } from './coalition.js';
@@ -7,6 +8,7 @@ import { installWorld } from './worldview.js';
 import { installTools } from './toolsview.js';
 import { installArtefacts } from './artefacts.js';
 import { installSitters } from './sitters.js';
+import { installSettle } from './settle.js';
 import { installDuals } from './duals.js';
 import { installPlans } from './plans.js';
 import { installCoordination } from './coordinationview.js';
@@ -17,6 +19,12 @@ import { installStart } from './start.js';
 import { installProvision } from './provisionview.js';
 import { installPerformance } from './performanceview.js';
 import { installThreats } from './threatview.js';
+import { installRoles } from './roleview.js';
+import { installSearch } from './search.js';
+import { installPlanner } from './planview.js';
+import { installWar } from './warview.js';
+import { coverage, missedDeparture } from './threats.js';
+import { cropStates } from './provision.js';
 import { unitArt } from './unit-art.js';
 import { findTargets, TARGET_KINDS } from './insights.js';
 import { MAP_MODES, ACTIVITY, MAP_TRIBES, allyColors, villageClass, villageSize, shown as mapShown, matches, viewStats, placeChanges, forceKind, TROOP_STALE_MS } from './mapview.js';
@@ -40,6 +48,7 @@ const store = {
 };
 
 const IC = {
+  oorlog: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.4"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>',
   groepen: '<circle cx="5" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="19" r="3"/><path d="M8 6h7M6.5 9l4 7M17 9l-4 7"/>',
   farmlijsten: '<path d="M4 4h9M4 9h6M4 14h4M4 19h4M12 21v-5m0 1c8 0 9-6 9-11-6 0-9 4-9 11Z"/>',
   coalitie: '<path d="M8.5 3l5.5 2.2v4.6c0 3.4-2.3 6-5.5 7-3.2-1-5.5-3.6-5.5-7V5.2z"/><path d="M16.5 8.2l4.5 1.8v4.4c0 3.4-2.3 6-5.5 7-1.5-.5-2.8-1.3-3.7-2.4"/>',
@@ -76,6 +85,9 @@ const IC = {
   dicht: '<path d="M6 6l12 12M18 6L6 18"/>',
   scherm: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   start: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/>',
+  terug: '<path d="M20 12H4m7-7-7 7 7 7"/>',
+  zoek: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
+  ster: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
   kopie: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'
 };
 const icon = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
@@ -87,7 +99,6 @@ const NEEDS = labeled('need');
 const WAVES = labeled('wave');
 const DIPLO = labeled('diplo', { bondgenoot: 'var(--ally)', nap: 'var(--nap)', vijand: 'var(--alarm)', gesprek: 'var(--muted)' });
 const STATUS = labeled('status');
-const CLAIMT = labeled('claim');
 const MARKT = labeled('mark');
 const METRICS = labeled('metric');
 const STEP_IDS = ['emb3', 'name', 'found', 'code', 'rights', 'rules', 'naps', 'grow'];
@@ -132,7 +143,7 @@ const isLead = () => LEADS.includes(role());
 const canCreate = c => !(S.dual && c === 'farms') && allowed(c, role());
 const canEdit = (c,d) => editable(c,role(),S.me,d);
 const when = ms => C.fmtWhen(ms, tz());
-const cd = (ms, past) => `<span class="num" data-cd="${Number(ms)}"${past ? ` data-past="${esc(past)}"` : ''}>${esc(C.fmtDuration((ms - Date.now()) / 1000))}</span>`;
+const cd = (ms, past) => `<span class="num" data-cd="${Number(ms)}"${past ? ` data-past="${esc(past)}"` : ''}>${esc(C.fmtDuration((ms - serverNow()) / 1000))}</span>`;
 const xy = (x, y) => C.fmtXY({ x, y });
 function mapGo(x, y, label = xy(x, y)) {
   const nx = Number(x), ny = Number(y);
@@ -173,7 +184,7 @@ const hue = n => { let h = 0; for (const ch of String(n)) h = (h * 31 + ch.charC
 const avatar = n => `<span class="av" style="background:hsl(${hue(n)} 42% 33%)">${esc(initials(n))}</span>`;
 function ago(ms) {
   if (!ms) return '–';
-  const s = (Date.now() - ms) / 1000;
+  const s = (serverNow() - ms) / 1000;
   if (s < 600) return t('common.now');
   if (s < 3600) return Math.round(s / 60) + ' ' + t('time.min');
   if (s < 86400) return Math.round(s / 3600) + ' ' + t('time.h');
@@ -184,7 +195,7 @@ function dateLabel(str) {
   if (!m) return '';
   return Number(m[3]) + ' ' + t('month.' + (Number(m[2]) - 1));
 }
-function todayStr() { return C.toLocalInput(Date.now(),tz()).slice(0,10); }
+function todayStr() { return C.toLocalInput(serverNow(),tz()).slice(0,10); }
 
 // ---------- server ----------
 async function api(path, body) {
@@ -227,15 +238,33 @@ async function remove(col, d, text) {
   } catch { }
 }
 
-let syncing = null;
+let syncing = null, syncedAt = 0, loadedAt = 0;
+// Alles hieronder telt met performance.now(): dat loopt door als iemand de computerklok verzet.
+const since = at => performance.now() - at;
+// Staat er iets op het spel, dan haalt het dashboard elke vijf seconden het nieuws op, anders elke vijftien.
+function pace() {
+  if (!S.online) return 15000;
+  // Wie op toelating wacht, zit naar het scherm te kijken.
+  if (!S.booted || !me().approved) return 5000;
+  const now = serverNow(), calls = openDefense(), ops = openOps();
+  const watching = S.view === 'oorlog' || S.view === 'verdediging' && calls.length || S.view === 'aanvallen' && ops.length;
+  return watching || calls.some(d => d.arrival - now < 1800000) || ops.some(o => o.landing > now && o.landing - now < 1800000) ? 5000 : 15000;
+}
 function sync() {
   if (!S.token) return Promise.resolve();
   if (syncing) return syncing;
   const token = S.token;
   syncing = (async () => {
     try {
-      const r = await api('/api/sync?since=' + S.rev + '&scope=' + encodeURIComponent(S.scope || ''));
+      // Kent dit scherm de laatste stand al, dan antwoordt de server met alleen zijn klok. Eén keer per minuut toch volledig.
+      const known = S.rev && S.row && S.online && since(loadedAt) < 60000 ? '&row=' + S.row : '';
+      const sent = Date.now();
+      const r = await api('/api/sync?since=' + S.rev + '&scope=' + encodeURIComponent(S.scope || '') + known);
       if (token !== S.token) return;
+      if (syncClock(r.now, sent, Date.now()) !== S.offset) { S.offset = clockOffset(); renderClock(); tick(); }
+      if (r.unchanged) return;
+      S.row = r.row || 0;
+      loadedAt = performance.now();
       if (r.reset) {
         if (S.booted) {
           if (dlg.open) dlg.close();
@@ -265,7 +294,7 @@ function sync() {
         if (r.reset) render(); else rerender();
         if (CLOUD && r.reset && me().approved && !S.world) loadWorld(false);
         if (CLOUD && r.reset && me().approved) CO.load(true);
-        T.notify(Date.now(),true);
+        T.notify(serverNow(),true);
       }
     } catch (e) {
       if (token !== S.token) return;
@@ -276,7 +305,7 @@ function sync() {
       }
       if (!e.status && !(e instanceof TypeError && e.message.includes('fetch'))) console.error(e);
       if (S.online) { S.online = false; renderNav(); toast(t('err.retryConn'), 'err'); }
-    } finally { syncing = null; }
+    } finally { syncing = null; syncedAt = performance.now(); }
   })();
   return syncing;
 }
@@ -357,11 +386,19 @@ function relations() {
 }
 
 function openDefense() {
-  const now = Date.now();
+  const now = serverNow();
   return list('defense').filter(d => d.status !== 'gesloten' && d.arrival > now - 30 * 60000).sort((a, b) => a.arrival - b.arrival);
 }
+// Troepen die al beloofd zijn, ook aan een oproep van een coalitiepartner. Die zijn niet nog eens vrij. Na de aanval
+// rekenen we de weg terug erbij. Wie niet vertrok toen het moest, heeft de troepen nog thuis.
+function booked() {
+  const now = serverNow(), open = new Set(openDefense().map(c => c.id));
+  const busy = (r, arrival, live) => live ? !missedDeparture(r, now) : r.sent && Math.max(arrival, r.eta) + (r.eta - r.sendAt) > now;
+  return [...list('defense_resp').filter(r => busy(r, doc('defense', r.callId)?.arrival || 0, open.has(r.callId))),
+    ...CO.ownPledges().filter(r => busy(r, r.arrival, r.arrival > now))];
+}
 function openOps() {
-  const now = Date.now();
+  const now = serverNow();
   return list('ops').filter(o => o.status !== 'afgerond' && o.landing > now - 60 * 60000).sort((a, b) => a.landing - b.landing);
 }
 function openReqs() { return list('resreq').filter(r => r.status !== 'klaar').sort((a, b) => (a.deadline || 9e15) - (b.deadline || 9e15)); }
@@ -389,7 +426,7 @@ function badges() {
 // ---------- weergave ----------
 const VIEW_KEYS = [
   ['overzicht','nav.overview'],['start','nav.start'],['agenda','nav.agenda'],['prikbord','nav.board'],['overleg','nav.chat'],
-  ['verdediging','nav.defense'],['aanvallen','nav.attacks'],['troepen','nav.troops'],['kaart','nav.map'],['wereld','nav.world'],['rekenhulp','nav.tools'],
+  ['verdediging','nav.defense'],['oorlog','nav.war'],['aanvallen','nav.attacks'],['troepen','nav.troops'],['kaart','nav.map'],['wereld','nav.world'],['rekenhulp','nav.tools'],
   ['farmlijsten','nav.farms'],
   ['leden','nav.members'],['grondstoffen','nav.resources'],['diplomatie','nav.diplo'],['coalitie','nav.coalition'],['doelen','nav.goals'],['discord','nav.discord'],['beheer','nav.log']
 ];
@@ -398,6 +435,7 @@ const VIEW_KEYS = [
 const PAGE_TABS = {
   aanvallen: () => [['operaties', t('tab.ops'), openOps().length], ['groepsplannen', t('nav.plans')], ['inlichtingen', t('intel.title')], ['doelwitten', t('tab.targets')], ...(ART.shown() ? [['artefacten', t('art.title')]] : [])],
   leden: () => [['lijst', t('tab.roster'), role() === 'leider' ? pending().length : 0], ['sitters', t('sit.title'), SIT.open().length], ['deelname', t('tab.part')], ['werving', t('mem.recruit')]],
+  kaart: () => [['kaart', t('nav.map')], ['dorpen', t('nv.title'), SET.live().filter(r => r.state === 'free').length]],
   wereld: () => WV.tabs()
 };
 // Pagina's die een tabblad zijn geworden. Oude links en bladwijzers blijven werken.
@@ -417,9 +455,18 @@ const VIEWS = () => VIEW_KEYS.map(([k, key]) => [k, t(key)]);
 const NAV_GROUPS = { overzicht: 'nav.hqGroup', verdediging: 'nav.opsGroup', leden: 'nav.allyGroup' };
 // Coalities verbinden allianties online; de lokale Windows-versie kent er maar één.
 const availableViews = () => VIEWS().filter(([k]) => (!S.dual || !['discord','farmlijsten'].includes(k))
-  && (k!=='start' || START.shown()) && (!CLOUD || CLOUD.discord || k!=='discord') && (CLOUD || k!=='coalitie') && (k !== 'beheer' || role() === 'leider'));
+  && (k!=='oorlog' || COMMAND.includes(role())) && (k!=='start' || START.shown()) && (!CLOUD || CLOUD.discord || k!=='discord') && (CLOUD || k!=='coalitie') && (k !== 'beheer' || role() === 'leider'));
 const BOTTOM = ['overzicht','agenda','verdediging','overleg'];
 const V = {};
+// Het hele scherm voor de War Room en de operaties: zonder menu, met de servertijd in beeld.
+function setFocus(on) {
+  S.focus = on;
+  document.body.classList.toggle('focus', on);
+  if (on) document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+const focusButton = () => `<button type="button" class="btn" data-act="focus-mode" aria-pressed="${!!S.focus}">${icon('scherm')}${t(S.focus ? 'war.exitFull' : 'war.full')}</button>`;
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.focus) { setFocus(false); render(); } });
 
 function renderHeader() {
   const s = settings(), m = me();
@@ -428,6 +475,11 @@ function renderHeader() {
   document.title = (s.tag ? s.tag + ' · ' : '') + (CLOUD ? 'Allytact' : t('app.title'));
   const btn = $('#me-btn');
   btn.hidden = !S.token || !m.name;
+  const find = $('#find-btn');
+  find.hidden = !m.approved;
+  find.setAttribute('aria-label', t('find.title'));
+  find.title = t('find.title') + ' (Ctrl+K)';
+  find.innerHTML = icon('zoek');
   const paste = $('#paste-btn');
   paste.hidden = !m.approved;
   paste.setAttribute('aria-label', t('pa.button'));
@@ -447,12 +499,28 @@ function renderHeader() {
   applyDom(document);
 }
 
+// Favorieten bovenaan, daaronder drie groepen die je kunt dichtklappen. Een dichte groep houdt de open pagina en de telling.
+const folded = () => (store.get('nav.fold') || '').split(',').filter(Boolean);
+
+function navHTML(b) {
+  const badge = n => n ? ` <span class="badge" aria-label="${t('count.openBadge', { n })}">${n}</span>` : '';
+  const groups = [], fold = folded(), pins = FIND.pins();
+  for (const [k, l] of availableViews()) {
+    if (NAV_GROUPS[k]) groups.push({ id: k, rows: [] });
+    groups.at(-1).rows.push([k, l]);
+  }
+  return (pins.length ? `<small>${t('find.pins')}</small>${pins.map(p => `<button type="button" data-act="find-go" data-key="${esc(p.key)}">${icon(p.ic)}<span>${esc(p.title)}</span></button>`).join('')}` : '') +
+    groups.map(g => {
+      const shut = fold.includes(g.id), hidden = shut ? g.rows.reduce((n, [k]) => n + (k === S.view ? 0 : b[k] || 0), 0) : 0;
+      return `<button type="button" class="nav-group" data-act="nav-fold" data-id="${g.id}" aria-expanded="${!shut}">${t(NAV_GROUPS[g.id])}${badge(hidden)}<i aria-hidden="true"></i></button>` +
+        g.rows.filter(([k]) => !shut || k === S.view).map(([k, l]) => `<a href="#${k}"${S.view === k ? ' aria-current="page"' : ''}>${icon(k)}${l}${badge(b[k])}</a>`).join('');
+    }).join('');
+}
+
 function renderNav() {
   const show = S.token && me().approved;
   const b = show ? badges() : {};
-  $('#tabs').innerHTML = show ? availableViews().map(([k,l],i) =>
-    (NAV_GROUPS[k] ? `<small>${t(NAV_GROUPS[k])}</small>` : '') +
-    `<a href="#${k}"${S.view === k ? ' aria-current="page"' : ''}>${icon(k)}${l}${b[k] ? ` <span class="badge" aria-label="${t('count.openBadge',{n:b[k]})}">${b[k]}</span>` : ''}</a>`).join('') : '';
+  $('#tabs').innerHTML = show ? navHTML(b) : '';
   $('#rail-bottom').innerHTML = show ? `${role() === 'leider' ? `<button type="button" data-act="settings">${icon('instellingen')}${t('nav.settings')}</button>` : ''}
     <div class="server-label${S.online ? '' : ' offline'}"><i></i>${S.online ? (DEMO ? t('server.demo') : CLOUD ? 'Allytact' : t('server.local')) : t('server.offline')}</div>` : '';
   const rest = availableViews().filter(([k]) => !BOTTOM.includes(k)).reduce((s, [k]) => s + (b[k] || 0), 0);
@@ -460,10 +528,19 @@ function renderNav() {
     `<button type="button" data-act="more"${BOTTOM.includes(S.view) ? '' : ' aria-current="page"'}>${icon('meer')}${t('nav.more')}${rest ? `<span class="badge">${rest}</span>` : ''}</button>` : '';
 }
 
+// Loopt de klok van dit apparaat merkbaar anders dan die van de server, dan zeggen we dat. De tijden kloppen al.
+function renderClock() {
+  const box = $('#clock-note'), off = S.offset || 0;
+  if (!box) return;
+  box.hidden = Math.abs(off) < 10000 || !S.token;
+  box.textContent = box.hidden ? '' : t(off < 0 ? 'clock.ahead' : 'clock.behind', { dur: C.fmtDuration(Math.abs(off) / 1000) });
+}
+
 function render() {
   // Wie nog moet beginnen, komt bij het openen van de website eerst bij Aan de slag. Een link naar een pagina gaat voor.
   if (CLOUD && S.token && S.booted && !location.hash && START.due()) { history.replaceState(null,'','#start'); S.view = 'start'; }
   renderHeader();
+  renderClock();
   renderNav();
   if (!S.token) return renderGate();
   if (!S.booted) return;
@@ -492,12 +569,12 @@ function rerender() {
 }
 
 function tick() {
-  const now = Date.now();
+  const now = serverNow();
   $('#clock').textContent = C.fmtClock(now, tz());
   if (S.booted && me().approved && (!S.lastMinute || S.lastMinute !== Math.floor(now/60000))) {
     const previous = S.lastMinute;
     S.lastMinute = Math.floor(now/60000);
-    if (previous && !dlg.open && ['overzicht','agenda','verdediging','aanvallen','overleg'].includes(S.view)) rerender();
+    if (previous && !dlg.open && ['overzicht','agenda','verdediging','oorlog','aanvallen','overleg'].includes(S.view)) rerender();
   }
   for (const el of $$('[data-cd]')) {
     const s = (Number(el.dataset.cd) - now) / 1000;
@@ -509,10 +586,10 @@ function tick() {
 
 // ---------- overzicht ----------
 function feedItems() {
-  const out = [], now = Date.now(), resp = list('defense_resp');
+  const out = [], now = serverNow(), resp = list('defense_resp');
   for (const d of openDefense()) {
     const helpers = resp.filter(r => r.callId === d.id).length + CO.externalHelp(d.id).length;
-    out.push({ cls: 'alarm', ic: 'verdediging', href: '#verdediging', t: d.arrival, title: t('dash.feedAttack', { name: d.vName || t('common.village'), xy: xy(d.x, d.y) }), sub: `${mname(d.memberId)} · ${KINDS[d.kind] || t('common.unknown')} · ${helpers ? tn(helpers, 'count.helper', 'count.helpers') : t('count.noHelp')}`, small: when(d.arrival), past: t('common.now') });
+    out.push({ cls: 'alarm', ic: 'verdediging', href: '#verdediging/' + d.id, t: d.arrival, title: t('dash.feedAttack', { name: d.vName || t('common.village'), xy: xy(d.x, d.y) }), sub: `${mname(d.memberId)} · ${KINDS[d.kind] || t('common.unknown')} · ${helpers ? tn(helpers, 'count.helper', 'count.helpers') : t('count.noHelp')}`, small: when(d.arrival), past: t('common.now') });
   }
   const parts = list('ops_part');
   for (const o of openOps()) {
@@ -543,13 +620,52 @@ function feedItems() {
 }
 
 // ---------- verdediging ----------
+// Hoeveel graan er ligt in de dorpen waarvan iemand een meting deelde.
+const cropNow = () => cropStates([...list('supply'), ...list('resreq')]);
+// In één zin wat er nog ontbreekt, voor regels en lijsten.
+function gapText(d, help = helpFor(d)) {
+  const open = help.targets.filter(g => g.missing);
+  if (!help.targets.length) return t('def.unknownNeed');
+  return open.length ? t('def.gap', { what: open.map(g => `${g.key === 'crop' ? t('need.graan') : targetLabel(d, g.key)} <b>${N(g.missing)}</b>`).join(' · ') }) : t('def.enough');
+}
+// Het bovenste blok van een oproep: wat ontbreekt, en meteen de knop om te helpen.
+function needsHTML(d, done) {
+  const help = helpFor(d), crop = !done && cropNow().get(d.x + '|' + d.y);
+  const goals = help.targets.map(({ key, target, total, sent, missing }) => `<div class="goal"><div class="gt"><b>${targetLabel(d, key)}</b><span>${N(total)} / ${N(target)}</span></div>
+    ${done ? '' : `<strong class="gap${missing ? '' : ' ok'}">${missing ? t('def.short', { n: N(missing) }) : t('def.enough')}</strong>`}
+    <div class="meter"><i style="width:${Math.min(100, total * 100 / target)}%"></i></div><small>${t('def.onWay', { n: N(sent) })}</small></div>`).join('');
+  const missed = done ? [] : [...list('defense_resp').filter(r => r.callId === d.id).map(r => ({ ...r, who: mname(r.memberId || r.by) })), ...CO.externalHelp(d.id).map(r => ({ ...r, who: r.who + (r.tag ? ' [' + r.tag + ']' : '') }))]
+    .filter(r => missedDeparture(r, serverNow()));
+  const empty = crop && crop.net < 0 && crop.emptyAt != null && crop.emptyAt < d.arrival + 24 * 3600000;
+  return `${goals ? `<div class="needs">${goals}</div>` : done ? '' : `<p class="muted">${t('def.unknownNeed')}</p>`}
+    ${empty ? `<p class="call-warn">${icon('grondstoffen')}<span>${crop.emptyAt <= serverNow() ? t('def.cropNow') : t('def.cropEmpty', { when: `<b>${esc(when(crop.emptyAt))}</b>` })}${crop.old ? ' ' + t('def.cropOld') : ''}</span></p>` : ''}
+    ${missed.length ? `<p class="call-warn">${icon('klok')}<span>${t('def.missedLine', { names: `<b>${esc([...new Set(missed.map(r => r.who))].join(', '))}</b>` })}</span></p>` : ''}
+    ${done ? '' : `<div class="row call-act"><button class="btn primary" type="button" data-act="def-help" data-id="${d.id}">${t('action.iHelp')}</button>
+      <button class="btn small" type="button" data-act="copy-call" data-id="${d.id}">${icon('kopie')}${t('def.helpMsg')}</button>${CO.shareButton('defense', d)}</div>`}`;
+}
+
+// Eén aanval op het hele scherm: #verdediging/<oproep>, ook voor een oproep van een coalitiepartner.
+function defenseFocus(id, open) {
+  const d = doc('defense', id), partner = d ? '' : CO.partnerCard(id);
+  if (!d && !partner) return '';
+  THREATS.prepare(open);
+  const same = d ? open.filter(o => o.id !== d.id && sameSpot(o, d)) : [];
+  return `<section class="band"><div class="wrap call-focus"><h1 class="vh">${t('nav.defense')}</h1>
+    <a class="back" href="#verdediging">${icon('terug')}${t('def.all')} <span class="counter">${open.length}</span></a>
+    ${d ? PLAN.mine(d.id) : ''}
+    ${d ? callHTML(d) : partner}
+    ${same.length ? `<h2>${t('def.alsoHere')}</h2>${same.map(callHTML).join('')}` : ''}
+  </div></section>`;
+}
 V.verdediging = () => {
-  const open = openDefense();
+  const open = openDefense(), focus = S.tab && defenseFocus(S.tab, open);
+  if (focus) return focus;
   const closed = list('defense').filter(d => !open.includes(d) && !open.some(o => o.id === d.id)).sort((a, b) => b.arrival - a.arrival).slice(0, 15);
   return `<section class="band"><div class="wrap">
     <div class="head"><h1>${t('nav.defense')}</h1><button class="btn" type="button" data-act="paste-incoming">${t('troops.paste')}</button><button class="btn alarm" type="button" data-act="def-new">${icon('verdediging')}${t('dash.reportAttack')}</button>
     ${COORD.exportsButton()}<p>${t('def.lead')}</p></div>
-    ${THREATS.summary(open)}
+    ${PLAN.mine()}
+    ${narrow() && open.length < 2 ? (THREATS.prepare(open), '') : THREATS.summary(open, narrow())}
     <div class="grid2">${open.length ? open.map(callHTML).join('') : `<div class="empty"><b>${t('def.emptyH')}</b>${t('def.emptyP')}</div>`}</div>
     ${closed.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('def.pastCalls', { n: closed.length })}</summary><div class="grid2" style="margin-top:12px">${closed.map(callHTML).join('')}</div></details>` : ''}
     ${CO.partnerSection('defense')}
@@ -557,7 +673,7 @@ V.verdediging = () => {
 };
 
 function callHTML(d) {
-  const now = Date.now(), resp = list('defense_resp').filter(r => r.callId === d.id).sort((a, b) => a.eta - b.eta);
+  const now = serverNow(), resp = list('defense_resp').filter(r => r.callId === d.id).sort((a, b) => a.eta - b.eta);
   // Hulp van coalitiepartners op de gedeelde kopie telt mee in de tijdlijn en de dekking.
   const ext = CO.externalHelp(d.id);
   const done = d.status === 'gesloten' || d.arrival < now - 30 * 60000;
@@ -569,35 +685,26 @@ function callHTML(d) {
     ${resp.map(r => `<span class="mk ${r.eta > d.arrival ? 'late' : ''}" style="left:${pos(r.eta)}%" title="${esc(mname(r.memberId || r.by))}">${esc(initials(mname(r.memberId || r.by)))}<i></i></span>`).join('')}
     ${ext.map(r => `<span class="mk coal ${r.eta > d.arrival ? 'late' : ''}" style="left:${pos(r.eta)}%" title="${esc(r.who + ' [' + (r.tag || '') + ']')}">${esc(initials(r.who))}<i></i></span>`).join('')}</div>`;
   const rows = resp.map(r => {
-    const diff = (d.arrival - r.eta) / 1000;
-    const ok = diff >= 0;
-    const st = ok ? `<span class="tag ally">${t('def.onTime', { dur: C.fmtDuration(diff) })}</span>` : `<span class="tag alarm">${t('def.lateBy', { dur: C.fmtDuration(-diff) })}</span>`;
-    const mine = (r.memberId || r.by) === S.me || canEdit('defense_resp',r);
+    const st = replyTag(d, r);
+    const own = [r.memberId || r.by, r.via].includes(S.me), mine = own || canEdit('defense_resp',r);
     return `<tr class="${mine ? 'mine' : ''}"><td><div class="who">${avatar(mname(r.memberId || r.by))}${esc(mname(r.memberId || r.by))}</div></td><td>${unitLabel(r.unit, r.memberId || r.by, troopText(r) || unitName(r.unit, r.memberId || r.by))}<br>${r.units || r.crop ? t('def.defendersCrop', { n: N(r.units || 0), crop: N(r.crop || 0) })+'<br>' : ''}${(p => p.defInf || p.defCav ? `<span class="small">${t('def.ptsLine', { inf: N(p.defInf), cav: N(p.defCav) })}</span><br>` : '')(C.helpPoints(r, tribeOfMember(r.memberId || r.by)))}<span class="muted small">${t('def.from', { place: esc(r.fromName || ''), xy: xy(r.fx, r.fy) })}</span></td>
       <td>${r.sent ? t('def.eta', { clock: esc(C.fmtClock(r.eta, tz())) }) : t('def.sendsAt', { clock: esc(C.fmtClock(r.sendAt, tz())) })}<br>${st}</td>
-      <td class="r">${(r.memberId || r.by) === S.me && !r.sent && !done ? sendBtn(r, d.x, d.y, 'reinforce') : ''}${mine && !r.sent ? `<button class="btn small" type="button" data-act="resp-sent" data-id="${r.id}">${t('action.sent')}</button>` : r.sent ? `<span class="tag dim">${t('common.sent')}</span>` : ''}${canEdit('defense_resp', r) ? ` <button class="btn small quiet" type="button" data-act="resp-del" data-id="${r.id}">${t('action.remove')}</button>` : ''}</td></tr>`;
+      <td class="r">${own && !r.sent && !done ? sendBtn(r, d.x, d.y, 'reinforce') : ''}${mine && !r.sent ? `<button class="btn small" type="button" data-act="resp-sent" data-id="${r.id}">${t('action.sent')}</button>` : r.sent ? `<span class="tag dim">${t('common.sent')}</span>` : ''}${canEdit('defense_resp', r) ? ` <button class="btn small quiet" type="button" data-act="resp-del" data-id="${r.id}">${t('action.remove')}</button>` : ''}</td></tr>`;
   }).join('');
-  const vs = d.vs || 'mix', timely = [...resp, ...ext].filter(r => r.eta <= d.arrival && (r.sent || r.sendAt >= now));
-  const targets = [d.needDef > 0 ? [defLabel(vs),d.needDef,r => helpValue(r,vs)] : d.needUnits > 0 ? [t('common.defenders'),d.needUnits,r => r.units || 0] : null,
-    d.needCrop > 0 ? [t('need.graan'),d.needCrop,r => r.crop || 0] : null].filter(Boolean);
-  const coverage = targets.map(([label,target,value]) => {
-    const total = timely.reduce((n,r) => n + value(r),0);
-    const sent = timely.filter(r => r.sent).reduce((n,r) => n + value(r),0);
-    return `<div class="goal"><div class="gt"><b>${label}</b><span>${N(total)} / ${N(target)}</span></div><div class="meter"><i style="width:${Math.min(100,total*100/target)}%"></i></div><small>${t('def.coverage', { sent: N(sent), need: N(Math.max(0,target-total)) })}</small></div>`;
-  }).join('');
+
   const mayEdit = canEdit('defense', d) || d.memberId === S.me;
   return `<article class="call">
     <div class="call-head ${done ? 'calm' : ''}"><div><h3>${esc(d.vName || t('common.village'))} ${mapGo(d.x, d.y)}</h3><p>${esc(mname(d.memberId))} · ${esc(KINDS[d.kind] || t('common.unknown'))}${d.waves ? ' · ' + tn(Number(d.waves), 'count.wave', 'count.waves') : ''}</p></div>
     <div class="big">${done ? t('common.past') : cd(d.arrival, t('common.now'))}<small>${esc(when(d.arrival))}</small></div></div>
     <div class="call-body">
+      ${needsHTML(d, done)}
       <div class="facts"><span>${t('def.attacker', { name: `<b>${esc(d.attacker || t('form.unknown'))}</b>` })}${d.ax != null && d.ay != null && d.ax !== '' ? ' ' + mapGo(d.ax, d.ay) : ''}</span><span>${t('def.need', { need: `<b>${esc(NEEDS[d.need] || t('need.def'))}</b>` })}</span>${d.vs && d.vs !== 'mix' ? `<span>${t('def.with', { vs: `<b>${t(d.vs === 'inf' ? 'vs.infWord' : 'vs.cavWord')}</b>` })}</span>` : ''}</div>
       ${CO.sharedNote('defense', d)}
       ${THREATS.call(d)}
       ${d.note ? `<div class="note">${esc(d.note)}</div>` : ''}
-      ${coverage}${done?'':T.helpPanel(d)}${tl}
+      ${done?'':T.helpPanel(d)}${tl}
       ${resp.length || ext.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.helper')}</th><th>${t('form.sends')}</th><th>${t('common.time')}</th><th></th></tr></thead><tbody>${rows}${CO.defenseRows(d)}</tbody></table></div>` : done ? '' : `<p class="muted">${t('def.noHelp')}</p>`}
-      <div class="row" style="margin-top:12px">${done ? '' : `<button class="btn primary" type="button" data-act="def-help" data-id="${d.id}">${t('action.iHelp')}</button>`}
-      ${done?'':`<button class="btn small" type="button" data-act="copy-call" data-id="${d.id}">${icon('kopie')}${t('def.helpMsg')}</button>`}${done ? '' : CO.shareButton('defense', d)}
+      <div class="row" style="margin-top:12px">
       ${game('tile',d.x,d.y)}${done ? '' : game('rally',d.x,d.y)}${!done && d.need !== 'def' ? game('market',d.x,d.y) : ''}
       ${!done && ['leider','verdedigingsleider'].includes(role()) ? delegateButton('defense',d.id,t('action.noteHelp')) : ''}
       ${mayEdit ? `<button class="btn" type="button" data-act="def-edit" data-id="${d.id}">${t('action.edit')}</button>${done ? '' : `<button class="btn quiet" type="button" data-act="def-close" data-id="${d.id}">${t('action.finish')}</button>`}<button class="btn quiet" type="button" data-act="def-del" data-id="${d.id}">${t('action.delete')}</button>` : ''}</div>
@@ -621,7 +728,7 @@ const ATTACK_TABS = {
 V.aanvallen = () => {
   const tab = pageTab('aanvallen'), ops = tab === 'operaties';
   return `<section class="band"><div class="wrap">
-    <div class="head"><h1>${t('nav.attacks')}</h1>${ops && canCreate('ops') ? `<button class="btn primary" type="button" data-act="op-new">${icon('plus')}${t('quick.op')}</button>` : ''}
+    <div class="head"><h1>${t('nav.attacks')}</h1>${ops ? focusButton() : ''}${ops && canCreate('ops') ? `<button class="btn primary" type="button" data-act="op-new">${icon('plus')}${t('quick.op')}</button>` : ''}
     ${ops ? `<button type="button" class="btn" data-act="ts-advice">${t('coord.ts')}</button>` : ''}${COORD.exportsButton()}
     ${ops ? `<p>${t('op.lead')}</p>` : ''}</div>
     ${tabNav('aanvallen', t('nav.attacks'))}
@@ -716,7 +823,7 @@ function intelForm(pre = {}) {
     title: t('intel.formTitle'),
     body: `${pre.msg ? `<p class="note small">${esc(pre.msg)}</p>` : ''}
       <div class="fgrid">${fld('f-txy', t('intel.village'), `<input id="f-txy" name="txy" required placeholder="x|y" value="${pre.x != null ? pre.x + '|' + pre.y : ''}">`, '<span id="f-tname"></span>')}
-      ${fld('f-seen', t('intel.seen'), `<input id="f-seen" name="seen" type="datetime-local" step="1" required value="${C.toLocalInput(pre.seen || Date.now(), tz())}">`)}</div>
+      ${fld('f-seen', t('intel.seen'), `<input id="f-seen" name="seen" type="datetime-local" step="1" required value="${C.toLocalInput(pre.seen || serverNow(), tz())}">`)}</div>
       <div class="fgrid">${fld('f-side', t('intel.side'), `<select id="f-side" name="side">${['home', 'army'].map(k => opt(k, t('intel.side.' + k), pre.side || 'home')).join('')}</select>`)}
       ${fld('f-kind', t('intel.kind'), `<select id="f-kind" name="kind">${INTEL_KINDS.map(k => opt(k, t('intel.kind.' + k), pre.kind || 'manual')).join('')}</select>`)}
       ${fld('f-tribe', t('intel.tribe'), `<select id="f-tribe" name="tribe">${C.PLAYABLE.map(tr => opt(tr, tribeLabel(tr), tribe)).join('')}</select>`)}</div>
@@ -787,7 +894,7 @@ function tribeBadge(tribeId) {
 }
 
 function opHTML(o) {
-  const done = o.status === 'afgerond' || o.landing < Date.now() - 3600000;
+  const done = o.status === 'afgerond' || o.landing < serverNow() - 3600000;
   const parts = list('ops_part').filter(p => p.opId === o.id).map(p => ({ ...p, ...partTimes(o, p) })).sort((a, b) => a.send - b.send);
   const mine = parts.find(p => p.memberId === S.me && !p.sent);
   const rows = parts.map(p => `<tr class="${p.memberId === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(p.memberId))}${esc(mname(p.memberId))}</div></td>
@@ -802,7 +909,7 @@ function opHTML(o) {
       ${done ? '' : PERF.operation(o)}
       ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
       ${(() => { const i = latestIntel(o.tx, o.ty); return i ? `<p class="muted small">${t('intel.opLine', { when: esc(when(i.seen)), what: esc(intelSummary(i) || t('intel.kind.' + i.kind)) })}</p>` : ''; })()}
-      ${mine && !done ? `<div class="calc ${mine.send < Date.now() && !mine.sent ? 'late' : ''}">${t('op.yourDepart', { when: `<b>${esc(when(mine.send))}</b>`, status: mine.sent ? t('common.sent') : t('op.overCd', { cd: cd(mine.send, t('common.late')) }), unit: esc(unitName(mine.unit, mine.memberId)), place: esc(mine.fromName || xy(mine.fx, mine.fy)) })}</div>` : ''}
+      ${mine && !done ? `<div class="calc ${mine.send < serverNow() && !mine.sent ? 'late' : ''}">${t('op.yourDepart', { when: `<b>${esc(when(mine.send))}</b>`, status: mine.sent ? t('common.sent') : t('op.overCd', { cd: cd(mine.send, t('common.late')) }), unit: esc(unitName(mine.unit, mine.memberId)), place: esc(mine.fromName || xy(mine.fx, mine.fy)) })}</div>` : ''}
       ${(ext => parts.length || ext ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th>${t('common.from')}</th><th>${t('def.slowest')}</th><th>${t('form.wave')}</th><th class="r">${t('common.travel')}</th><th class="r">${t('common.depart')}</th><th></th></tr></thead><tbody>${rows}${ext}</tbody></table></div>` : `<p class="muted">${t('op.noParts')}</p>`)(CO.waveRows(o))}
       <div class="row" style="margin-top:12px">${!done ? `<button class="btn primary" type="button" data-act="op-join" data-id="${o.id}">${parts.some(p => p.memberId===S.me) ? t('action.extraWave') : t('action.iJoin')}</button>` : ''}
       ${parts.length ? `<button class="btn" type="button" data-act="op-copy" data-id="${o.id}">${icon('kopie')}${t('action.copySched')}</button>` : ''}${done ? '' : CO.shareButton('op', o)}
@@ -907,13 +1014,15 @@ function statsHTML(box) {
 }
 
 V.kaart = () => {
+  if (pageTab('kaart') === 'dorpen') return `<section class="band"><div class="wrap"><div class="head"><h1>${t('nav.map')}</h1></div>${tabNav('kaart', t('nav.map'))}${SET.html()}</div></section>`;
   const L = S.map.layers, f = S.map.focus;
   const chip = (k, label, color) => `<label><input type="checkbox" data-chg="layer" data-k="${k}"${L[k] ? ' checked' : ''}><i style="background:${color}"></i>${label}</label>`;
-  const claims = list('claims').sort((a, b) => b.at - a.at), marks = list('marks').sort((a, b) => b.at - a.at);
+  const marks = list('marks').sort((a, b) => b.at - a.at);
   return `<section class="band"><div class="wrap">
     <div class="head"><h1>${t('nav.map')}</h1>
       <form class="row" data-form="map-go"><input class="search" id="map-q" name="q" placeholder="${t('map.searchPh')}" list="dl-players" aria-label="${t('map.searchAria')}"><button class="btn" type="submit">${t('action.search')}</button></form>
       <p>${S.world ? t('map.fetched', { source: DEMO ? t('server.demo') : esc(S.world.source), when: esc(when(S.world.fetchedAt)), warn: esc(S.worldError || '') }) : S.worldError ? t('map.localManual') : t('map.loadingData')}${t('map.valleysNote')}${isLead() ? ` <button class="btn small quiet" type="button" data-act="world-refresh">${t('action.refreshMap')}</button>` : ''}</p></div>
+    ${tabNav('kaart', t('nav.map'))}
     ${S.gameHost ? `<details class="rules" data-key="map-rules"><summary>${t('map.syncQ')}</summary>
       <p>${t('map.syncA1', { map: `<a href="https://support.travian.com/en/articles/156-what-is-mapsql" target="_blank" rel="noopener noreferrer">${t('map.publicMap')}</a>` })}</p>
       <p>${t('map.syncA2', { btns: `<a href="https://support.travian.com/en/articles/157-in-game-links-you-can-use" target="_blank" rel="noopener noreferrer">${t('map.gameBtns')}</a>` })}</p></details>` : ''}
@@ -923,13 +1032,13 @@ V.kaart = () => {
       <label class="mapopt"><input type="checkbox" data-chg="map-idle"${S.map.idleOnly ? ' checked' : ''}>${t('map.idleOnly')}</label>
       ${reachSelects()}
     </div>
-    <div class="layers">${chip('ours', t('map.ours'), 'var(--lapis)')}${chip('ally', t('map.allies'), 'var(--ally)')}${chip('nap', t('map.nap'), 'var(--nap)')}${chip('enemy', t('map.enemies'), 'var(--alarm)')}${chip('other', t('map.others'), 'var(--map-other)')}${chip('natar', t('map.natars'), 'var(--natar)')}${chip('claims', t('map.spots'), 'var(--lapis)')}${chip('marks', t('map.marks'), 'var(--alarm)')}${CLOUD ? chip('coal', t('nav.coalition'), 'var(--ally)') : ''}${chip('changes', t('map.changes'), 'var(--chg-new)')}${chip('intel', t('intel.title'), 'var(--intel)')}${chip('troops', t('map.troops'), 'var(--lapis)')}</div>
+    <div class="layers">${chip('ours', t('map.ours'), 'var(--lapis)')}${chip('ally', t('map.allies'), 'var(--ally)')}${chip('nap', t('map.nap'), 'var(--nap)')}${chip('enemy', t('map.enemies'), 'var(--alarm)')}${chip('other', t('map.others'), 'var(--map-other)')}${chip('natar', t('map.natars'), 'var(--natar)')}${chip('claims', t('nv.title'), 'var(--lapis)')}${chip('marks', t('map.marks'), 'var(--alarm)')}${CLOUD ? chip('coal', t('nav.coalition'), 'var(--ally)') : ''}${chip('changes', t('map.changes'), 'var(--chg-new)')}${chip('intel', t('intel.title'), 'var(--intel)')}${chip('troops', t('map.troops'), 'var(--lapis)')}</div>
     ${mapLegend()}
     ${f ? `<div class="mapfocus"><span>${t('map.focus', { name: '<b>' + esc(f.label) + '</b>', n: N(focusCount(f)) })}</span><button class="btn small quiet" type="button" data-act="map-unfocus">${t('map.focusClear')}</button></div>` : ''}
     <div class="mapbox${S.map.big ? ' big' : ''}">${mapBox('full')}<div class="mapside"><aside class="panel tile" id="tile">${tileHTML()}</aside><div class="panel" id="mapstats"></div></div></div>
   </div></section>
   <section class="band alt"><div class="wrap grid2">
-    <div class="panel"><h3>${t('map.spots')}</h3>${claims.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('map.spot')}</th><th>${t('map.kind')}</th><th>${t('map.for')}</th><th></th></tr></thead><tbody>${claims.map(c => `<tr><td><a href="#kaart" data-act="goto" data-x="${c.x}" data-y="${c.y}">${xy(c.x, c.y)}</a>${c.note ? `<br><span class="muted small">${esc(c.note)}</span>` : ''}</td><td>${esc(CLAIMT[c.type] || '')}</td><td>${c.for ? esc(mname(c.for)) : `<span class="tag">${t('map.free')}</span>`}</td><td class="r">${!c.for ? `<button class="btn small" type="button" data-act="claim-take" data-id="${c.id}">${t('action.takeSpot')}</button>` : ''}${canEdit('claims', c) || c.for === S.me ? ` <button class="btn small quiet" type="button" data-act="claim-del" data-id="${c.id}">${t('action.release')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${t('map.noSpots')}</p>`}</div>
+    ${SET.panel()}
     <div class="panel"><h3>${t('map.marks')}</h3>${marks.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('map.spot')}</th><th>${t('map.kind')}</th><th>${t('map.note')}</th><th></th></tr></thead><tbody>${marks.map(m => `<tr><td><a href="#kaart" data-act="goto" data-x="${m.x}" data-y="${m.y}">${xy(m.x, m.y)}</a></td><td>${esc(MARKT[m.kind] || '')}</td><td>${esc(m.label || '')}</td><td class="r">${canEdit('marks', m) ? `<button class="btn small quiet" type="button" data-act="mark-del" data-id="${m.id}">${t('action.remove')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${t('map.noMarks')}</p>`}</div>
   </div></section>`;
 };
@@ -946,7 +1055,7 @@ function tileHTML() {
   if (!sel) return `<h3>${t('map.pickTile')}</h3><p class="muted">${t('map.pickP')}</p>`;
   const manual = members().flatMap(m => m.vills.filter(v => v.manual && v.x === sel.x && v.y === sel.y).map(v => ({...v,member:m,player:m.name,tid:m.tribe,tag:settings().tag}))).at(0);
   const v = S.idx?.byXY.get(sel.x + '|' + sel.y) || manual;
-  const claim = list('claims').find(c => c.x === sel.x && c.y === sel.y);
+  const claim = SET.tile(sel, v);
   const mark = list('marks').find(m => m.x === sel.x && m.y === sel.y);
   const near = nearestMine(sel);
   const m = v ? (v.member || list('members').find(mm => mm.approved && mm.uid && Number(mm.uid) === v.uid)) : null;
@@ -961,16 +1070,16 @@ function tileHTML() {
   if (report) {
     const tribe = tribeOfMember(report.memberId);
     const c = C.hasTroopDetail(report) ? C.troopCombat(tribe, C.troopUnits(report)) : null;
-    const old = Date.now() - (report.upd || report.at) > TROOP_STALE_MS;
+    const old = serverNow() - (report.upd || report.at) > TROOP_STALE_MS;
     html += `<p class="small" style="margin-top:8px"><span class="tag ${old ? 'alarm' : 'ally'}">${t('map.troops')}</span> ${esc(mname(report.memberId))}${c ? ' · ' + esc(C.describeCombat(c, { short: true })) : C.hasTroopDetail(report) ? '' : ' · ' + t('troops.bucketsOnly')}<br><a href="#troepen">${esc(when(report.upd || report.at))}</a></p>`;
   }
   for (const d of openDefense().filter(d => d.x === sel.x && d.y === sel.y)) {
-    html += `<p class="small" style="margin-top:8px"><a class="tag alarm" href="#verdediging">${t('nav.defense')}</a> ${esc(cd(d.arrival))}</p>`;
+    html += `<p class="small" style="margin-top:8px"><a class="tag alarm" href="#verdediging/${d.id}">${t('nav.defense')}</a> ${cd(d.arrival, t('common.now'))} · ${gapText(d)}</p>`;
   }
   for (const o of openOps().filter(o => o.tx === sel.x && o.ty === sel.y)) {
     html += `<p class="small" style="margin-top:8px"><a class="tag" href="#aanvallen">${esc(o.name)}</a></p>`;
   }
-  if (claim) html += `<p style="margin-top:8px"><span class="tag">${esc(CLAIMT[claim.type] || t('map.spot'))}</span> ${claim.for ? t('map.reserved', { name: '<b>' + esc(mname(claim.for)) + '</b>' }) : t('map.tipFree')}</p>`;
+  html += claim.info;
   if (mark) html += `<p style="margin-top:8px"><span class="tag alarm">${esc(MARKT[mark.kind] || '')}</span> ${esc(mark.label || '')}</p>`;
   html += CO.tileInfo(sel);
   for (const c of placeChanges(S.world?.changes).filter(c => c.x === sel.x && c.y === sel.y)) {
@@ -995,7 +1104,7 @@ function tileHTML() {
   if (unit) html += `<p class="small" style="margin-top:8px">${t('map.reachLine', { h: t('map.hoursN', { n: R.hours }), n: fields(C.reachFields(R.hours * 3600, unit[1], ts, ws)) })}</p>`;
   const acts = [];
   if (game('tile',sel.x,sel.y)) acts.push(game('tile',sel.x,sel.y),game('market',sel.x,sel.y),game('rally',sel.x,sel.y));
-  if (!v && !claim && Math.max(Math.abs(sel.x),Math.abs(sel.y)) <= 200) acts.push(`<button class="btn primary" type="button" data-act="claim-new">${t('action.reserve')}</button>`);
+  acts.push(...claim.acts);
   if (v && !m && !v.aid && v.tid !== 5 && !list('recruits').some(r => Number(r.uid) === v.uid)) acts.push(`<button class="btn" type="button" data-act="rec-add" data-uid="${v.uid}">${t('action.recruitList')}</button>`);
   if (canCreate('marks') && !mark) acts.push(`<button class="btn" type="button" data-act="mark-new">${t('action.mark')}</button>`);
   acts.push(CO.tileAction(sel));
@@ -1078,7 +1187,7 @@ function hoodHTML(x, y) {
 // Dorpen per kaart. drawVillages tekent alleen wat in en rond het beeld ligt.
 const villageRows = {};
 function mapContent(rel, kind) {
-  const out = [mapGround(kind)], L = S.map.layers, full = kind === 'full', rows = [];
+  const out = [mapGround(kind)], L = S.map.layers, full = kind === 'full', war = kind === 'war', rows = [];
   villageRows[kind] = rows;
   // De volledige kaart volgt kleurmodus, filters en markering; de kleine kaart toont altijd relaties.
   const look = full ? { mode: S.map.mode, colors: mapColors(), growth: mapGrowth() } : null;
@@ -1111,9 +1220,11 @@ function mapContent(rel, kind) {
     }
   }
   out.push('<g data-marks></g><g class="huts" data-huts></g>');
-  if (L.claims || !full) for (const c of list('claims')) {
-    out.push(`<rect class="claim" x="${c.x - 0.5}" y="${-c.y - 0.5}" width="1" height="1"/>`);
-    labels.push(`<text class="lbl" data-order="5" x="${c.x}" y="${-c.y}" text-anchor="middle">${esc(c.for ? initials(mname(c.for)) : t('common.free'))}</text>`);
+  if (!war && (L.claims || !full)) for (const c of list('claims')) {
+    const spot = SET.mark(c);
+    if (!spot) continue;
+    out.push(spot.svg);
+    labels.push(`<text class="lbl" data-order="5" x="${c.x}" y="${-c.y}" text-anchor="middle">${esc(c.for ? initials(spot.label) : spot.label)}</text>`);
   }
   if (L.marks || !full) {
     for (const m of list('marks')) out.push(`<circle class="mark" cx="${m.x}" cy="${-m.y}" r=".75"/><path class="mark" d="M${m.x - 1.1} ${-m.y}h.6M${m.x + 0.5} ${-m.y}h.6M${m.x} ${-m.y - 1.1}v.6M${m.x} ${-m.y + 0.5}v.6"/>`);
@@ -1128,8 +1239,9 @@ function mapContent(rel, kind) {
   labels.push(...shared.labels);
   for (const d of openDefense()) {
     if (d.ax !== '' && d.ax != null && d.ay !== '' && d.ay != null) out.push(`<line class="atk" x1="${d.ax}" y1="${-d.ay}" x2="${d.x}" y2="${-d.y}"/>`);
-    out.push(`<circle class="ring" cx="${d.x}" cy="${-d.y}" r="1.2"/>`);
+    if (!war) out.push(`<circle class="ring" cx="${d.x}" cy="${-d.y}" r="1.2"/>`);
   }
+  if (war) out.push(WAR.mapSvg());
   if (full && L.changes) for (const c of placeChanges(S.world?.changes)) {
     const tip = `<title>${esc(t('map.chg.' + c.type, { name: c.type === 'owner' ? c.otherName || '' : c.name || '', village: c.village || '' }))} ${xy(c.x, c.y)}</title>`;
     if (c.type === 'new') out.push(`<circle class="chg new" cx="${c.x}" cy="${-c.y}" r=".75">${tip}</circle>`);
@@ -1274,10 +1386,10 @@ async function exportMap() {
 const observers = [];
 function mountMaps() {
   while (observers.length) observers.pop().disconnect();
-  for (const kind of ['mini', 'full']) {
+  for (const kind of ['mini', 'full', 'war']) {
     const svg = $('#map-' + kind);
     if (!svg) continue;
-    const st = kind === 'full' ? S.map : S.mini;
+    const st = kind === 'full' ? S.map : kind === 'war' ? WAR.view() : S.mini;
     if (kind === 'full' && !st.opened) {
       // Begin ook op mobiel met herkenbare dorpen. Respecteer een eerdere zoekopdracht.
       if (!st.focus) st.span = Math.min(st.span, detailSpan());
@@ -1424,12 +1536,15 @@ function mountMaps() {
       if (pts.size) return;
       svg.classList.remove('drag');
       S.dragging = false;
+      if (!moved && e.type === 'pointerup' && kind === 'war') return WAR.pick(toTile(e));
       if (!moved && e.type === 'pointerup') { const tile = toTile(e); S.map.sel = tile; pinReach(tile); render(); return; }
       if (S.dirty) { S.dirty = false; render(); }
     };
     svg.addEventListener('pointerup', up);
     svg.addEventListener('pointercancel', up);
     svg.addEventListener('wheel', e => {
+      // De oorlogskaart staat midden in een lange pagina: daar zoomt het wiel alleen met Ctrl of op het hele scherm.
+      if (kind === 'war' && !S.focus && !e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       const before = toTile(e);
       const f = e.deltaY > 0 ? 1.15 : 1 / 1.15;
@@ -1449,14 +1564,14 @@ function mountMaps() {
         setVB();
         return;
       }
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && kind !== 'war') {
         e.preventDefault();
         S.map.sel = null;
         S.map.focus = null;
         render();
         return;
       }
-      if ((e.key === 'c' || e.key === 'C') && S.map.sel && !e.ctrlKey && !e.metaKey) {
+      if ((e.key === 'c' || e.key === 'C') && kind !== 'war' && S.map.sel && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         copyText(xy(S.map.sel.x, S.map.sel.y));
         return;
@@ -1655,7 +1770,7 @@ function routeForm(s, r) {
   const memberId = r?.memberId || S.me, mi = minfo(doc('members', memberId));
   const vills = [...mi.vills].sort((a, b) => C.dist(a, s) - C.dist(b, s));
   const sel = r ? r.fx + '|' + r.fy + '|' + (r.fromName || '') : vills[0] ? vills[0].x + '|' + vills[0].y + '|' + (vills[0].name || '') : '';
-  const at = r ? pad2(r.hour) + ':' + pad2(r.minute) : C.toLocalInput(Date.now() + 3600000, tz()).slice(11, 13) + ':00';
+  const at = r ? pad2(r.hour) + ':' + pad2(r.minute) : C.toLocalInput(serverNow() + 3600000, tz()).slice(11, 13) + ':00';
   openForm({
     title: t('sup.routeTitle', { name: s.name }),
     body: `<p class="note small">${t('sup.formHint')}</p>
@@ -1947,7 +2062,7 @@ function defForm(d, preset = {}) {
   const others = lead ? members().filter(m => m.id !== S.me).flatMap(m => m.vills.map(v => ({ ...v, owner: m.name, memberId: m.id }))) : [];
   const vills = [...mine, ...others];
   const sel = d ? d.x + '|' + d.y + '|' + (d.vName || '') : preset.x != null ? (vills.find(v => v.x === preset.x && v.y === preset.y) ? `${preset.x}|${preset.y}|${vills.find(v => v.x === preset.x && v.y === preset.y).name || ''}` : '') : (vills[0] ? vills[0].x + '|' + vills[0].y + '|' + (vills[0].name || '') : '');
-  let lastDuration, enteredAt=Date.now();
+  let lastDuration, enteredAt=serverNow();
   openForm({
     title: d ? t('form.editCall') : t('form.reportAttack'),
     submit: d ? t('action.save') : t('form.postCall'),
@@ -1967,7 +2082,7 @@ function defForm(d, preset = {}) {
       const box = $('#f-calc', f);
       $('#f-in', f).closest('.field').hidden = fd.mode !== 'in';
       $('#f-at', f).closest('.field').hidden = fd.mode !== 'at';
-      if (fd.in !== lastDuration) { lastDuration=fd.in; enteredAt=Date.now(); }
+      if (fd.in !== lastDuration) { lastDuration=fd.in; enteredAt=serverNow(); }
       const arr = arrivalOf(fd,enteredAt);
       box.hidden = !isFinite(arr);
       if (isFinite(arr)) box.innerHTML = t('form.arrivalLine', { when: `<b>${esc(when(arr))}</b>`, cd: cd(arr, t('common.now')) });
@@ -1976,7 +2091,7 @@ function defForm(d, preset = {}) {
       const v = pickVillage(fd, 'target');
       if (!v) throw new Error(t('err.attackVillage'));
       const arrival = arrivalOf(fd,enteredAt);
-      if (!d && arrival<=Date.now()) throw new Error(t('err.arrivalPast'));
+      if (!d && arrival<=serverNow()) throw new Error(t('err.arrivalPast'));
       if (!isFinite(arrival)) throw new Error(t('err.needArrival'));
       // Een naam zegt niet uit welk dorp de aanval komt. Laat bij ontbrekende
       // coördinaten de analyse alleen op de speler koppelen.
@@ -1997,8 +2112,18 @@ function arrivalOf(fd, enteredAt) {
 
 // Hulp per eenheid: de tool kiest de traagste eenheid en rekent de verdedigingspunten uit.
 const tribeOfMember = id => Number(members().find(m => m.id === id)?.tribe) || 0;
-const helpValue = (r, vs) => C.defenseValue(C.helpPoints(r, r._a ? Number(r.tribe) || 0 : tribeOfMember(r.memberId || r.by)), vs);
+const helpValue = (r, vs) => C.helpWorth(r, vs, tribeOfMember);
 const defLabel = vs => vs && vs !== 'mix' ? t('def.vs.'+vs) : t('need.def');
+const targetLabel = (d, key) => key === 'points' ? defLabel(d.vs) : key === 'units' ? t('common.defenders') : t('need.graan');
+// Eén telling voor de kaart, het hulpbericht, de hulpvoorstellen en het oorlogsscherm: eigen hulp en die van partners samen.
+const helpFor = d => coverage(d, [...list('defense_resp').filter(r => r.callId === d.id), ...CO.externalHelp(d.id)], serverNow(), helpValue);
+// Op tijd, te laat, of gepland en niet bevestigd. Dat laatste telt niet meer mee, ook niet als het van een partner komt.
+function replyTag(d, r) {
+  if (missedDeparture(r, serverNow())) return `<span class="tag alarm">${t('def.missed')}</span>`;
+  const diff = (d.arrival - r.eta) / 1000;
+  return diff >= 0 ? `<span class="tag ally">${t('def.onTime', { dur: C.fmtDuration(diff) })}</span>` : `<span class="tag alarm">${t('def.lateBy', { dur: C.fmtDuration(-diff) })}</span>`;
+}
+const sameSpot = (a, b) => !!a && a.x === b.x && a.y === b.y;
 function helpUnitField(tribe, i, value) {
   const name = C.unitSpec(tribe, i).name;
   return `<div class="field unit-field"><button type="button" class="unit-ico-btn" data-act="unit-info" data-tribe="${tribe}" data-i="${i}" aria-haspopup="dialog" aria-label="${esc(t('def.unitSpecs', { name }))}">${unitArt(tribe, i)}</button>
@@ -2023,7 +2148,8 @@ function helpForm(d, memberId=S.me, suggestion, save) {
   const mi = minfo(doc('members',memberId));
   const tribe = C.PLAYABLE.includes(Number(mi.tribe)) ? Number(mi.tribe) : 0;
   const report = suggestion?.r;
-  const vills = report ? [{x:report.x,y:report.y,name:report.vName},...mi.vills.filter(v=>v.x!==report.x || v.y!==report.y)] : mi.vills;
+  // Versterking komt nooit uit het aangevallen dorp zelf.
+  const vills = (report ? [{x:report.x,y:report.y,name:report.vName},...mi.vills.filter(v=>v.x!==report.x || v.y!==report.y)] : mi.vills).filter(v => !sameSpot(v, d));
   const preset = {};
   if (report && tribe && C.hasTroopDetail(report)) {
     const cls = C.UNIT_CLASS[tribe], def = C.troopUnits(report).map((n, i) => ['inf', 'cav'].includes(cls[i]) ? n : 0);
@@ -2044,12 +2170,13 @@ function helpForm(d, memberId=S.me, suggestion, save) {
       ${timingFields()}
       ${fld('f-troops', t('def.specOpt'), `<input id="f-troops" name="troops" placeholder="${tribe ? t('def.specPh') : t('def.specPhGeneric')}">`)}
       <div class="seg" role="radiogroup"><label><input type="radio" name="mode" value="now"${report || memberId!==S.me?'':' checked'}>${t('def.alreadySent')}</label><label><input type="radio" name="mode" value="later"${report || memberId!==S.me?' checked':''}>${t('def.plannedAt')}</label></div>
-      <div class="field"><input id="f-sendAt" name="sendAt" type="datetime-local" step="1" aria-label="${t('def.sendTime')}" value="${C.toLocalInput(Date.now()+60000,tz())}"></div>
+      <div class="field"><input id="f-sendAt" name="sendAt" type="datetime-local" step="1" aria-label="${t('def.sendTime')}" value="${C.toLocalInput(serverNow()+60000,tz())}"></div>
       <div class="calc" id="f-calc"></div>`,
     onInput(fd, f) {
       $('#f-sendAt',f).closest('.field').hidden=fd.mode!=='later';
       const pick = helpPick(fd, tribe);
       const box = $('#f-calc', f);
+      if (sameSpot(pickVillage(fd, 'from'), d)) { box.className = 'calc late'; box.innerHTML = t('err.sameVillage'); return; }
       if (pick && !pick.units && !(Number(fd.crop) > 0)) { box.className = 'calc'; box.innerHTML = t('def.fillThenCalc'); return; }
       const r = helpCalc(d, withUnit(fd, pick, tribe));
       if (!r) { box.className = 'calc'; box.innerHTML = t('def.pickThenCalc'); return; }
@@ -2057,11 +2184,12 @@ function helpForm(d, memberId=S.me, suggestion, save) {
       const pts = pick || C.helpPoints({ unit: r.unit, units: Number(fd.units) }, tribe);
       const slow = pick?.unit ? t('def.slowestIs', { name: `<b>${esc(pick.unit.split('|')[0])}</b>` }) : '';
       box.className = 'calc' + (late ? ' late' : '');
-      box.innerHTML = `${slow}${t('def.calcLine', { dist: C.fmtDec(r.d), dur: `<b>${C.fmtDuration(r.sec)}</b>` })}<br>${t('def.leaveAt', { clock: `<b>${esc(C.fmtClock(r.latest, tz()))}</b>`, when: r.latest > Date.now() ? t('common.over') + cd(r.latest) : t('common.alreadyPast') })}<br>${late ? t('def.lateCalc', { dur: `<b>${C.fmtDuration((r.eta - d.arrival) / 1000)}</b>` }) : t('def.earlyCalc', { dur: `<b>${C.fmtDuration((d.arrival - r.eta) / 1000)}</b>` })}`
+      box.innerHTML = `${slow}${t('def.calcLine', { dist: C.fmtDec(r.d), dur: `<b>${C.fmtDuration(r.sec)}</b>` })}<br>${t('def.leaveAt', { clock: `<b>${esc(C.fmtClock(r.latest, tz()))}</b>`, when: r.latest > serverNow() ? t('common.over') + cd(r.latest) : t('common.alreadyPast') })}<br>${late ? t('def.lateCalc', { dur: `<b>${C.fmtDuration((r.eta - d.arrival) / 1000)}</b>` }) : t('def.earlyCalc', { dur: `<b>${C.fmtDuration((d.arrival - r.eta) / 1000)}</b>` })}`
         + (pts.defInf || pts.defCav ? `<br>${t('def.ptsCall', { inf: `<b>${N(pts.defInf)}</b>`, cav: `<b>${N(pts.defCav)}</b>` })}${d.needDef ? t('def.countsAs', { n: `<b>${N(C.defenseValue(pts, d.vs))}</b>` }) : ''}.` : '');
     },
     async onSubmit(fd) {
       const pick = helpPick(fd, tribe), fx = withUnit(fd, pick, tribe);
+      if (sameSpot(pickVillage(fd, 'from'), d)) throw new Error(t('err.sameVillage'));
       const r = helpCalc(d, fx);
       if (!r || !Number.isFinite(r.sec)) throw new Error(t('err.needVillageSpeed'));
       if (!isFinite(r.sendAt)) throw new Error(t('err.needSendAt'));
@@ -2080,7 +2208,7 @@ function helpCalc(d, fd) {
   const u = unitOf(fd);
   if (!from || !(u.speed > 0)) return null;
   const dd = C.dist(from, d), sec = C.estimateTrip(dd, {...u,ts:fd.ts}, settings().worldSpeed || 1);
-  const sendAt = fd.mode === 'later' ? C.fromLocalInput(fd.sendAt, tz()) : Date.now();
+  const sendAt = fd.mode === 'later' ? C.fromLocalInput(fd.sendAt, tz()) : serverNow();
   return { from, ...u, d: dd, sec, sendAt, eta: sendAt + sec * 1000, latest: d.arrival - sec * 1000 };
 }
 
@@ -2102,7 +2230,7 @@ function opForm(o, preset = {}) {
       if (!isFinite(landing)) throw new Error(t('err.needLanding'));
       const data = { name: fd.name.trim(), tx: xyTarget.x, ty: xyTarget.y, target: fd.target, landing, kind: fd.kind, note: fd.note };
       if (!data.name) throw new Error(t('err.needOpName'));
-      if (!o && landing<=Date.now()) throw new Error(t('err.landingFuture'));
+      if (!o && landing<=serverNow()) throw new Error(t('err.landingFuture'));
       const village = S.idx?.byXY.get(xyTarget.x+'|'+xyTarget.y);
       const target = village ? relations()(village) : members().some(m=>m.vills.some(v=>v.x===xyTarget.x && v.y===xyTarget.y)) ? 'ours' : 'other';
       if (['ours','me','nap','ally'].includes(target)) {
@@ -2151,8 +2279,8 @@ function joinForm(o, memberId=S.me, save) {
       const from = pickVillage(fd, 'from'), u = unitOf(fd), box = $('#f-calc', f);
       if (!from || !(u.speed > 0)) { box.innerHTML = t('op.pickVillageUnit'); return; }
       const times = partTimes(o, { fx: from.x, fy: from.y, ...u, offset:Number(fd.offset), ts: Number(fd.ts) || 0 });
-      box.className = 'calc' + (times.send < Date.now() ? ' late' : '');
-      box.innerHTML = `${t('op.calcLine', { dist: C.fmtDec(times.d), dur: `<b>${C.fmtDuration(times.sec)}</b>`, when: `<b>${esc(when(times.landing))}</b>` })}<br>${t('op.leaveLine', { when: `<b>${esc(when(times.send))}</b>`, extra: times.send < Date.now() ? t('op.missLanding') : t('op.overLeave', { cd: cd(times.send) }) })}`;
+      box.className = 'calc' + (times.send < serverNow() ? ' late' : '');
+      box.innerHTML = `${t('op.calcLine', { dist: C.fmtDec(times.d), dur: `<b>${C.fmtDuration(times.sec)}</b>`, when: `<b>${esc(when(times.landing))}</b>` })}<br>${t('op.leaveLine', { when: `<b>${esc(when(times.send))}</b>`, extra: times.send < serverNow() ? t('op.missLanding') : t('op.overLeave', { cd: cd(times.send) }) })}`;
     },
     async onSubmit(raw) {
       const { pick, fd } = withPick(raw);
@@ -2211,7 +2339,7 @@ function giveForm(r, memberId=S.me) {
   const pl = list('respledge').filter(p => p.reqId === r.id);
   const rest = k => Math.max(0, (Number(r[k]) || 0) - pl.reduce((s, p) => s + (Number(p[k]) || 0), 0));
   const mi = minfo(doc('members',memberId));
-  const vills = [...mi.vills];
+  const vills = mi.vills.filter(v => !sameSpot(v, r));
   if (r.x!=null) vills.sort((a,b)=>C.dist(a,r)-C.dist(b,r));
   openForm({
     title: t('res.to', { from: mi.name, to: mname(r.memberId || r.by) }),
@@ -2231,10 +2359,10 @@ function giveForm(r, memberId=S.me) {
       const count=capacity && total?Math.ceil(total/capacity):0;
       const exact=fd.exact?C.parseDuration(fd.exact):0;
       const trip=C.shipment(r,{fx:from?.x,fy:from?.y,exact},tribeId,settings().worldSpeed);
-      box.classList.toggle('late',!!trip?.latest && trip.latest<Date.now());
+      box.classList.toggle('late',!!trip?.latest && trip.latest<serverNow());
       box.innerHTML=`${t('res.totalLine', { n: `<b>${N(total)}</b>`, merchants: count ? t('res.merchantPart', { n: `<b>${N(count)}</b>`, word: tn(count, 'common.merchantOne', 'common.merchants') }) : '' })}
-        ${trip?`<br>${t(exact?'res.tripExact':'res.tripEst', { dur: `<b>${C.fmtDuration(trip.sec)}</b>`, when: esc(when(Date.now()+trip.sec*1000)) })}
-        ${trip.latest?`<br>${t('res.leaveLatest', { when: esc(when(trip.latest)) })}${trip.latest<Date.now()?' · '+t('common.late'):''}`:''}`:''}`;
+        ${trip?`<br>${t(exact?'res.tripExact':'res.tripEst', { dur: `<b>${C.fmtDuration(trip.sec)}</b>`, when: esc(when(serverNow()+trip.sec*1000)) })}
+        ${trip.latest?`<br>${t('res.leaveLatest', { when: esc(when(trip.latest)) })}${trip.latest<serverNow()?' · '+t('common.late'):''}`:''}`:''}`;
     },
     async onSubmit(fd) {
       const data = { reqId: r.id, memberId, sent: false, received: false };
@@ -2242,6 +2370,7 @@ function giveForm(r, memberId=S.me) {
       if (!RES().some(([k]) => data[k] > 0)) throw new Error(t('err.sendRes'));
       const from = pickVillage(fd, 'from');
       if (fd.fromXY?.trim() && !from) throw new Error(t('err.fromSpot'));
+      if (sameSpot(from, r)) throw new Error(t('err.sameVillage'));
       if (fd.exact?.trim()) {
         data.exact=C.parseDuration(fd.exact);
         if (!(data.exact>0)) throw new Error(t('err.travelHms'));
@@ -2317,22 +2446,6 @@ function taskForm(task) {
   });
 }
 
-function claimForm(sel) {
-  openForm({
-    title: t('map.spotTitle', { xy: xy(sel.x, sel.y) }),
-    submit: t('action.save'),
-    body: `${fld('f-type', t('map.valleyType'), `<select id="f-type" name="type">${Object.entries(CLAIMT).map(([k, l]) => opt(k, l, '15c')).join('')}</select>`, t('map.valleyHint'))}
-      <div class="seg" role="radiogroup"><label><input type="radio" name="for" value="me" checked>${t('map.reserveMe')}</label><label><input type="radio" name="for" value="">${t('map.asTip')}</label></div>
-      ${role()==='leider' ? fld('f-forMember',t('map.reserveFor'),`<select id="f-forMember" name="forMember">${members().map(m=>opt(m.id,m.name,S.me)).join('')}</select>`) : ''}
-      ${fld('f-note', t('form.note'), `<input id="f-note" name="note" maxlength="80" placeholder="${t('map.notePh')}">`)}`,
-    async onSubmit(fd) {
-      const id = ('c_' + sel.x + '_' + sel.y).replace(/-/g, 'm');
-      if (doc('claims', id)) throw new Error(t('err.spotTaken'));
-      await add('claims', { x: sel.x, y: sel.y, type: fd.type, note: fd.note, for: fd.for === 'me' ? fd.forMember || S.me : '' }, id, true);
-      toast(fd.for === 'me' ? t('toast.spotReserved') : t('toast.tipShared'));
-    }
-  });
-}
 
 function markForm(sel) {
   openForm({
@@ -2468,7 +2581,7 @@ const A = {
   'member-new': () => profileForm(null),
   'member-edit': el => profileForm(el.dataset.id),
   delegate,
-  more() { const b=badges();openMenu(availableViews().filter(([k]) => !BOTTOM.includes(k)).map(([k, l]) => [b[k]?t('menu.moreOpen',{label:l, n:b[k]}):l, () => { location.hash = k; }]), true); },
+  more() { const b=badges();openMenu([[t('find.title'), () => A.find()], ...FIND.pins().map(p => ['★ ' + p.title, () => A['find-go']({ dataset: { key: p.key } })]), ...availableViews().filter(([k]) => !BOTTOM.includes(k)).map(([k, l]) => [b[k]?t('menu.moreOpen',{label:l, n:b[k]}):l, () => { location.hash = k; }])], true); },
   me() {
     const items = [[t('dash.profile'), () => profileForm()]];
     if (!DEMO && me().approved && !S.dual) items.push([t('nav.start'), () => { location.hash = 'start'; }]);
@@ -2490,7 +2603,13 @@ const A = {
   'def-edit': el => defForm(doc('defense', el.dataset.id)),
   'def-close': el => patch('defense', doc('defense', el.dataset.id), { status: 'gesloten' }).catch(() => { }),
   'def-del': el => remove('defense',doc('defense',el.dataset.id),t('del.call')),
-  'resp-sent': el => { const r = doc('defense_resp', el.dataset.id); const now = Date.now(); patch('defense_resp', r, { sent: true, sendAt: now, eta: now + (r.eta - r.sendAt) }).catch(() => { }); },
+  // De server zet het echte vertrek erbij en schuift de aankomst mee, net als bij de knop in Discord.
+  'resp-sent': async el => {
+    const id = el.dataset.id;
+    try { await patch('defense_resp', doc('defense_resp', id), { sent: true }); } catch { return; }
+    const r = doc('defense_resp', id), d = r && doc('defense', r.callId);
+    if (d) toast(t(r.eta > d.arrival ? 'toast.sentLate' : 'toast.sentEta', { clock: C.fmtClock(r.eta, tz()) }), r.eta > d.arrival ? 'err' : '');
+  },
   'resp-del': el => remove('defense_resp', doc('defense_resp', el.dataset.id), t('del.help')),
   'op-new': el => opForm(null, { x: el.dataset.x != null ? Number(el.dataset.x) : undefined, y: el.dataset.y != null ? Number(el.dataset.y) : undefined }),
   'op-edit': el => opForm(doc('ops', el.dataset.id)),
@@ -2552,7 +2671,12 @@ const A = {
     add('recruits', { uid: p.uid, name: p.player, x: v.x, y: v.y, status: 'benaderen' }).then(() => toast(t('toast.onRecruit', { name: p.player }))).catch(() => { });
   },
   'rec-del': el => remove('recruits', doc('recruits', el.dataset.id)),
-  zoom: el => { S.map.span = zoomSpan(S.map.span * (Number(el.dataset.d) > 0 ? 1.4 : 1 / 1.4)); render(); },
+  zoom: el => {
+    const st = el.dataset.map === 'war' ? WAR.view() : S.map;
+    st.span = zoomSpan(st.span * (Number(el.dataset.d) > 0 ? 1.4 : 1 / 1.4));
+    render();
+  },
+  'focus-mode': () => { setFocus(!S.focus); render(); $('[data-act="focus-mode"]')?.focus({ preventScroll: true }); },
   'map-me': () => { const c = meInfo().vills[0] || center(); S.map.cx = c.x; S.map.cy = c.y; S.map.span = detailSpan(); pinReach(c); render(); },
   'copy-xy': el => copyText(xy(Number(el.dataset.x), Number(el.dataset.y))),
   'map-focus': el => {
@@ -2573,12 +2697,16 @@ const A = {
   'map-anchor': () => { if (S.map.sel) S.map.anchor = { ...S.map.sel }; render(); },
   'map-unanchor': () => { S.map.anchor = null; render(); },
   'show-all': el => { S.expanded.add(el.dataset.key); render(); },
+  'nav-fold': el => {
+    const k = el.dataset.id, now = folded();
+    store.set('nav.fold', (now.includes(k) ? now.filter(g => g !== k) : [...now, k]).join(',') || null);
+    renderNav();
+    $(`#tabs [data-act="nav-fold"][data-id="${k}"]`)?.focus();
+  },
   'map-full': () => { S.map.big = !S.map.big; render(); requestAnimationFrame(() => $('#map-full')?.focus({ preventScroll: true })); },
   'map-png': () => exportMap().then(() => toast(t('map.pngDone'))).catch(() => toast(t('map.pngFail'), 'err')),
   goto: el => { dlg.open && dlg.close(); S.map.cx = Number(el.dataset.x); S.map.cy = Number(el.dataset.y); S.map.sel = { x: S.map.cx, y: S.map.cy }; pinReach(S.map.sel); S.map.span = Math.min(S.map.span, detailSpan()); if (location.hash !== '#kaart') location.hash = 'kaart'; else render(); },
-  'claim-new': () => claimForm(S.map.sel),
-  'claim-take': el => patch('claims', doc('claims', el.dataset.id), { for: S.me }).then(() => toast(t('toast.claimYours'))).catch(() => { }),
-  'claim-del': el => remove('claims', doc('claims', el.dataset.id), t('del.claimFree')),
+
   'mark-new': () => markForm(S.map.sel),
   'mark-del': el => remove('marks', doc('marks', el.dataset.id)),
   'world-refresh': () => loadWorld(true)
@@ -2619,7 +2747,8 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     $('#menu').hidden = true;
-    if (S.view === 'kaart' && S.map.big && !e.target.closest('dialog')) { S.map.big = false; render(); }
+    if (S.focus && !dlg.open && !e.target.closest('dialog')) A['focus-mode']();
+    else if (S.view === 'kaart' && S.map.big && !e.target.closest('dialog')) { S.map.big = false; render(); }
     else if (S.view === 'kaart' && S.map.sel && !e.target.closest('input,select,textarea,dialog')) { S.map.sel = null; render(); }
   }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-act]')) { e.preventDefault(); A[e.target.dataset.act](e.target); }
@@ -2676,6 +2805,7 @@ function route() {
   S.view = VIEW_KEYS.some(([k]) => k === h) ? h : 'overzicht';
   S.tab = tab;
   if (S.view !== 'kaart') S.map.big = false;
+  if (S.focus && !['oorlog','aanvallen'].includes(S.view)) setFocus(false);
   $('#menu').hidden = true;
   render();
   if (fromTab) $('.wtabs [aria-current]')?.focus({ preventScroll: true });
@@ -2686,9 +2816,9 @@ function route() {
 window.addEventListener('hashchange', route);
 
 const T = installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,unitName,troopText,
-  firstRows,add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm,copyText});
+  firstRows,add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm,copyText,helpFor,targetLabel,booked});
 const CO = installCoalition({S,V,A,CHG,$,esc,icon,N,avatar,api,store,toast,render,rerender,openForm,fld,opt,confirmBox,copyText,
-  when,cd,xy,mapGo,game,sendBtn,tz,role,me,isLead,dateLabel,ago,list,helpForm,joinForm,partTimes,enabled:!!CLOUD});
+  when,cd,xy,mapGo,game,sendBtn,tz,role,me,isLead,dateLabel,ago,list,helpForm,joinForm,partTimes,helpValue,replyTag,enabled:!!CLOUD});
 const WV = installWorld({S,V,A,CHG,$,esc,icon,N,list,add,remove,canCreate,canEdit,settings,relations,mapGo,xy,dateLabel,toast,render,meInfo,activityTag,when,tabNav,pageTab,reportHTML:T.reportHTML});
 const TV = installTools({S,V,A,$,esc,N,settings,me,meInfo,tz,when,cd,xy,mapGo,unitArt,openDefense,opForm,canCreate,render});
 const ART = installArtefacts({S,A,CHG,esc,N,list,doc,add,patch,write,remove,canCreate,canEdit,members,mname,settings,relations,mapGo,xy,openForm,fld,opt,toast,opForm,game,avatar,render});
@@ -2700,11 +2830,20 @@ const PLANS = installPlans({...dashboard,opForm,villageSelect,pickVillage,unitSe
 const FARMS = installFarms({...dashboard,exportsButton:COORD.exportsButton});
 const PROVISION = installProvision(dashboard);
 const PERF = installPerformance({...dashboard,partTimes,tribeOfMember,avatar});
-const THREATS = installThreats({...dashboard,defForm,helpForm,intelRow,intelSummary,intelForm});
+const THREATS = installThreats({...dashboard,gapText,defForm,helpForm,intelRow,intelSummary,intelForm});
 const LINK = installAccountLink(dashboard);
 T.link = LINK;
 const SIT = installSitters(dashboard);
 T.sitters = SIT;
+const SET = installSettle(dashboard);
+T.settle = SET;
+const PLAN = installPlanner({...dashboard,...T.kit,helpFor,targetLabel,troopText,unitName,booked});
+T.orders = PLAN;
+T.roles = installRoles({...dashboard,...T.kit,DIPLO,PLAN,partTimes,gapText,helpFor,cropNow,sitters:SIT,todayStr,dateLabel});
+const WAR = installWar({...dashboard,...T.kit,partTimes,cropNow,THREATS,PLAN,pace,focusButton});
+// Pagina's en hun tabbladen, voor het zoeken.
+const pages = () => availableViews().flatMap(([k, l]) => [[k, l], ...(PAGE_TABS[k]?.() || []).slice(1).map(([tab, label]) => [k + '/' + tab, label, l])]);
+const FIND = installSearch({...dashboard,pages,renderNav});
 const START = installStart({...dashboard,link:LINK,discord:T.discord,cloud:!!CLOUD,enabled:!DEMO});
 T.start = START;
 installPaste({...dashboard,readReport,provision:PROVISION,link:LINK});
@@ -2733,14 +2872,14 @@ async function enterDemo(as) {
 setInterval(tick, 1000);
 if (!CLOUD) setInterval(sync,4000);
 else if (!DEMO) {
-  setInterval(() => { if (!document.hidden) sync(); },15000);
+  setInterval(() => { if (!document.hidden && since(syncedAt) >= pace()) sync(); },1000);
   setInterval(() => { if (!document.hidden && me().approved) loadWorld(false); },1800000);
 }
 setInterval(() => T.notify(), 15000);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     sync();
-    if (CLOUD && !DEMO && me().approved && (!S.world || Date.now()-S.world.fetchedAt>1800000)) loadWorld(false);
+    if (CLOUD && !DEMO && me().approved && (!S.world || serverNow()-S.world.fetchedAt>1800000)) loadWorld(false);
   }
 });
 onLang(() => { if (document.body) render(); });

@@ -1,6 +1,7 @@
 // Herkent welk Travian-scherm iemand heeft geplakt en leest er de gegevens uit. Alleen tekst die de
 // speler zelf kopieert: er gaat niets naar het spel en de geplakte tekst wordt nergens bewaard.
 // Alles wat hier uitkomt is een voorstel; het venster toont het voordat er iets wordt opgeslagen.
+import { serverNow } from './clock.js';
 import { dist, normVillageName, parseIncoming, parseTroopPaste, parseXY, pasteText } from './calc.js';
 import { parseReport } from './reports.js';
 import { isThreatText, parseHero } from './threats.js';
@@ -205,7 +206,7 @@ function waves(rows) {
 // Welke oproepen de gelezen aanvallen opleveren. De website en de Discord-bot gebruiken allebei deze regel.
 // Elk deel is { r, to } met een opdracht (op), met known (staat er al in) of met error: time, pick, village of past.
 const CLOSE = 5000;
-export function planCalls(rows, { targets, calls, now = Date.now(), picked = '', raid = '', canEdit = () => true }) {
+export function planCalls(rows, { targets, calls, now = serverNow(), picked = '', raid = '', canEdit = () => true }) {
   return rows.map(r => {
     const spot = r.to || targets.find(v => v.x + '|' + v.y === picked);
     if (r.error) return { r, error: 'time' };
@@ -387,7 +388,7 @@ export function readScreen(text, ctx = {}) {
   const raw = pasteText(text);
   if (!raw.trim() || raw.length > PASTE_LIMIT) return [];
   // De servertijd staat soms op een eigen regel. Zonder deze stap lijkt het een aankomsttijd.
-  const lines = raw.replace(SERVER_CLOCK, '').split('\n'), now = ctx.now ?? Date.now();
+  const lines = raw.replace(SERVER_CLOCK, '').split('\n'), now = ctx.now ?? serverNow();
   const c = { ...ctx, now, offset: ctx.offset || 0, index: ctx.index || villageIndex([]) };
   const lists = readFarms(lines, c);
   if (lists.length) return [{ kind: 'farms', lists }];

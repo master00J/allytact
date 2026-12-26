@@ -60,7 +60,7 @@ export function syncState(db, me, params, gameHost='') {
     }
   }
   const activity = me.approved && me.role==='leider' && (reset || since!==db.rev) ? db.activity : undefined;
-  return {rev:db.rev,reset,scope,me:me.id,dual:me.dual,gameHost,changes,activity};
+  return {now:Date.now(),rev:db.rev,reset,scope,me:me.id,dual:me.dual,gameHost,changes,activity};
 }
 
 export function writeState(db,me,ops,ownerId) {

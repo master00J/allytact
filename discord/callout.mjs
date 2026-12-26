@@ -28,12 +28,14 @@ export function callees(v,c,d,busy=new Map()) {
   if ((gap.def ?? gap.defenders)===0 || told>=PEOPLE) return [];
   const ok=latest=>latest>=v.now+REACT,owner=d.memberId || d.by;
   const recent=v.list('troops').filter(r=>v.now-(r.upd || r.at)<=48*HOUR),replies=v.list('defense_resp');
+  // Wie al een persoonlijke opdracht voor deze aanval kreeg, hoeft geen algemene oproep meer.
+  const asked=new Set(v.list('orders').filter(o=>o.callId===d.id).flatMap(o=>[o.memberId,o.to]));
   const options=helpOptions(d,recent,replies,v.people,v.now,v.s.worldSpeed || 1).map(o=>({...o,latest:o.latest-MARGIN})).filter(o=>ok(o.latest));
   const hits=[];
   for (const [uid,link] of Object.entries(c.links || {})) {
     if (!link.dm || !(d.at>=link.dm) || link.memberId===owner || receipts[callKey(uid,d.id)]) continue;
     const m=v.people.find(p=>p.id===link.memberId);
-    if (!m || m.status!=='actief' || replies.some(r=>r.callId===d.id && (r.memberId || r.by)===m.id)) continue;
+    if (!m || m.status!=='actief' || asked.has(m.id) || replies.some(r=>r.callId===d.id && (r.memberId || r.by)===m.id)) continue;
     const lately=Object.entries(receipts).filter(([k,r])=>k.startsWith(callKey(uid,'')) && r.at>v.now-HOUR).length;
     if (lately+(busy.get(uid) || 0)>=HOURLY) continue;
     // Wie net zijn troepen doorgaf, weet wat hij heeft. Voor de anderen is het een schatting.

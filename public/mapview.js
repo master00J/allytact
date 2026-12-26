@@ -1,5 +1,6 @@
 // Kaartweergave: kleurmodi, filters, markeringen en het overzicht van het zichtbare gebied.
 // Alleen openbare kaartgegevens (map.sql). Gedeeld door het dashboard en de tests.
+import { serverNow } from './clock.js';
 
 export const MAP_MODES = ['rel', 'ally', 'act', 'tribe'];
 export const ACTIVITY = ['grow', 'flat', 'shrink', 'idle', 'unk'];
@@ -91,7 +92,7 @@ export const placeChanges = (changes = []) => changes.filter(c => PLACE_CHANGES.
 export const TROOP_STALE_MS = 48 * 3600000;
 
 // Kleur en straal van een opgave op de kaart: aanval, verdediging, gemengd, of verouderd.
-export function forceKind(combat, at, now = Date.now()) {
+export function forceKind(combat, at, now = serverNow()) {
   const stale = now - (Number(at) || 0) > TROOP_STALE_MS;
   if (!combat) return { kind: stale ? 'stale' : 'unk', r: 0.7 };
   const off = Number(combat.off) || 0;

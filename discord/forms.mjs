@@ -7,20 +7,23 @@
 //   who         welke speler een lid in Travian is, met daarachter het venster dat iemand wilde openen
 //   ask         een koppeling aanvragen zonder account op Allytact
 //   sitter      een sitter aanvragen (zie sitter.mjs)
+//   claim       een plek voor een nieuw dorp claimen (zie settle.mjs)
+//   settle      doorgeven dat de kolonisten naar een geclaimde plek weg zijn
 //   attack      een aanval melden door de verzamelplaats te plakken (zie attack.mjs)
 import { requireThat } from '../domain.mjs';
 import { PLAYABLE,UNIT_CLASS,defensePoints,dist,fmtDuration,fmtXY,merchants,parseXY,shipment,travelSec,units } from '../public/calc.js';
 import { button,clean,gameButton,message,resourceNames,stamp } from './cards.mjs';
 import { openAttack,submitAttack } from './attack.mjs';
 import { openSitter,submitSitter } from './sitter.mjs';
+import { openClaim,openGo,submitClaim,submitGo } from './settle.mjs';
 import { future } from './commands.mjs';
 import { FORM,field,input,modal,select } from './window.mjs';
 import { resWord,say } from './text.mjs';
 
-const LABEL={sent:'f.sent',plan:'f.plan',crop:'f.cropSent',res:'f.sent',later:'f.plan',gift:'f.gave',attack:'at.btn',sitter:'si.btn'};
+const LABEL={sent:'f.sent',plan:'f.plan',crop:'f.cropSent',res:'f.sent',later:'f.plan',gift:'f.gave',attack:'at.btn',sitter:'si.btn',claim:'cl.btn',settle:'cl.go'};
 // De knop die een venster (opnieuw) opent. rest is soort:id.
 const opener=(v,rest,label=LABEL[rest.split(':')[0]] || 'f.again')=>button(v.L(label),FORM+rest,1);
-const nextStep=(v,rest)=>v.L(rest.startsWith('attack:')?'at.next':rest.startsWith('sitter:')?'si.next':'f.whoNext');
+const nextStep=(v,rest)=>v.L(rest.startsWith('attack:')?'at.next':rest.startsWith('sitter:')?'si.next':rest.startsWith('claim:')?'cl.next':'f.whoNext');
 const RES=Object.keys(resourceNames);
 const CLOSED='Gesloten of gewijzigd. Bekijk het nieuwe bericht.';
 // Een venster kan alleen het eerste antwoord zijn. Kon dat niet, dan komt deze knop.
@@ -64,6 +67,8 @@ export function open(v,me,key) {
   const [,,kind,id,next]=key.split(':'),L=v.L;
   if (kind==='who') return whoForm(v,[id,next].join(':'));
   if (kind==='sitter') return openSitter(v,me);
+  if (kind==='claim') return openClaim(v);
+  if (kind==='settle') return openGo(v,me,id);
   if (kind==='attack') return openAttack(v,me) || whoForm(v,'attack:new');
   const {col,d,place,left}=target(v,me,kind,id),title=L('f.toTitle',{to:place});
   if (col==='goals') return modal(key,place,[field(L('f.gift'),input('n',{placeholder:'5000'}))]);
@@ -92,6 +97,8 @@ export function submit(v,me,key,fields,write,c) {
   const [,,kind,id,next]=key.split(':'),L=v.L;
   if (kind==='who') return who(v,me,[id,next].join(':'),fields,write);
   if (kind==='sitter') return submitSitter(v,me,fields,write,c);
+  if (kind==='claim') return submitClaim(v,me,fields,write,c);
+  if (kind==='settle') return submitGo(v,me,id,fields,write);
   if (kind==='attack') return submitAttack(v,me,fields,write,c);
   const {col,d,left}=target(v,me,kind,id),add=(col,data)=>write([{op:'set',col,data}]);
   const undo=(col,id)=>button(L('f.undo'),'ah:'+col+':'+id+':0:undo'),more=button(L('f.more'),key,1);

@@ -1,3 +1,4 @@
+import { serverNow } from './clock.js';
 import { t } from './i18n.js';
 import { parseXY, toLocalInput, fromLocalInput, fmtDuration, dist, estimateTrip } from './calc.js';
 
@@ -12,7 +13,7 @@ export function installPlans({ S, A, $, esc, icon, list, doc, add, patch, remove
   const action = (act,key,p,style='') => `<button class="btn small ${style}" type="button" data-act="plan-${act}" data-id="${esc(p.id)}">${t(key)}</button>`;
   const current = el => doc('plans', el.dataset.id);
   const group = p => [p.by,...p.players];
-  const ahead = p => p.landing > Date.now();
+  const ahead = p => p.landing > serverNow();
 
   function card(p) {
     const live = ahead(p), own = p.by === S.me, mine = myTrip(p);
@@ -65,7 +66,7 @@ export function installPlans({ S, A, $, esc, icon, list, doc, add, patch, remove
       async onSubmit(fd,form) {
         const pos = parseXY(fd.target), landing = fromLocalInput(fd.landing,tz());
         if (!pos) throw new Error(t('err.needTargetXY'));
-        if (!(landing > Date.now())) throw new Error(t('err.landingFuture'));
+        if (!(landing > serverNow())) throw new Error(t('err.landingFuture'));
         const players = new FormData(form).getAll('players');
         const data = {...pos,landing,players,name:fd.name.trim(),note:fd.note.trim()};
         if (update) {
@@ -100,7 +101,7 @@ export function installPlans({ S, A, $, esc, icon, list, doc, add, patch, remove
       async onSubmit(fd) {
         const commitment = calculate(fd);
         if (!commitment) throw new Error(t('plan.check'));
-        if (start(p,commitment) < Date.now()) throw new Error(t('common.late'));
+        if (start(p,commitment) < serverNow()) throw new Error(t('common.late'));
         await patch('plans',p,{commitment},true);
       }
     });

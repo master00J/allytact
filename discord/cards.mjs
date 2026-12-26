@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { villageIndex } from '../public/paste.js';
-import { dist, estimateTrip, fmtXY, parseXY, toLocalInput, defenseValue, helpPoints, sendLink, plannedUnits, PLAYABLE } from '../public/calc.js';
+import { dist, estimateTrip, fmtXY, parseXY, toLocalInput, helpWorth, sendLink, plannedUnits, PLAYABLE } from '../public/calc.js';
+import { coverage } from '../public/threats.js';
 import { ATTACK } from './window.mjs';
 import { sitterSpan } from '../public/sitters.js';
+import { claimOpen,claimState,claimTakes } from '../public/settle.js';
 import { say, sayNum, resWord, cmd, botLang, NUMBERS } from './text.mjs';
 
 export const stamp = ms => '<t:'+Math.floor(ms/1000)+':f> · <t:'+Math.floor(ms/1000)+':R>';
@@ -35,6 +37,19 @@ function sitterCard(v,d,live) {
     !live?[]:!who?[press('si.take','take',3)]:[...(d.placed?[]:[press('si.set','set',3)]),press('si.drop','drop')],
     !live?0x747b83:who?0x277f78:0x725ec0);
 }
+// Een plek voor een nieuw dorp (zie settle.mjs): wat er nu geldt en de knoppen die daarbij horen.
+export const claimLines = (v,d,state) => [d.type?v.L('claim.'+d.type):'',
+  ['claimed','over'].includes(state) && d.until?v.L('cl.until',{when:stamp(d.until)}):['sent','landed'].includes(state)?v.L('cl.eta',{when:stamp(d.eta)}):'',
+  state==='landed'?v.L('cl.landed'):state==='taken'?v.L('cl.built',{name:v.villageAt(d).name}):'',d.note?'> '+clean(d.note,200):''].filter(Boolean).join('\n');
+export const claimButtons = (v,d,state) => {
+  const press=(label,answer,style=2)=>button(v.L(label),'ah:claims:'+d.id+':0:'+answer,style),go=(label,style)=>button(v.L(label),'ah:invul:settle:'+d.id,style);
+  return claimTakes(state)?[press('cl.take','take',3)]:state==='claimed'?[go('cl.go',3),press('cl.extend','extend'),press('cl.drop','drop')]:state==='sent'?[go('cl.fix',2)]:[];
+};
+function claimCard(v,d) {
+  const state=v.claim(d),who=d.for?v.name(d.for):'';
+  return message(v.L('cl.t.'+state,{name:who,xy:fmtXY(d)}),[claimLines(v,d,state),claimTakes(state)?v.L('cl.call',{btn:v.L('cl.take')}):''].filter(Boolean).join('\n\n'),
+    claimButtons(v,d,state),{free:0x4863bd,over:0xb97826,claimed:0xb97826,taken:0x747b83}[state] ?? 0x277f78);
+}
 // Dorpen op speler, dorpen op plaats en spelers op naam. Eén keer per dagkaart, want een wereld telt tienduizenden dorpen.
 const books=new WeakMap();
 function bookOf(world) {
@@ -55,7 +70,8 @@ function bookOf(world) {
   return book;
 }
 // Eén weergave per taal. as(taal) geeft dezelfde gegevens in een andere taal.
-export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()) => {
+// allied: hulp van coalitiepartners op de eigen oproepen, per oproep (partnerHelp in cloud/coalition.mjs).
+export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map(),allied={}) => {
   lang=botLang(lang) || 'nl';
   if (views.has(lang)) return views.get(lang);
   const L=(k,vars)=>say(lang,k,vars), N=n=>sayNum(lang,n);
@@ -82,6 +98,12 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     if (!hit) return undefined;
     return hit[5] && hit[2]!==5?{uid:hit[5],name:hit[6],villages:book.of(hit[5]).length}:null;
   };
+  // Het dorp op een plek, van de dagkaart of door een lid zelf ingevuld, en hoe een claim er daardoor voor staat.
+  const villageAt=p=>{
+    const hit=book.at(p),m=hit?null:people.find(m=>(m.villages || []).some(r=>r.x===p.x && r.y===p.y));
+    return hit?{uid:hit[5],player:hit[6],name:clean(hit[6],40)}:m?{uid:Number(m.uid) || -1,member:m.id,player:m.name,name:clean(m.name,40)}:undefined;
+  };
+  const claim=d=>claimState(d,villageAt(d),get('members',d.for),now);
   const time=toLocalInput(now,s.tzOffset || 0), day=time.slice(0,10);
   const replies=new Map();
   for (const r of list('responses')) {
@@ -101,6 +123,7 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     ops:()=>d.status!=='afgerond' && d.landing+3600000>now,
     tasks:()=>!d.done, resreq:()=>d.status!=='klaar',
     sitters:()=>d.status!=='gesloten' && d.end>now,
+    claims:()=>claimOpen(claim(d)),
     goals:()=>d.metric==='donation' && donated(d)<d.target,
     announcements:()=>true,
     // Wie nog nooit is toegelaten. Een gepauzeerd lid is geen nieuwe aanmelding.
@@ -124,12 +147,13 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     return message(clean(s.name || L('alliance'),50)+' · '+day,lines.join('\n'));
   };
   // Wat er nog ontbreekt aan een oproep, na de hulp die op tijd komt. null: daar is niet om gevraagd.
-  const missing=d=>{
-    const help=list('defense_resp').filter(r=>r.callId===d.id && r.eta<=d.arrival && (r.sent || r.sendAt>=now));
-    const left=(asked,got)=>asked?Math.max(0,asked-got):null,units=sum(help,'units');
-    return {promised:units,defenders:left(d.needUnits,units),crop:left(d.needCrop,sum(help,'crop')),
-      def:left(d.needDef,help.reduce((n,r)=>n+defenseValue(helpPoints(r,0),d.vs || 'mix'),0))};
+  // Dezelfde telling als op de website, met de hulp van coalitiepartners erbij.
+  const worth=(r,vs)=>helpWorth(r,vs,id=>tribe(get('members',id) || {}));
+  const gapOf=(d,replies)=>{
+    const {targets,timely}=coverage(d,replies,now,worth),left=k=>targets.find(g=>g.key===k)?.missing ?? null;
+    return {promised:sum(timely,'units'),helpers:timely.length,defenders:left('units'),crop:left('crop'),def:left('points')};
   };
+  const missing=d=>gapOf(d,[...list('defense_resp').filter(r=>r.callId===d.id),...(allied[d.id] || [])]);
   // Wie er aanvalt en met hoeveel golven, voor zover bekend.
   const foe=d=>[d.attacker || d.ax!=null?L('at.attacker',{name:[clean(d.attacker,40),d.ax!=null?fmtXY({x:d.ax,y:d.ay}):''].filter(Boolean).join(' ')}):'',
     d.waves>1?L('at.waves',{n:N(d.waves)}):''].filter(Boolean);
@@ -150,6 +174,7 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     if (!d || d.removed) return message(L('gone'),L('goneP'),[],0x747b83);
     const live=current(col,d), votes=responses(col,d);
     if (col==='sitters') return sitterCard(view,d,live);
+    if (col==='claims') return claimCard(view,d);
     // Een knop die meteen een invulvenster opent (zie forms.mjs).
     const fill=(label,kind,style)=>button(L(label),'ah:invul:'+kind+':'+d.id,style);
     let title=clean(d.title || L('dc.topic.'+col)), text=[], buttons=[];
@@ -194,13 +219,11 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
   // Hulpvraag van een coalitiepartner. Wat de eigen leden toezeggen staat in de coalitie, niet hier.
   function partnerCard(p,live) {
     if (!p) return message(L('gone'),L('goneP'),[],0x747b83);
-    const a=p.alert,vs=['inf','cav'].includes(a.vs)?a.vs:'mix';
-    const timely=p.pledges.filter(r=>r.eta<=a.arrival && (r.sent || r.sendAt>=now));
-    const got=a.needDef?timely.reduce((n,r)=>n+defenseValue(helpPoints(r,Number(r.tribe) || 0),vs),0):sum(timely,'units');
+    const a=p.alert,vs=['inf','cav'].includes(a.vs)?a.vs:'mix',gap=gapOf(a,p.pledges.map(r=>({...r,_a:true})));
     const text=[clean(a.vName)+' '+fmtXY(a),L('arrival',{when:stamp(a.arrival)}),
-      a.needDef?L('needDef.'+vs,{n:N(Math.max(0,a.needDef-got))}):a.needUnits?L('needUnits',{n:N(Math.max(0,a.needUnits-got))}):'',
-      a.needCrop?L('needCrop',{n:N(Math.max(0,a.needCrop-sum(timely,'crop')))}):'',
-      L('coalPledged',{n:N(timely.length)}),L('coalVia',{name:clean(p.coalition,60)}),live?L('coalHelp'):''];
+      gap.def!=null?L('needDef.'+vs,{n:N(gap.def)}):gap.defenders!=null?L('needUnits',{n:N(gap.defenders)}):'',
+      gap.crop!=null?L('needCrop',{n:N(gap.crop)}):'',
+      L('coalPledged',{n:N(gap.helpers)}),L('coalVia',{name:clean(p.coalition,60)}),live?L('coalHelp'):''];
     const url=sendLink(host,{x:a.x,y:a.y,move:'reinforce',units:[]});
     return message((live?'':L('closed'))+L('coalTitle',{tag:clean(a.tag,12),name:clean(a.owner || a.who,40)}),text.filter(Boolean).join('\n'),live?gameButton(url,lang):[],live?0x277f78:0x747b83);
   }
@@ -220,14 +243,15 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
       const departure=op.landing+((p.offset || 0)-sec)*1000;
       items.push({key:'ops_part',id:p.id,time:departure,title:clean(op.name)+' · '+fmtXY({x:p.fx,y:p.fy}),rev:db.docs.ops_part[p.id].v,link:travianLink(id,p,op.tx,op.ty,'attack')});
     }
-    for (const p of list('defense_resp').filter(p=>p.memberId===id && !p.sent)) {
+    // Hulp uit een aanvaarde opdracht voor een ander account verstuurt de sitter (via).
+    for (const p of list('defense_resp').filter(p=>(p.via || p.memberId)===id && !p.sent)) {
       const call=get('defense',p.callId);
-      if (current('defense',call)) items.push({key:'defense_resp',id:p.id,time:p.sendAt,title:L('depDef',{to:fmtXY(call),from:fmtXY({x:p.fx,y:p.fy})}),rev:db.docs.defense_resp[p.id].v,link:helpLink(id,p)});
+      if (current('defense',call)) items.push({key:'defense_resp',id:p.id,time:p.sendAt,title:L('depDef',{to:fmtXY(call),from:fmtXY({x:p.fx,y:p.fy})}),rev:db.docs.defense_resp[p.id].v,link:helpLink(p.memberId,p)});
     }
     return items.sort((a,b)=>a.time-b.time);
   };
-  const view={lang,L,N,run,list,get,people,name,s,villages,tribe,player,index:book.index,missing,foe,helpLink,tasks,current,open,card,partnerCard,report,has,departures,day,time,now,
-    as:l=>viewOf(db,world,now,host,l,views)};
+  const view={lang,L,N,run,list,get,people,name,s,villages,tribe,player,villageAt,claim,index:book.index,missing,foe,helpLink,tasks,current,open,card,partnerCard,report,has,departures,day,time,now,
+    as:l=>viewOf(db,world,now,host,l,views,allied)};
   views.set(lang,view);
   return view;
 };

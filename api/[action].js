@@ -1,6 +1,6 @@
 import { gzipSync } from 'node:zlib';
 import { requireThat } from '../domain.mjs';
-import { database, loadTeam, uuid } from '../cloud/db.mjs';
+import { database, loadTeam, unchanged, uuid } from '../cloud/db.mjs';
 import { createTeam, inviteInfo, joinTeam, listTeams, dashboard } from '../cloud/teams.mjs';
 import { billingReady, stripeClient, billing, webhook, checkCheckout } from '../cloud/billing.mjs';
 import { getWorld } from '../cloud/maps.mjs';
@@ -94,6 +94,8 @@ export function createApi({env=process.env,connect=database,payments=stripeClien
     if (action==='create') return createTeam(db,user.id,body);
     if (action==='join') return joinTeam(db,user.id,body);
 
+    const same = action==='sync' && await unchanged(db,req.headers['x-alliance-id'],user.id,searchParams.get('row'));
+    if (same) return same;
     const team = await loadTeam(db,req.headers['x-alliance-id'],user.id);
     if (['checkout','portal','refresh'].includes(action)) return billing(db,payments(env),env,user,team,action);
     if (action==='world') return getWorld(db,team,user.id,searchParams.get('refresh')==='1');

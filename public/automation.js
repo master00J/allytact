@@ -1,3 +1,4 @@
+import { serverNow } from './clock.js';
 import * as C from './calc.js';
 import { rosterPlan } from './insights.js';
 import { COMMAND } from './policy.js';
@@ -5,7 +6,7 @@ import { unitArt } from './unit-art.js';
 import { t, tn } from './i18n.js';
 
 export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role,me,isLead,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,
-  add,write,openForm,fld,opt,toast,render,openDefense,openOps,openReqs,partTimes,myTasks,pending,button,head,section,empty,link,timeline,ready,names,canEdit,remove,eligible,completed}) {
+  add,write,openForm,fld,opt,toast,render,openDefense,openOps,openReqs,partTimes,myTasks,pending,button,head,section,empty,link,timeline,ready,names,canEdit,remove,eligible,completed,helpFor,targetLabel,booked,ownOrders}) {
   const tag = () => settings().tag?.toLowerCase();
   const linked = () => settings().aid || meInfo().player?.aid || [...(S.idx?.byAid.values() || [])].find(a => a.tag.toLowerCase()===tag())?.aid;
   const roster = aid => rosterPlan(S.world?.villages || [],Number(aid),list('members'));
@@ -129,7 +130,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
   A.digest = () => {
     const {ms,growth} = situation();
     const lines = [t('auto.digestHead',{name:settings().name,date:dateLabel(todayStr())}),t('auto.digestStats',{n:ms.length,v:ms.reduce((n,m)=>n+m.vills.length,0),pop:N(ms.reduce((n,m)=>n+m.pop,0)),growth:growth==null?'':t('auto.sinceY',{delta:delta(growth)})})];
-    const plan = timeline().filter(i=>i.time>Date.now() && i.time<Date.now()+24*hr && (i.event || ['verdediging','aanvallen','grondstoffen'].includes(i.section) && !i.key.includes('-golf-') && !i.key.includes('-hulp-') && !i.key.includes('-levering-')));
+    const plan = timeline().filter(i=>i.time>serverNow() && i.time<serverNow()+24*hr && (i.event || ['verdediging','aanvallen','grondstoffen'].includes(i.section) && !i.key.includes('-golf-') && !i.key.includes('-hulp-') && !i.key.includes('-levering-')));
     if (plan.length) lines.push('',t('auto.next24'),...plan.map(i=>when(i.time)+' · '+i.title+' · '+i.detail));
     const tasks = list('tasks').filter(task=>task.assignee==='iedereen' && !task.done && eligible(task).some(m=>!completed(task,m.id)) && (!task.due || task.due>=todayStr()));
     if (tasks.length) lines.push('',t('auto.forAll'),...tasks.map(task=>'• '+task.title+(task.due?' · '+dateLabel(task.due):'')));
@@ -137,12 +138,9 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
   };
   A['copy-call'] = el => {
     const d = doc('defense',el.dataset.id);
-    const timely = list('defense_resp').filter(r=>r.callId===d.id && r.eta<=d.arrival && (r.sent || r.sendAt>=Date.now()));
-    const missing=(key,amount)=>Math.max(0,amount-timely.reduce((n,r)=>n+(r[key]||0),0));
-    const need = stillNeeded(d, list('defense_resp'));
     const text=[t('auto.defFor',{name:mname(d.memberId),place:d.vName || t('common.villageWord'),xy:xy(d.x,d.y)}),t('auto.arrive',{when:when(d.arrival)}),
-      d.needDef || d.needUnits ? t('auto.callNeed',{n:N(need.left),what:need.points ? defLabel(need.vs) : t('common.defenders')}) : '',
-      d.needCrop?t('auto.callCrop',{n:N(missing('crop',d.needCrop))}):'',d.note || '',t('auto.callAsk')].filter(Boolean).join('\n');
+      ...helpFor(d).targets.map(({key,missing})=>key==='crop'?t('auto.callCrop',{n:N(missing)}):t('auto.callNeed',{n:N(missing),what:targetLabel(d,key)})),
+      d.note || '',t('auto.callAsk')].filter(Boolean).join('\n');
     copyBox(t('def.helpMsg'),text);
   };
 
@@ -158,23 +156,15 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     }).join('');
     return chips ? `<span class="help-units">${chips}<small>${t('def.noSmith',{inf:N(inf),cav:N(cav)})}</small></span>` : '';
   }
-  const tribeOf = id => Number(members().find(m => m.id === id)?.tribe) || 0;
-  const defLabel = vs => vs && vs !== 'mix' ? t('def.vs.'+vs) : t('need.def');
-  const timelyFor = (d, replies) => replies.filter(r => r.callId === d.id && r.eta <= d.arrival && (r.sent || r.sendAt >= Date.now()));
-  const pointsOf = (r, vs) => C.defenseValue(C.helpPoints(r, tribeOf(r.memberId || r.by)), vs);
   // Hoeveel er nog nodig is: in verdedigingspunten als de oproep die vraagt, anders in verdedigers.
-  function stillNeeded(d, replies) {
-    const timely = timelyFor(d, replies), vs = d.vs || 'mix';
-    if (d.needDef > 0) return { points: true, vs, left: Math.max(0, d.needDef - timely.reduce((n, r) => n + pointsOf(r, vs), 0)) };
-    if (d.needUnits > 0) return { points: false, left: Math.max(0, d.needUnits - timely.reduce((n, r) => n + (r.units || 0), 0)) };
-    return { points: false, left: Infinity };
+  function stillNeeded(d) {
+    const goal = helpFor(d).targets.find(g => g.key !== 'crop'), points = goal?.key === 'points';
+    return { points, vs: d.vs || 'mix', what: targetLabel(d, points ? 'points' : 'units'), left: goal ? goal.missing : Infinity };
   }
   function helpPanel(d) {
-    if (!COMMAND.includes(role()) || d.need==='graan' || d.arrival<=Date.now()) return '';
-    const calls = new Set(openDefense().map(c=>c.id));
-    const replies = list('defense_resp').filter(r=>calls.has(r.callId));
-    const options = C.helpOptions(d,list('troops'),replies,members(),Date.now(),settings().worldSpeed || 1);
-    const need = stillNeeded(d, replies);
+    if (!COMMAND.includes(role()) || d.need==='graan' || d.arrival<=serverNow()) return '';
+    const options = C.helpOptions(d,list('troops'),booked(),members(),serverNow(),settings().worldSpeed || 1);
+    const need = stillNeeded(d);
     let remaining = need.left;
     const timely = options.filter(o=>o.onTime);
     return `<details class="rules help-advice" data-key="help-${d.id}"><summary>${t('def.whoCan',{n:timely.length,word:tn(timely.length,'common.villageOne','common.villages')})}</summary>
@@ -188,21 +178,21 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
           else amount = units;
         }
         return `<div class="report-row"><span><b>${esc(m.name)} · ${position(r)}</b>
-          <small>${t('def.available',{n:N(units)})}${value != null ? ' · ' + N(value) + ' ' + defLabel(need.vs) : ''} · ${t('def.speedHour',{n:speed})} · ${C.fmtDuration(seconds)}</small>${defenders(r, Number(m.tribe) || 0)}
+          <small>${t('def.available',{n:N(units)})}${value != null ? ' · ' + N(value) + ' ' + need.what : ''} · ${t('def.speedHour',{n:speed})} · ${C.fmtDuration(seconds)}</small>${defenders(r, Number(m.tribe) || 0)}
           <small>${onTime?t('def.leaveBefore',{when:esc(when(latest))}):t('def.tooLateCall')}</small></span>
           ${amount ? button('suggest-help',t('action.planN',{n:N(amount)}),'small',d.id,`data-report="${r.id}" data-amount="${amount}"`) : ''}</div>`;
       }).join('') || `<p>${t('def.noUsable')}</p>`}
-      ${Number.isFinite(remaining) && remaining>0 ? `<p class="err">${t('def.afterSuggest',{n:N(remaining),what:need.points ? defLabel(need.vs) : t('common.defenders')})}</p>` : ''}</details>`;
+      ${Number.isFinite(remaining) && remaining>0 ? `<p class="err">${t('def.afterSuggest',{n:N(remaining),what:need.what})}</p>` : ''}</details>`;
   }
   A['paste-incoming'] = () => {
-    let source='', now=Date.now(), batch=[];
+    let source='', now=serverNow(), batch=[];
     openForm({title:t('auto.pasteTitle'),submit:t('action.postCalls'),
       body:`<p class="note">${t('auto.pasteP')}</p>
         ${fld('import-lines',t('auto.pasteLines'),`<textarea id="import-lines" name="lines" rows="5" placeholder="${esc(t('auto.pastePh')).replaceAll('\n','&#10;')}"></textarea>`,
         t('auto.pasteHint'))}
         <div id="import-result"></div>`,
       onInput(fd) {
-        if (source !== fd.lines) { source=fd.lines; now=Date.now(); }
+        if (source !== fd.lines) { source=fd.lines; now=serverNow(); }
         const keys = new Set(list('defense').map(d=>[d.x,d.y,Math.round(d.arrival/1000)].join(':')));
         const people = members();
         batch=C.parseIncoming(source,now,tz()).map(row=>{
@@ -218,7 +208,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
         $('#import-result').innerHTML=batch.slice(0,50).map((r,i)=>`<p class="note ${r.error?'err':''}">${i+1}. ${r.error ? esc(r.error) : esc(mname(r.memberId))+' '+xy(r.x,r.y)+' · '+esc(when(r.arrival))+(r.attacker?' · '+esc(r.attacker):'')}</p>`).join('');
       },
       async onSubmit() {
-        if (!batch.length || batch.length>50 || batch.some(r=>r.error || r.arrival<=Date.now())) throw new Error(t('err.pasteLines'));
+        if (!batch.length || batch.length>50 || batch.some(r=>r.error || r.arrival<=serverNow())) throw new Error(t('err.pasteLines'));
         await write(batch.map(({raw,...data})=>({op:'set',col:'defense',data:{...data,status:'open',kind:'onbekend',waves:1,need:'def'}})),true);
         toast(t('toast.callsPosted',{n:batch.length}));
       }});
@@ -241,7 +231,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
   }
   A.reminders = reminderForm;
   let previous,actor,lastCheck=0;
-  function notify(now=Date.now(),force=false) {
+  function notify(now=serverNow(),force=false) {
     if (!me().approved || (!force && now-lastCheck<15000)) return;
     if (actor !== S.me) { previous=null; actor=S.me; }
     lastCheck=now;
@@ -264,6 +254,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     const calls=openDefense();
     if (previous) for (const d of calls) if (!previous.has(d.id) && d.by!==S.me) show('call'+d.id,t('auto.callFor',{name:mname(d.memberId),xy:xy(d.x,d.y)}),'verdediging');
     previous=new Set(calls.map(c=>c.id));
+    for (const {o,d} of ownOrders()) show('order'+o.id,t('ord.new',{name:mname(o.by),village:d.vName || xy(d.x,d.y)}),'verdediging/'+d.id);
     for (const i of timeline()) {
       if (!i.personal || i.time<=now || i.time>now+minutes*60000) continue;
       show(i.key+'-'+i.time,i.title+' · '+C.fmtClock(i.time,tz()),i.to || i.section);

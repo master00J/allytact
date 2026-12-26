@@ -304,7 +304,10 @@ td.r,th.r{text-align:right}
 .map :is(.v,.plot,.hut).nap{--c:var(--nap)}
 .map :is(.v,.plot,.hut).enemy{--c:var(--alarm)}
 .map :is(.v,.plot,.hut).natar{--c:var(--natar)}
-.map .claim{fill:none;stroke:var(--lapis);stroke-width:.14;stroke-dasharray:.3 .2}
+.map .claim{fill:color-mix(in srgb,var(--lapis) 14%,transparent);stroke:var(--lapis);stroke-width:.14;stroke-dasharray:.3 .2}
+.map .claim.free{fill:none;stroke:var(--ally)}
+.map .claim.mine{fill:color-mix(in srgb,var(--lapis) 38%,transparent)}
+.map .claim.sent{stroke-dasharray:none}
 .map .mark{stroke:var(--alarm);stroke-width:.16;fill:none}
 .map:focus{outline:2px solid var(--lapis);outline-offset:-2px}
 .map .lbl{font:700 .7px var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--map-halo);stroke-width:.22px}

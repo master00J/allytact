@@ -1,4 +1,5 @@
 // Alleen ingevulde spelgegevens; geen HTTP, DOM of opslag. De server gebruikt dezelfde invoerregels.
+import { serverNow } from './clock.js';
 export const HERO_FIELDS = ['xp', 'level', 'equipment'];
 const normal = s => String(s ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 const unsafe = /[<>]|&(?:lt|gt|#0*6[02]|#x0*3[ce]);|(?:https?|javascript|data):|www\.|@[^\s@.]+\.\S+|(?:^|[\W_])(?:password|passwd|pwd|wachtwoord|passwort|contraseña|cookie|auth(?:orization)?|bearer|token|session(?:[_-]?id)?|phpsessid|sid|api[-_ ]?key|secret)\b|[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}/i;
@@ -42,7 +43,7 @@ export function samePlayer(a, b) {
 
 // Vergelijk elk veld met de laatste keer dat juist dat veld is gezien, niet per se de vorige rij.
 // Een ontbrekende waarde is geen nul en geen verdwenen uitrusting.
-export function heroHistory(rows, now = Date.now()) {
+export function heroHistory(rows, now = serverNow()) {
   const snapshots = rows.filter(h => h.seen <= now).sort((a, b) => a.seen - b.seen);
   const ids = new Map(), histories = new Map();
   for (const h of snapshots) if (h.uid) {
@@ -133,12 +134,14 @@ export function coverage(d, replies, now, helpValue) {
   const status = targets.some(g => g.missing) ? 'short' : incomplete ? 'unknown' :
     targets.some(g => g.sent < g.target) ? 'pledged' : 'sent';
   const next = timely.filter(r => !r.sent).reduce((at, r) => Math.min(at, r.sendAt), Infinity);
-  return { targets, status, late, missed, next };
+  return { targets, status, late, missed, next, timely };
 }
+// Niet bevestigd en de vertrektijd is voorbij: die hulp telt niet meer mee.
+export const missedDeparture = (r, now) => !r.sent && r.sendAt < now;
 
 // Venster vanaf de eerste aankomst, niet vanaf elke volgende (geen ketting van losse oproepen).
 // De prioriteit gaat over hulp coördineren; geen voorspelling of een aanval echt is.
-export function analyzeIncoming(calls, { now = Date.now(), responses = [], externalHelp = () => [], helpValue, idx } = {}) {
+export function analyzeIncoming(calls, { now = serverNow(), responses = [], externalHelp = () => [], helpValue, idx } = {}) {
   const groups = new Map(), byCall = new Map();
   for (const r of responses) {
     if (!byCall.has(r.callId)) byCall.set(r.callId, []);

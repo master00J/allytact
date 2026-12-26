@@ -1,5 +1,6 @@
 // Rekenhulp voor afstanden, looptijden en tijden. Gedeeld door browser en tests.
 // Alleen standaardwaarden van Travian Legends (x1); bij twijfel kan een lid zelf een snelheid invullen.
+import { serverNow } from './clock.js';
 import { numberLocale, t, unitLabel, tribeLabel } from './i18n.js';
 import { ROUTE_EVERY } from './policy.js';
 
@@ -204,7 +205,7 @@ export function fmtClock(ms, offsetMin = 0) {
   return p2(t.h) + ':' + p2(t.mi) + ':' + p2(t.s);
 }
 
-export function fmtWhen(ms, offsetMin = 0, now = Date.now()) {
+export function fmtWhen(ms, offsetMin = 0, now = serverNow()) {
   if (!isFinite(ms)) return '–';
   const at = serverParts(ms, offsetMin), n = serverParts(now, offsetMin);
   const clock = p2(at.h) + ':' + p2(at.mi) + ':' + p2(at.s);
@@ -299,6 +300,7 @@ export function helpOptions(d, reports, replies, people, now, multiplier) {
   for (const r of reports) {
     const m = byId.get(r.memberId);
     if (!m || m.id===d.memberId || !r.available || m.status!=='actief' || now-(r.upd||r.at)>48*3600000) continue;
+    if (r.x===d.x && r.y===d.y) continue; // Versterking komt nooit uit het aangevallen dorp zelf.
     const tribe = Number(m.tribe) || 0;
     const booked = replies.filter(p => (p.memberId || p.by)===m.id && p.fx===r.x && p.fy===r.y && p.callId && (p.upd || p.at) >= (r.upd || r.at));
     const b = reportBuckets(r, tribe), total = b.infantry + b.cavalry;
@@ -490,6 +492,11 @@ export function helpPoints(resp, tribe) {
   const u = findUnit(resp?.unit, tribe), n = Number(resp?.units) || 0;
   const s = u && UNIT_COMBAT[u.tribe]?.[u.i];
   return s && n > 0 ? { defInf: n * s[1], defCav: n * s[2] } : { defInf: 0, defCav: 0 };
+}
+
+// Wat één toezegging waard is tegen het soort aanval. Een coalitiepartner (_a) geeft zijn eigen volk mee.
+export function helpWorth(r, vs, tribeOf) {
+  return defenseValue(helpPoints(r, r._a ? Number(r.tribe) || 0 : tribeOf(r.memberId || r.by)), vs);
 }
 
 export function describeTroops(tribe, u, hero = 0) {

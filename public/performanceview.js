@@ -1,3 +1,4 @@
+import { serverNow } from './clock.js';
 import * as C from './calc.js';
 import { t, numberLocale, roleLabel, unitLabel } from './i18n.js';
 import { ROLES } from './policy.js';
@@ -27,7 +28,7 @@ export function installPerformance(x) {
     openOps, openDefense, tribeOfMember, mapGo, avatar, opt, render } = x;
   const ui = { tab: 'overview', days: 7, filter: 'all', role: '', sort: 'count', asc: false, expand: false };
   const context = () => ({ viewer: { id: S.me, approved: me().approved, role: role() },
-    now: Date.now(), tz: tz(), days: ui.days, worldSpeed: settings().worldSpeed || 1, partTimes });
+    now: serverNow(), tz: tz(), days: ui.days, worldSpeed: settings().worldSpeed || 1, partTimes });
   const plans = () => ({ ops_part: list('ops_part'), defense_resp: list('defense_resp'), troops: list('troops') });
   const stats = () => memberStats({ ...plans(), members: members(), ops: list('ops'), defense: list('defense'),
     resreq: list('resreq'), respledge: list('respledge'), donations: list('donations') }, context());

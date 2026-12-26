@@ -10,6 +10,7 @@ export const TOPICS = {
   defense: ['Verdediging','Speler, dorp, coördinaten, deadline en tekort'],
   ops: ['Operaties','Operatienaam, doel, landing en aantal geplande golven'],
   resreq: ['Grondstoffen','Ontvanger, dorp en nog benodigde hoeveelheden'],
+  claims: ['Nieuwe dorpen','Wie welke vallei claimt en wanneer de kolonisten aankomen'],
   sitters: ['Sitters','Wie een sitter zoekt, met een knop om het over te nemen'],
   goals: ['Alliantiebonussen','Donatiedoel, voortgang en resterend bedrag'],
   report: ['Dagbericht','Totalen van leden, kaart en planning'],
@@ -21,7 +22,7 @@ export const LAYOUT = {
   info: ['start','announcements','events','polls','report'],
   talk: ['chat','questions','sitters','battles','voice'],
   war: ['defense','ops','warchat','warvoice'],
-  eco: ['resreq','tasks','goals'],
+  eco: ['resreq','claims','tasks','goals'],
   lead: ['leaders','members','diplomacy']
 };
 export const ROOMS = Object.values(LAYOUT).flat();

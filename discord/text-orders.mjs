@@ -1,0 +1,18 @@
+// Teksten voor de persoonlijke opdrachten van de verdedigingsleider. Volgorde: nl, en, de, it, es, tr, el.
+// Een label op een knop is in Discord hoogstens 80 tekens.
+export const ORDER_TEXT = {
+  'or.title': ['Verdediging gevraagd voor {name}', 'Defense requested for {name}', 'Verteidigung angefragt für {name}', 'Richiesta di difesa per {name}', 'Se pide defensa para {name}', '{name} için savunma isteniyor', 'Ζητείται άμυνα: {name}'],
+  'or.send': ['Stuur **{troops}**', 'Send **{troops}**', 'Schicke **{troops}**', 'Invia **{troops}**', 'Envía **{troops}**', 'Gönder: **{troops}**', 'Στείλε **{troops}**'],
+  'or.way': ['Van {from} naar {to}', 'From {from} to {to}', 'Von {from} nach {to}', 'Da {from} a {to}', 'De {from} a {to}', '{from} → {to}', 'Από {from} προς {to}'],
+  'or.lands': ['De aanval landt {when}', 'The attack lands {when}', 'Der Angriff schlägt ein: {when}', 'L’attacco arriva {when}', 'El ataque llega {when}', 'Saldırı varışı {when}', 'Η επίθεση φτάνει {when}'],
+  'or.sit': ['Je doet dit als sitter van {name}.', 'You do this as sitter for {name}.', 'Du machst das als Sitter von {name}.', 'Lo fai come sitter di {name}.', 'Lo haces como sitter de {name}.', 'Bunu {name} adına temsilci olarak yapıyorsun.', 'Το κάνεις ως sitter. Λογαριασμός: {name}.'],
+  'or.by': ['Gevraagd door {name}', 'Requested by {name}', 'Angefragt von {name}', 'Richiesto da {name}', 'Pedido por {name}', 'İsteyen: {name}', 'Το ζητά: {name}'],
+  'or.yes': ['Ik stuur dit', 'I will send this', 'Ich schicke das', 'Lo invio', 'Lo envío', 'Bunu gönderiyorum', 'Το στέλνω'],
+  'or.no': ['Ik kan niet', 'I can’t', 'Ich kann nicht', 'Non posso', 'No puedo', 'Yapamam', 'Δεν μπορώ'],
+  'or.yesT': ['Je hulp is genoteerd', 'Your help is noted', 'Deine Hilfe ist notiert', 'Il tuo aiuto è annotato', 'Tu ayuda está anotada', 'Yardımın kaydedildi', 'Η βοήθειά σου σημειώθηκε'],
+  'or.yesP': ['Klik op **{btn}** zodra je troepen in Travian vertrokken zijn.', 'Click **{btn}** once your troops have left in Travian.', 'Klicke auf **{btn}**, sobald deine Truppen in Travian losmarschiert sind.', 'Fai clic su **{btn}** appena le tue truppe sono partite in Travian.', 'Haz clic en **{btn}** en cuanto tus tropas hayan salido en Travian.', 'Askerlerin Travian’da yola çıkınca **{btn}** düğmesine tıkla.', 'Πάτησε **{btn}** μόλις φύγουν τα στρατεύματά σου στο Travian.'],
+  'or.noP': ['Doorgegeven. De verdedigingsleiding zoekt iemand anders.', 'Passed on. The defense lead is looking for someone else.', 'Weitergegeben. Die Verteidigungsleitung sucht jemand anderen.', 'Comunicato. La guida della difesa cerca qualcun altro.', 'Comunicado. El mando de defensa busca a otra persona.', 'İletildi. Savunma yönetimi başka birini arıyor.', 'Ενημερώθηκε. Η ηγεσία άμυνας ψάχνει κάποιον άλλον.'],
+  'or.refused': ['{name} kan niet helpen', '{name} can’t help', '{name} kann nicht helfen', '{name} non può aiutare', '{name} no puede ayudar', '{name} yardım edemiyor', 'Δεν μπορεί να βοηθήσει: {name}'],
+  'or.silent': ['{name} gaf geen antwoord', '{name} did not reply', '{name} hat nicht geantwortet', '{name} non ha risposto', '{name} no respondió', '{name} yanıt vermedi', 'Δεν απάντησε: {name}'],
+  'or.again': ['In de War Room zoekt **Verdeel verdediging** een vervanging.', 'In the War Room, **Assign defense** finds a replacement.', 'Im War Room sucht **Verteidigung verteilen** einen Ersatz.', 'Nella War Room, **Distribuisci difesa** trova un sostituto.', 'En la War Room, **Repartir defensa** busca un sustituto.', 'War Room içindeki **Assign defense** yerine birini bulur.', 'Στο War Room, το **Assign defense** βρίσκει αντικαταστάτη.']
+};

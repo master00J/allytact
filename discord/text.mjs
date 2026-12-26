@@ -10,6 +10,8 @@ import { SERVER_MORE } from './text-server.mjs';
 import { FORM_TEXT } from './text-forms.mjs';
 import { CARD_TEXT } from './text-cards.mjs';
 import { SITTER_TEXT } from './text-sitters.mjs';
+import { ORDER_TEXT } from './text-orders.mjs';
+import { SETTLE_TEXT } from './text-settle.mjs';
 
 export const BOT_LANGS = ['nl', 'en', 'de', 'it', 'es', 'tr', 'el'];
 export const BOT_TEXT = {}, MORE_TEXT = {};
@@ -17,7 +19,7 @@ export const NUMBERS = { ...LOCALES, tr: 'tr-TR', el: 'el-GR' };
 const EXTRA = ['tr', 'el'];
 const add = (key, ...row) => { BOT_TEXT[key] = row; };
 const more = (key, ...row) => { MORE_TEXT[key] = row; };
-Object.assign(BOT_TEXT, FORM_TEXT, CARD_TEXT, SITTER_TEXT);
+Object.assign(BOT_TEXT, FORM_TEXT, CARD_TEXT, SITTER_TEXT, ORDER_TEXT, SETTLE_TEXT);
 
 export function botLang(code) {
   const c = String(code || '').slice(0, 2).toLowerCase();
@@ -261,6 +263,13 @@ more('dc.topic.resreq', 'Hammaddeler', 'Πρώτες ύλες');
 more('dc.topic.resreq.p', 'Alıcı, köy ve kalan miktarlar', 'Παραλήπτης, χωριό και ποσότητες που απομένουν');
 more('dc.topic.sitters', 'Temsilciler', 'Sitters');
 more('dc.topic.sitters.p', 'Kim temsilci arıyor, üstlenmek için bir düğmeyle', 'Ποιος ψάχνει sitter, με κουμπί για να το αναλάβεις');
+more('dc.topic.claims', 'Yeni köyler', 'Νέα χωριά');
+more('dc.topic.claims.p', 'Kim hangi vadiyi ayırdı ve göçmenler ne zaman varıyor', 'Ποιος κρατάει ποια κοιλάδα και πότε φτάνουν οι άποικοι');
+more('claim.15c', '15 tahıl tarlası', '15 σιταροχώραφα');
+more('claim.9c', '9 tahıl tarlası', '9 σιταροχώραφα');
+more('claim.7c', '7 tahıl tarlası', '7 σιταροχώραφα');
+more('claim.normaal', 'Normal vadi', 'Κανονική κοιλάδα');
+more('claim.anders', 'Diğer', 'Άλλο');
 more('sit.do.watch', 'Saldırıları takip etmek', 'Προσοχή για επιθέσεις');
 more('sit.do.build', 'İnşa etmek', 'Χτίσιμο');
 more('sit.do.train', 'Asker eğitmek', 'Εκπαίδευση στρατευμάτων');

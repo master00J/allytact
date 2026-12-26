@@ -50,11 +50,9 @@ export function registerRest(add) {
   add('action.iJoin', 'Ik doe mee', 'I’ll join', 'Ich mache mit', 'Partecipo', 'Me uno');
   add('action.extraWave', 'Extra golf', 'Extra wave', 'Extra-Welle', 'Ondata extra', 'Oleada extra');
   add('action.copySched', 'Kopieer schema', 'Copy schedule', 'Plan kopieren', 'Copia schema', 'Copiar plan');
-  add('action.takeSpot', 'Neem ik', 'I’ll take it', 'Nehme ich', 'Lo prendo', 'Lo tomo');
   add('action.release', 'Vrijgeven', 'Release', 'Freigeben', 'Libera', 'Liberar');
   add('action.onList', 'Op lijst', 'On list', 'Auf Liste', 'In lista', 'En lista');
   add('action.recruitList', 'Op wervingslijst', 'On recruiting list', 'Auf Werbeliste', 'In lista reclutamento', 'En lista de reclutamiento');
-  add('action.reserve', 'Plek reserveren', 'Reserve spot', 'Platz reservieren', 'Prenota posto', 'Reservar sitio');
   add('action.opOnTarget', 'Operatie op dit doel', 'Operation on this target', 'Operation auf dieses Ziel', 'Operazione su questo obiettivo', 'Operación sobre este objetivo');
   add('action.reportHere', 'Aanval op dit dorp melden', 'Report attack on this village', 'Angriff auf dieses Dorf melden', 'Segnala attacco su questo villaggio', 'Avisar de ataque a esta aldea');
   add('action.refreshMap', 'Ververs kaart', 'Refresh map', 'Karte aktualisieren', 'Aggiorna mappa', 'Actualizar mapa');
@@ -173,7 +171,7 @@ export function registerRest(add) {
   add('toast.channelsSaved', 'Kanaalkeuzes opgeslagen.', 'Channel choices saved.', 'Kanalwahl gespeichert.', 'Scelte dei canali salvate.', 'Canales guardados.');
   add('toast.testSent', 'Testbericht verstuurd.', 'Test message sent.', 'Testnachricht gesendet.', 'Messaggio di prova inviato.', 'Mensaje de prueba enviado.');
   add('toast.sharedDc', 'Gedeeld via Discord.', 'Shared via Discord.', 'Über Discord geteilt.', 'Condiviso via Discord.', 'Compartido por Discord.');
-  add('toast.lateHelp', 'Toegezegd, maar je komt te laat. Overleg met de verdediger.', 'Pledged, but you arrive late. Talk with the defender.', 'Zug<fim-middle>esagt, aber du kommst zu spät. Sprich mit dem Verteidiger.', 'Impegnato, ma arrivi in ritardo. Parla col difensore.', 'Comprometido, pero llegas tarde. Habla con el defensor.');
+  add('toast.lateHelp', 'Toegezegd, maar je komt te laat. Overleg met de verdediger.', 'Pledged, but you arrive late. Talk with the defender.', 'Zugesagt, aber du kommst zu spät. Sprich mit dem Verteidiger.', 'Impegnato, ma arrivi in ritardo. Parla col difensore.', 'Comprometido, pero llegas tarde. Habla con el defensor.');
   add('toast.helpOk', 'Toegezegd. Dank je!', 'Pledged. Thank you!', 'Zugesagt. Danke!', 'Impegnato. Grazie!', '¡Comprometido. Gracias!');
   add('toast.opSaved', 'Operatie opgeslagen.', 'Operation saved.', 'Operation gespeichert.', 'Operazione salvata.', 'Operación guardada.');
   add('toast.waveFor', 'Golf gepland voor {name}.', 'Wave planned for {name}.', 'Welle geplant für {name}.', 'Ondata pianificata per {name}.', 'Oleada planificada para {name}.');
@@ -226,7 +224,6 @@ export function registerRest(add) {
   add('def.from', 'uit {place} {xy}', 'from {place} {xy}', 'aus {place} {xy}', 'da {place} {xy}', 'desde {place} {xy}');
   add('def.eta', 'aankomst {clock}', 'arrival {clock}', 'Ankunft {clock}', 'arrivo {clock}', 'llegada {clock}');
   add('def.sendsAt', 'stuurt om {clock}', 'sends at {clock}', 'sendet um {clock}', 'invia alle {clock}', 'envía a las {clock}');
-  add('def.coverage', '{sent} verstuurd · {need} nog nodig voor tijdige aankomst', '{sent} sent · {need} still needed for on-time arrival', '{sent} gesendet · {need} noch nötig für rechtzeitige Ankunft', '{sent} inviati · {need} ancora servono per arrivare in tempo', '{sent} enviados · {need} aún hacen falta para llegar a tiempo');
   add('def.attacker', 'Aanvaller {name}', 'Attacker {name}', 'Angreifer {name}', 'Attaccante {name}', 'Atacante {name}');
   add('def.need', 'Nodig {need}', 'Needed {need}', 'Nötig {need}', 'Serve {need}', 'Hace falta {need}');
   add('def.with', 'Aanval met {vs}', 'Attack with {vs}', 'Angriff mit {vs}', 'Attacco con {vs}', 'Ataque con {vs}');
@@ -359,8 +356,6 @@ export function registerRest(add) {
   add('map.loadDot', 'Kaart laden · ', 'Loading map · ', 'Karte laden · ', 'Caricamento mappa · ', 'Cargando mapa · ');
   add('map.reserveFor', 'Reserveren voor', 'Reserve for', 'Reservieren für', 'Prenota per', 'Reservar para');
   add('map.asTip', 'Als tip delen', 'Share as tip', 'Als Tipp teilen', 'Condividi come suggerimento', 'Compartir como consejo');
-  add('map.reserveMe', 'Reserveren', 'Reserve', 'Reservieren', 'Prenota', 'Reservar');
-  add('map.spotTitle', 'Plek {xy}', 'Spot {xy}', 'Platz {xy}', 'Posto {xy}', 'Sitio {xy}');
   add('map.markTitle', 'Markeren {xy}', 'Mark {xy}', 'Markieren {xy}', 'Segna {xy}', 'Marcar {xy}');
   add('map.notePh', 'bijv. oase 50% graan ernaast', 'e.g. oasis 50% crop next to it', 'z. B. Oase 50% Getreide daneben', 'es. oasi 50% grano accanto', 'p. ej. oasis 50% cereal al lado');
 

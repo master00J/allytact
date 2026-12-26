@@ -10,7 +10,7 @@ import { viewOf,clean,message } from './cards.mjs';
 import { help,howToTranslate } from './commands.mjs';
 import { deliveries,mayPost,strayed,RANK,CHOICE } from './plan.mjs';
 import { DO } from './window.mjs';
-import { partnerCalls } from '../cloud/coalition.mjs';
+import { partnerCalls,partnerHelp } from '../cloud/coalition.mjs';
 import { connectAll,reason,roomReason,snowflake } from './gateway.mjs';
 import { peoplePlan,rankRole,tribeRole,tribeKey,who } from './people.mjs';
 import { fresh,replyLang,canUse,respond } from './respond.mjs';
@@ -46,21 +46,25 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     maps.set(source,{world,at:now()});
     return world;
   }
-  // Hulpvragen van coalitiepartners. Elke 20 seconden de revisies; de inhoud alleen na een wijziging.
-  // Bij een storing blijft de laatst bekende lijst staan.
+  // Hulpvragen van coalitiepartners en hun hulp op eigen oproepen. Elke 20 seconden de revisies; de inhoud alleen na een
+  // wijziging. Bij een storing blijft de laatst bekende lijst staan.
+  const allied=team=>coalitions.get(team.id)?.shared || {calls:[],help:{}};
   async function partnersFor(team) {
-    if (!store.coalitionRevs) return [];
     const hit=coalitions.get(team.id);
-    if (hit && now()-hit.at<20000) return hit.partners;
-    let partners=hit?.partners || [];
+    if (!store.coalitionRevs || hit && now()-hit.at<20000) return allied(team);
+    let shared=allied(team);
     try {
       const revs=await store.coalitionRevs(team.id);
       const key=revs.map(r=>r.id+':'+r.revision).sort().join();
-      if (!hit || hit.key!==key) partners=revs.length?partnerCalls(team.id,await store.coalitions(team.id)):[];
-      coalitions.set(team.id,{at:now(),key,partners});
-    } catch { coalitions.set(team.id,{...hit,at:now(),partners}); }
-    return partners;
+      if (!hit || hit.key!==key) {
+        const rows=revs.length?await store.coalitions(team.id):[];
+        shared={calls:partnerCalls(team.id,rows),help:partnerHelp(team.id,rows)};
+      }
+      coalitions.set(team.id,{at:now(),key,shared});
+    } catch { coalitions.set(team.id,{...hit,at:now(),shared}); }
+    return shared;
   }
+  const viewFor=(team,world)=>viewOf(team.state,world,now(),team.world,team.state.discord.lang || 'nl',new Map(),allied(team).help);
   async function sync(force=false) {
     if (force || !linksAt || now()-linksAt>30000) {
       const rows=await store.links(),seen=new Set();
@@ -191,7 +195,7 @@ export function createBot({store,token,site='https://www.allytact.com',translate
   }
   function context(team,c,e,world,flags) {
     const state=team.state,t=now();
-    return {db:state,c,receipts:guilds.get(e.guildId)?.receipts,translate:canTranslate(c),v:viewOf(state,world,t,team.world,c.lang || 'nl').as(replyLang(e,c)),now:t,codes:codesIn(state),limited,
+    return {db:state,c,receipts:guilds.get(e.guildId)?.receipts,translate:canTranslate(c),v:viewFor(team,world).as(replyLang(e,c)),now:t,codes:codesIn(state),limited,
       once(id) {
         for (const [k,x] of interactions) if (x<=t) interactions.delete(k);
         return snowflake(id) && !interactions.has(id);
@@ -376,7 +380,8 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     for (const item of items) if (later[item.action]) roomsLater(g,item);
     const direct=items.filter(i=>!later[i.action]);
     if (!direct.length) return;
-    const v=viewOf(team.state,await mapFor(team),now(),team.world,c.lang || 'nl');
+    await partnersFor(team);
+    const v=viewFor(team,await mapFor(team));
     for (const item of direct) {
       if (item.action==='retry') { g.failed.clear();g.refused.clear();g.dressAt=0;g.problem=g.nameProblem='';continue; }
       try {
@@ -471,7 +476,7 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     if (g.team?.state.discord?.outbox?.length) await outbox(g,inv);
     const team=g.team,c=team?.state.discord;
     if (!usable(team)) return;
-    const world=await mapFor(team),v=viewOf(team.state,world,now(),team.world,c.lang || 'nl');
+    const partners=(await partnersFor(team)).calls,world=await mapFor(team),v=viewFor(team,world);
     dressLater(g,world,inv);
     // Verlopen bewijzen en kaarten in een kanaal dat niet meer voor dit onderwerp gekozen is.
     let stale=false;
@@ -481,7 +486,6 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     if (stale) await persist(g);
     let count=0;
     const pending=new Set();
-    const partners=await partnersFor(team);
     const reach=new Set([...inv.channels,...(inv.voice || [])].map(ch=>ch.id));
     for (const job of deliveries(v,{...c,receipts:g.receipts,partners,reach})) {
       pending.add(job.key);

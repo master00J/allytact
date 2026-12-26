@@ -6,7 +6,10 @@ import { clean,stamp,message,button,resourceNames,gameButton } from './cards.mjs
 import { undoAttack } from './attack.mjs';
 import { admit } from './join.mjs';
 import { pressSitter,wantsSitter } from './sitter.mjs';
-import { ATTACK,SITTER,moment } from './window.mjs';
+import { openOrders,orderCard,pressOrder } from './orders.mjs';
+import { pressClaim } from './settle.mjs';
+import { claimTakes } from '../public/settle.js';
+import { ATTACK,CLAIM,SITTER,moment } from './window.mjs';
 import { say,resWord,botLang,cmd as slash } from './text.mjs';
 
 // Alle talen waarin iemand Discord kan zetten.
@@ -94,20 +97,21 @@ export function future(str,v) {
   return ms;
 }
 
-const topics={prikbord:'announcements',taken:'tasks',agenda:'events',stemmen:'polls',verdediging:'defense',operaties:'ops',grondstoffen:'resreq',bonussen:'goals',sitters:'sitters'};
+const topics={prikbord:'announcements',taken:'tasks',agenda:'events',stemmen:'polls',verdediging:'defense',operaties:'ops',grondstoffen:'resreq',bonussen:'goals',sitters:'sitters',claims:'claims'};
 const SIGNUPS='aanmeldingen';
 function overview(v,me,cmd,page=0) {
   const col=cmd===SIGNUPS && me.role==='leider'?'members':topics[cmd];
   requireThat(col && Number.isInteger(page) && page>=0,'Deze lijst bestaat niet.');
-  const dates={events:'start',defense:'arrival',ops:'landing',polls:'deadline',resreq:'deadline',sitters:'start'};
+  const dates={events:'start',defense:'arrival',ops:'landing',polls:'deadline',resreq:'deadline',sitters:'start',claims:'until'};
   const data=cmd==='taken'?v.tasks(me.id):v.open(col);
   data.sort((a,b)=>dates[col]?(a[dates[col]] || Infinity)-(b[dates[col]] || Infinity):b.at-a.at);
   const items=data.map(d=>()=>v.card(col,d,true));
   if (cmd==='operaties'||cmd==='verdediging') {
     const section=cmd==='operaties'?'ops_part':'defense_resp';
-    const own=v.departures(me.id).filter(p=>p.key===section);
+    const own=v.departures(me.id).filter(p=>p.key===section),asked=cmd==='verdediging'?openOrders(v,me.id):[];
     items.unshift(...own.map(p=>()=>message(p.title,v.L('depAt',{when:stamp(p.time)})+'\n'+v.L('markAfterOwn'),[
       ...gameButton(p.link,v.lang),{type:2,style:3,label:v.L('markSent'),custom_id:'ah:'+p.key+':'+p.id+':'+p.rev+':sent'}])));
+    items.unshift(...asked.map(o=>()=>orderCard(v,o)));
   }
   if (cmd==='grondstoffen') {
     const mine=v.list('respledge').filter(p=>p.memberId===me.id && !p.sent && !p.received && v.current('resreq',v.get('resreq',p.reqId)));
@@ -117,6 +121,7 @@ function overview(v,me,cmd,page=0) {
   }
   if (!items.length) return cmd===SIGNUPS?message(v.L('dc.topic.members'),v.L('join.wait',{n:0}))
     :cmd==='sitters'?message(v.L('dc.topic.sitters'),v.L('si.empty'),[button(v.L('si.btn'),SITTER,1)])
+    :cmd==='claims'?message(v.L('dc.topic.claims'),v.L('cl.empty'),[button(v.L('cl.btn'),CLAIM,1)])
     :message(v.L('hq'),v.L('allClear',{cmd:v.run(cmd)}),cmd==='verdediging'?[button(v.L('at.btn'),ATTACK,1)]:[]);
   const i=Math.min(page,items.length-1),result=items[i]();
   result.embeds[0].footer={text:v.L('page',{hq:v.L('hq'),i:i+1,n:items.length})};
@@ -141,14 +146,18 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     if (col==='pagina') return overview(v,me,id,Number(version));
     if (col==='members') return admit(v,me,id,answer,write);
     if (col==='sitters') return pressSitter(v,me,id,answer,write);
+    if (col==='claims') return pressClaim(v,me,id,answer,write);
+    if (col==='orders') return pressOrder(v,me,id,answer,write);
     if (col==='defense' && answer==='undo') return undoAttack(v,id,write);
     if (['defense_resp','ops_part','respledge'].includes(col) && answer==='sent') {
       const row=v.get(col,id);
-      requireThat(row && row.memberId===me.id && !row.sent,'Deze toezegging is vervallen of is van iemand anders.');
+      requireThat(row && [row.memberId,row.via].includes(me.id) && !row.sent,'Deze toezegging is vervallen of is van iemand anders.');
       if (col==='respledge') requireThat(!row.received && row.at===Number(version),'Bekijk de actuele toezegging.');
       else requireThat(v.departures(me.id).some(p=>p.id===id && p.key===col && p.rev===Number(version)),'Je planning is gewijzigd. Open een nieuw overzicht.');
       change(col,id,{sent:true});
-      return ok(v.L('marked'));
+      // De server telt de reistijd vanaf nu, net als op de website. Laat zien wat dat voor de aankomst betekent.
+      const now=col==='defense_resp' && v.get(col,id);
+      return ok(now?[v.L('f.left',{eta:stamp(now.eta)}),now.eta>v.get('defense',now.callId).arrival?v.L('f.late'):''].filter(Boolean).join('\n'):v.L('marked'));
     }
     // Iets terugnemen dat iemand net via een invulvenster noteerde.
     if (['defense_resp','respledge','donations'].includes(col) && answer==='undo') {
@@ -194,6 +203,11 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     if (sit) {
       report.embeds[0].description+='\n'+v.L('si.wait',{n:sit});
       show.push(button(v.L('si.show'),'ah:pagina:sitters:0',1));
+    }
+    const spots=v.open('claims'),spare=spots.filter(d=>claimTakes(v.claim(d))).length;
+    if (spots.length) {
+      report.embeds[0].description+='\n'+v.L('cl.wait',{a:v.N(spots.length-spare),b:v.N(spare)});
+      show.push(button(v.L('dc.topic.claims'),'ah:pagina:claims:0',1));
     }
     if (show.length) report.components=message('','',show).components;
     return report;

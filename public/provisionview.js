@@ -1,3 +1,4 @@
+import { serverNow } from './clock.js';
 import { t } from './i18n.js';
 import { toLocalInput } from './calc.js';
 import {
@@ -36,7 +37,7 @@ export function installProvision(x) {
 
   function summary(result, end) {
     const { final, shortage, overflow, bufferAt, extra } = result;
-    const first = bufferAt == null ? '' : bufferAt <= Date.now() ? t('common.now') : t('prov.first', { at: stamp(bufferAt) });
+    const first = bufferAt == null ? '' : bufferAt <= serverNow() ? t('common.now') : t('prov.first', { at: stamp(bufferAt) });
     return `<p class="small">${t('prov.until', { at: stamp(end), n: N(final) })}<br>
       ${t('prov.shortage')} ${amount(shortage)} · ${t('prov.overflow')} ${amount(overflow)}<br>
       <strong>${t('prov.extra', { n: N(extra) })}</strong>${first ? ' · ' + first : ''}</p>`;
@@ -91,7 +92,7 @@ export function installProvision(x) {
     const ledger = totals(col, rows, p?.incoming, id);
     const measure = editable ? action(col, r, 'new', 'prov.new') : '';
     if (!p) return measure + ledger;
-    const now = Date.now();
+    const now = serverNow();
     const measured = `<p class="muted small">${t('prov.measured', { at: stamp(p.at), by: esc(mname(r.provisionBy || r.by)) })}<br>
       ${t('res.crop')} ${N(p.stock)} / ${N(p.max)} · ${t('prov.net')} ${N(p.net)} · ${t('prov.buffer')} ${N(p.buffer)}</p>`;
     if (closed(r)) return measured + ledger;
@@ -170,7 +171,7 @@ export function installProvision(x) {
   // seed: vrachten en voorraad die de speler zojuist uit het spel heeft geplakt.
   function editor(col, r, fresh, seed = {}) {
     if (!r || closed(r) || !canEdit(col, r) || (!fresh && !r.provision)) return;
-    const old = r.provision, now = Date.now();
+    const old = r.provision, now = serverNow();
     const keep = (old?.incoming || []).filter(row => !fresh || row.arrival > now);
     const twin = (a, b) => Math.abs(a.arrival - b.arrival) <= 5000 && RESOURCES.every(k => (a[k] || 0) === (b[k] || 0));
     const extra = (seed.incoming || []).filter(row => !keep.some(k => twin(k, row)));
@@ -195,7 +196,7 @@ export function installProvision(x) {
         if (result.error === 'amounts' && [fd.stock, fd.max, fd.net].includes('')) return message(form, {});
         message(form, result);
         if (!result.p) return;
-        const current = Date.now(), end = horizon(col, r, current).end;
+        const current = serverNow(), end = horizon(col, r, current).end;
         const model = forecast(result.p, current, end, r.deadline);
         preview.innerHTML = `<div class="calc">${t('prov.preview', { n: result.p.incoming.length })}${summary(model, end)}</div>${timeline(result.p, model, current, end, r.deadline)}`;
       },
@@ -210,7 +211,7 @@ export function installProvision(x) {
 
   function simulate(col, r) {
     if (!r?.provision || closed(r)) return;
-    const p = r.provision, now = Date.now(), { end } = horizon(col, r, now);
+    const p = r.provision, now = serverNow(), { end } = horizon(col, r, now);
     if (now < p.at || now - p.at > WINDOW) return toast(t('prov.stale'));
     const base = forecast(p, now, end);
     openForm({
@@ -260,6 +261,6 @@ export function installProvision(x) {
     document.getElementById(id + '-hours')?.focus({ preventScroll: true });
   };
   // Met een nieuwe voorraad of een verouderde meting begint een nieuwe meting, anders komen de vrachten erbij.
-  const paste = (col, r, seed) => editor(col, r, !r.provision || seed.stock != null || Date.now() - r.provision.at > 2 * HOUR, seed);
+  const paste = (col, r, seed) => editor(col, r, !r.provision || seed.stock != null || serverNow() - r.provision.at > 2 * HOUR, seed);
   return { supply: r => card('supply', r), request: r => card('resreq', r), paste };
 }

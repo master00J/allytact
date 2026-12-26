@@ -217,7 +217,7 @@ try {
   assert.match(await a.locator('#f-calc').innerText(),/8\.000 tegen infanterie/);
   await submit(a);
   await sync(b);
-  await b.getByText(/12\.000 nog nodig/).waitFor();
+  await b.getByText(/Nog 12\.000 nodig/).waitFor();
   await b.getByText(/8\.000 def inf/).waitFor();
   await click(b,'def-del');
   await b.locator('dialog[open] [value="yes"]').click();
@@ -352,7 +352,7 @@ try {
   await click(a,'dc-rooms');
   // Alle kanalen per categorie, met uitleg. Wat niet elke alliantie nodig heeft, staat uit.
   const picks=()=>a.locator('#dlg-form [name^=topic-]').evaluateAll(els=>els.filter(e=>!e.checked).map(e=>e.name));
-  assert.deepEqual([await a.locator('#dlg-form [name^=topic-]').count(),await picks()],[20,['topic-warvoice','topic-diplomacy']]);
+  assert.deepEqual([await a.locator('#dlg-form [name^=topic-]').count(),await picks()],[21,['topic-warvoice','topic-diplomacy']]);
   assert.deepEqual(await a.locator('#dlg-form fieldset legend').allInnerTexts(),['Allytact','Algemeen','Oorlog','Economie','Leiding']);
   assert.match(await a.locator('#dlg-form').innerText(),/Algemene chat/);
   assert.equal(await a.locator('[name=arrange]').count(),0);
@@ -362,7 +362,7 @@ try {
   if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-rooms-form.png'});
   await submit(a);
   await a.getByText('#verdediging',{exact:true}).waitFor();
-  assert.equal(created.length,17);assert.ok(created.every(c=>!c.public));
+  assert.equal(created.length,18);assert.ok(created.every(c=>!c.public));
   assert.equal(created.find(c=>c.name==='algemene-chat').category,'Algemeen');
   assert.match(await a.locator('main').innerText(),/Algemene chat, Vragen en hulp/);
   // Daarna biedt de knop alleen nog het ontbrekende onderwerp aan.
@@ -404,14 +404,14 @@ try {
   if (process.env.SCREENSHOTS==='1') await a.screenshot({path:'../dc-rooms-arrange.png'});
   await submit(a);
   assert.equal(created.find(c=>c.name==='verdediging').category,'Oorlog');
-  assert.equal(created.length,17);
+  assert.equal(created.length,18);
   await click(a,'dc-test');
   await a.selectOption('#dc-channel',channelId);
   await submit(a);
-  // De andere berichten zijn de vaste kaarten in Start hier, Sitters en Verdediging.
+  // De andere berichten zijn de vaste kaarten in Start hier, Nieuwe dorpen, Sitters en Verdediging.
   const tests=outbound.filter(o=>/test zonder alliantiegegevens/.test(o.payload.embeds[0].description));
   assert.deepEqual(tests.map(o=>o.dest),[channelId]);
-  assert.deepEqual([...new Set(outbound.filter(o=>!tests.includes(o)).map(o=>created.find(c=>c.id===o.dest).name))].sort(),['sitters','start-hier','verdediging']);
+  assert.deepEqual([...new Set(outbound.filter(o=>!tests.includes(o)).map(o=>created.find(c=>c.id===o.dest).name))].sort(),['nieuwe-dorpen','sitters','start-hier','verdediging']);
   const newcomer={guildId,id:'977777777777777777',userId:'666666666666666666',name:'MikaDiscord',roles:[]};
   discordHandler({...newcomer,cmd:'koppel',args:{spelernaam:'Mika'}});
   await click(a,'dc-refresh');

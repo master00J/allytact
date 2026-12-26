@@ -305,7 +305,7 @@ try {
     assert.deepEqual(Object.keys(made),ROOMS);assert.deepEqual(Object.keys(groups),Object.keys(LAYOUT));
     assert.deepEqual(posts.map(p=>p.name),['Allytact','Algemeen','Oorlog','Economie','Leiding',
       'start-hier','prikbord','agenda','stemmingen','dagbericht','algemene-chat','vragen-en-hulp','sitters','gevechtsverslagen','Spraakchat',
-      'verdediging','operaties','oorlogschat','Commandokamer','grondstoffen','groepstaken','alliantiebonussen','leidingoverleg','aanmeldingen','diplomatie']);
+      'verdediging','operaties','oorlogschat','Commandokamer','grondstoffen','nieuwe-dorpen','groepstaken','alliantiebonussen','leidingoverleg','aanmeldingen','diplomatie']);
     const at=id=>g.channels.cache.get(id),can=(ch,id,flag)=>ch.permissionsFor(g.members.cache.get(id)).has(flag);
     for (const [k,id] of Object.entries(made)) {
       const ch=at(id),voice=VOICE.includes(k),lead=groupOf(k)==='lead',talks=!voice && k!=='start' && !Object.hasOwn(TOPICS,k),reader=lead?chief:member;

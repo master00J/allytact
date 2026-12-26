@@ -1,5 +1,6 @@
 // Eén document per lijst. Alleen [x,y] of [x,y,buit,capaciteit,verlieskosten,UTC-ms,resultaat].
 // Een doel zonder rapport telt nooit als een lege buit. Geen geplakte brontekst in de opslag.
+import { serverNow } from './clock.js';
 export const FARM_LIMITS = { lists: 12, rows: 240, profile: 960, text: 64000, amount: 1e9 };
 export const farmKey = ([x, y]) => x + '|' + y;
 export const farmCoords = lists => new Set(lists.flatMap(l => l.rows.map(farmKey)));
@@ -26,7 +27,7 @@ function rowIssue(row, now) {
 
 // Gedeelde grenscontrole voor de server en het invoerformulier. Een losse coördinaat
 // naast een rapport op die plek zou dezelfde bestemming dubbel opslaan.
-export function validFarmRows(rows, now = Date.now()) {
+export function validFarmRows(rows, now = serverNow()) {
   if (!Array.isArray(rows) || rows.length > FARM_LIMITS.rows) return false;
   const seen = new Set(), targets = new Set(), bare = new Set();
   for (const row of rows) {
@@ -78,7 +79,7 @@ function parseLine(line, offset, first) {
 }
 
 // Voorbeeld en opslaan gebruiken hetzelfde plan. Bij fouten wordt niets gedeeltelijk opgeslagen.
-export function parseFarmText(text, { rows = [], offset = 0, now = Date.now() } = {}) {
+export function parseFarmText(text, { rows = [], offset = 0, now = serverNow() } = {}) {
   const errors = [], added = [], targets = new Set(rows.map(farmKey)), seen = new Set(rows.map(r => r.join()));
   const reported = new Set(rows.filter(r => r.length === 7).map(farmKey));
   const before = targets.size;
@@ -126,7 +127,7 @@ function bucket(map, key, extra) {
 
 // Kalenderdagen en uurvakken volgen de vaste wereldtijd. Bij overlappende lijsten telt
 // hetzelfde rapport wel in elke eigen lijst, maar één keer in de gezamenlijke analyse.
-export function farmStats(lists, { offset = 0, days = 0, target = '', now = Date.now(), minFill = 25 } = {}) {
+export function farmStats(lists, { offset = 0, days = 0, target = '', now = serverNow(), minFill = 25 } = {}) {
   const total = counter(), byList = [], targets = new Map(), dates = new Map(), hours = new Map(), seen = new Set();
   const distribution = [0,0,0,0,0];
   const shift = offset * 60000, day = 86400000;

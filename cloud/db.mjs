@@ -33,6 +33,15 @@ export async function loadTeam(db,id,userId) {
   return team;
 }
 
+// Snelle synchronisatie: heeft dit scherm de laatste stand al, dan blijft de werkruimte zelf in de database.
+// Toegang en abonnement worden ook dan gecontroleerd; bij twijfel volgt de gewone, volledige route.
+export async function unchanged(db,id,userId,row) {
+  if (!uuid(id) || !/^\d{1,15}$/.test(row || '')) return null;
+  const team = await result(db.from('alliances').select('revision,trial_until,stripe_state,paid_until')
+    .eq('id',id).contains('accounts',[userId]).maybeSingle());
+  return team && team.revision===Number(row) && hasAccess(team) ? {now:Date.now(),unchanged:true} : null;
+}
+
 // Compare-and-swap keeps a second Vercel instance from overwriting concurrent edits.
 // Never persist the Stripe or trial fields through a dashboard mutation.
 export async function saveTeam(db,team) {

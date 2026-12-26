@@ -1,4 +1,5 @@
 // Ook niet-Latijnse namen blijven intact in de downloads.
+import { serverNow } from './clock.js';
 export function csv(rows) {
   return '\uFEFF' + rows.map(row => row.map(value => {
     let v = String(value ?? '');
@@ -20,7 +21,7 @@ function fold(line) {
   return out;
 }
 
-export function calendar(items, now = Date.now()) {
+export function calendar(items, now = serverNow()) {
   const lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Alliantie HQ//Agenda//NL','CALSCALE:GREGORIAN'];
   for (const item of items) {
     lines.push('BEGIN:VEVENT','UID:' + safe(item.key) + '@alliantie.local','DTSTAMP:' + stamp(now),

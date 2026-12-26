@@ -8,7 +8,7 @@ const defense = ['leider', 'verdedigingsleider'];
 const diplo = ['leider', 'diplomaat'];
 export const RULES = {
   settings: rule(['leider']), announcements: rule(LEADS), tasks: rule(LEADS),
-  defense: rule('all', defense), defense_resp: rule('all', defense),
+  defense: rule('all', defense), defense_resp: rule('all', defense), orders: rule(defense, defense),
   ops: rule(attack, attack), ops_part: rule('all', attack),
   plans: rule('all', []),
   resreq: rule(), respledge: rule(), diplo: rule(diplo, diplo), goals: rule(['leider']),
@@ -21,10 +21,10 @@ export const RULES = {
 };
 export const LABELS = {
   members: 'Lid', settings: 'Instellingen', announcements: 'Aankondiging', tasks: 'Taak',
-  defense: 'Oproep', defense_resp: 'Hulp', ops: 'Operatie', ops_part: 'Golf',
+  defense: 'Oproep', defense_resp: 'Hulp', orders: 'Opdracht', ops: 'Operatie', ops_part: 'Golf',
   plans: 'Groepsplan',
   resreq: 'Verzoek', respledge: 'Toezegging', diplo: 'Diplomatie', goals: 'Doel',
-  claims: 'Plek', marks: 'Markering', recruits: 'Kandidaat', events: 'Afspraak',
+  claims: 'Nieuw dorp', marks: 'Markering', recruits: 'Kandidaat', events: 'Afspraak',
   donations: 'Bijdrage', polls: 'Stemming', messages: 'Bericht', responses: 'Reactie', troops: 'Troepenopgave',
   farms: 'Farmlijst',
   intel: 'Inlichting', heroes: 'Heldwaarneming', supply: 'Bevoorrading', supply_route: 'Handelsroute', watch: 'Volglijst', artefacts: 'Artefact', sitters: 'Sitteraanvraag'
@@ -36,6 +36,11 @@ export const ARTEFACT_STATUS = ['open', 'gepland', 'veroverd'];
 // Wat een lid van een sitter vraagt. Welke rechten de sitter krijgt, kiest het lid zelf in Travian.
 export const SITTER_DUTIES = ['watch', 'build', 'train', 'raid', 'crop'];
 export const SITTER_DAYS = 60;
+// Nieuwe dorpen. Een claim geldt een aantal dagen, zodat een plek niet voor altijd bezet blijft. Daarna, of twee dagen na
+// de verwachte aankomst zonder nieuw dorp op de dagkaart, mag een ander lid de plek overnemen.
+export const CLAIM_TYPES = ['15c', '9c', '7c', 'normaal', 'anders'];
+export const CLAIM_DAYS = 7, CLAIM_MAX = 30;
+export const claimOver = (c, now) => !!c.for && (c.sent ? c.eta + 2 * 86400000 <= now : !!c.until && c.until <= now);
 // Handelsroutes (Gold Club): het spel kent deze herhalingen in uren, en één tot drie leveringen per keer.
 export const ROUTE_EVERY = [1, 2, 3, 4, 6, 8, 12, 24];
 // Travian staat routes alleen toe naar eigen dorpen en naar wereldwonder- of artefactdorpen van de alliantie of confederatie.
@@ -61,6 +66,7 @@ export function visible(me, col, id, d) {
   if (col === 'farms') return d.by === me.id && !me.dualId;
   if (col === 'members' && !d.approved && me.role !== 'leider') return false;
   if (col === 'troops') return d.memberId === me.id || COMMAND.includes(me.role);
+  if (col === 'orders') return [d.memberId, d.to].includes(me.id) || COMMAND.includes(me.role);
   if (col === 'messages' && d.channel === 'leiding') return LEADS.includes(me.role);
   return true;
 }

@@ -1,3 +1,4 @@
+import { serverNow } from './clock.js';
 import { dist, estimateTrip, serverParts } from './calc.js';
 import { resSum, upgradeCost } from './tools.js';
 
@@ -19,7 +20,7 @@ export function availableAt(text, time, offset) {
 
 // Eén niveau per vertrekdorp voor álle golven. Exacte metingen worden nooit
 // omgerekend. Verschillende opgegeven niveaus: laat de hele groep ongemoeid.
-export function optimizeDepartures(ops, parts, player, speed, maxExtra, now = Date.now()) {
+export function optimizeDepartures(ops, parts, player, speed, maxExtra, now = serverNow()) {
   const byId = new Map(ops.filter(o => o.status !== 'afgerond').map(o => [o.id,o]));
   const villages = new Map();
   for (const p of parts) {

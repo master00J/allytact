@@ -1,20 +1,22 @@
 // Coalitie: samenwerken met bevriende allianties op dezelfde spelwereld. Eén gedeelde chat,
 // gedeelde verdedigingsoproepen en gezamenlijke operaties. Elke alliantie houdt haar eigen
 // hoofdkwartier; alleen wat iemand deelt, staat in de coalitie. Alleen online en in de demo.
+import { serverNow } from './clock.js';
 import * as C from './calc.js';
+import { coverage } from './threats.js';
 import { t, tn, labeled, roleLabel } from './i18n.js';
 
 const SHARE = { defense: ['leider', 'verdedigingsleider'], op: ['leider', 'aanvalsleider'] };
 
 export function installCoalition(x) {
   const { S, V, A, CHG, $, esc, icon, N, avatar, api, store, toast, render, rerender, openForm, fld, opt, confirmBox, copyText,
-    when, cd, xy, mapGo, game, sendBtn, tz, role, me, isLead, dateLabel, ago, list, helpForm, joinForm, partTimes, enabled } = x;
+    when, cd, xy, mapGo, game, sendBtn, tz, role, me, isLead, dateLabel, ago, list, helpForm, joinForm, partTimes, helpValue, replyTag, enabled } = x;
   const KINDS = labeled('kind'), NEEDS = labeled('need'), WAVES = labeled('wave');
   const K = S.coal = { ids: [], byId: {}, loaded: false, canManage: false, team: null, max: 5, sel: store.get('coalition') || '', channel: 'all', drafts: {} };
   const all = () => K.ids.map(id => K.byId[id]).filter(Boolean);
   const current = () => K.byId[K.sel] || all()[0] || null;
   const moment = a => a.kind === 'op' ? a.landing : a.arrival;
-  const open = a => a.status !== (a.kind === 'op' ? 'afgerond' : 'gesloten') && moment(a) > Date.now();
+  const open = a => a.status !== (a.kind === 'op' ? 'afgerond' : 'gesloten') && moment(a) > serverNow();
   const tag = value => `<span class="tag coal-tag">${esc(value || '?')}</span>`;
   const btn = (action, label, cls = '', data = '') => `<button type="button" class="btn ${cls}" data-act="${action}" ${data}>${label}</button>`;
   const day = ms => dateLabel(C.toLocalInput(ms, tz()).slice(0, 10));
@@ -88,9 +90,8 @@ export function installCoalition(x) {
     const u = C.plannedUnits(p);
     return u && C.PLAYABLE.includes(Number(p.tribe)) ? C.describeTroops(Number(p.tribe), u, p.hero) : p.troops || unitOf(p);
   };
-  const pledgeValue = (p, vs) => C.defenseValue(C.helpPoints(p, Number(p.tribe) || 0), vs);
   const sees = () => all().some(c => c.sees);
-  const ownOpen = (kind, d) => kind === 'op' ? d.status !== 'afgerond' && d.landing > Date.now() : d.status !== 'gesloten' && d.arrival > Date.now();
+  const ownOpen = (kind, d) => kind === 'op' ? d.status !== 'afgerond' && d.landing > serverNow() : d.status !== 'gesloten' && d.arrival > serverNow();
   const mayShare = (kind, d) => enabled && sees() && (SHARE[kind].includes(role()) || (kind === 'defense' && d.memberId === S.me));
   const shareTargets = (kind, ref) => all().filter(c => c.sees && !copies(kind, ref).some(s => s.c.id === c.id));
 
@@ -107,12 +108,10 @@ export function installCoalition(x) {
   function defenseRows(d) {
     const lead = SHARE.defense.includes(role());
     return external('defense', d.id).sort((a, b) => a.eta - b.eta).map(p => {
-      const diff = (d.arrival - p.eta) / 1000;
-      const st = diff >= 0 ? `<span class="tag ally">${t('def.onTime', { dur: C.fmtDuration(diff) })}</span>` : `<span class="tag alarm">${t('def.lateBy', { dur: C.fmtDuration(-diff) })}</span>`;
       const pts = C.helpPoints(p, Number(p.tribe) || 0);
       return `<tr class="coal-row"><td><div class="who">${avatar(p.who)}${esc(p.who)} ${tag(p.tag)}</div></td>
         <td>${esc(troopsOf(p))}<br>${p.units || p.crop ? t('def.defendersCrop', { n: N(p.units || 0), crop: N(p.crop || 0) }) + '<br>' : ''}${pts.defInf || pts.defCav ? `<span class="small">${t('def.ptsLine', { inf: N(pts.defInf), cav: N(pts.defCav) })}</span><br>` : ''}<span class="muted small">${t('def.from', { place: esc(p.fromName || ''), xy: xy(p.fx, p.fy) })}</span></td>
-        <td>${p.sent ? t('def.eta', { clock: esc(C.fmtClock(p.eta, tz())) }) : t('def.sendsAt', { clock: esc(C.fmtClock(p.sendAt, tz())) })}<br>${st}</td>
+        <td>${p.sent ? t('def.eta', { clock: esc(C.fmtClock(p.eta, tz())) }) : t('def.sendsAt', { clock: esc(C.fmtClock(p.sendAt, tz())) })}<br>${replyTag(d, p)}</td>
         <td class="r">${p.sent ? `<span class="tag dim">${t('common.sent')}</span>` : ''}${lead ? ' ' + btn('coal-unpledge', t('action.remove'), 'small quiet', `data-c="${p._c}" data-id="${esc(p.id)}"`) : ''}</td></tr>`;
     }).join('');
   }
@@ -135,31 +134,26 @@ export function installCoalition(x) {
         return `<tr class="${mine(p) ? 'mine' : ''}"><td><div class="who">${avatar(p.who)}${esc(p.who)} ${tag(p.tag)}</div></td><td>${esc(troopsOf(p))}<br><span class="muted small">${esc(p.fromName || '')} ${xy(p.fx, p.fy)}</span></td>
           <td class="r num"><b>${esc(when(tm.send))}</b><br><span class="muted small">${p.sent ? t('common.sent') : cd(tm.send, t('common.late'))}</span></td><td class="r">${actions}</td></tr>`;
       }
-      const diff = (a.arrival - p.eta) / 1000;
       return `<tr class="${mine(p) ? 'mine' : ''}"><td><div class="who">${avatar(p.who)}${esc(p.who)} ${tag(p.tag)}</div></td><td>${esc(troopsOf(p))}<br><span class="muted small">${t('def.from', { place: esc(p.fromName || ''), xy: xy(p.fx, p.fy) })}</span></td>
-        <td>${p.sent ? t('def.eta', { clock: esc(C.fmtClock(p.eta, tz())) }) : t('def.sendsAt', { clock: esc(C.fmtClock(p.sendAt, tz())) })}<br>${diff >= 0 ? `<span class="tag ally">${t('def.onTime', { dur: C.fmtDuration(diff) })}</span>` : `<span class="tag alarm">${t('def.lateBy', { dur: C.fmtDuration(-diff) })}</span>`}</td>
+        <td>${p.sent ? t('def.eta', { clock: esc(C.fmtClock(p.eta, tz())) }) : t('def.sendsAt', { clock: esc(C.fmtClock(p.sendAt, tz())) })}<br>${replyTag(a, p)}</td>
         <td class="r">${actions}</td></tr>`;
     }).join('');
     const headCells = a.kind === 'op' ? [t('common.player'), t('form.troops'), t('common.depart'), ''] : [t('common.helper'), t('form.sends'), t('common.time'), ''];
     return `<div class="tbl"><table class="stack"><thead><tr>${headCells.map((h, i) => `<th${i === 2 && a.kind === 'op' ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function partnerCall({ c, a, pledges }) {
-    const now = Date.now(), vs = a.vs || 'mix';
-    const items = pledges.map(p => ({ ...p, _c: c.id })).sort((p, q) => p.eta - q.eta);
-    const timely = items.filter(p => p.eta <= a.arrival && (p.sent || p.sendAt >= now));
-    const goal = a.needDef > 0 ? [a.needDef, p => pledgeValue(p, vs)] : a.needUnits > 0 ? [a.needUnits, p => p.units || 0] : null;
-    const meter = goal ? (() => {
-      const got = timely.reduce((n, p) => n + goal[1](p), 0);
-      return `<div class="goal"><div class="gt"><b>${t('coal.fromCoalition')}</b><span>${N(got)} / ${N(goal[0])}</span></div><div class="meter"><i style="width:${Math.min(100, got * 100 / goal[0])}%"></i></div><small>${t('coal.ownHelpHidden', { tag: esc(a.tag || '') })}</small></div>`;
-    })() : '';
+    const items = pledges.map(p => ({ ...p, _c: c.id, _a: a })).sort((p, q) => p.eta - q.eta);
+    const goal = coverage(a, items, serverNow(), helpValue).targets.find(g => g.key !== 'crop');
+    const meter = goal ? `<div class="goal"><div class="gt"><b>${t('coal.fromCoalition')}</b><span>${N(goal.total)} / ${N(goal.target)}</span></div><div class="meter"><i style="width:${Math.min(100, goal.total * 100 / goal.target)}%"></i></div><small>${t('coal.ownHelpHidden', { tag: esc(a.tag || '') })}</small></div>` : '';
     return `<article class="call coal-call">
       <div class="call-head"><div><h3>${tag(a.tag)} ${esc(a.vName || t('common.village'))} ${mapGo(a.x, a.y)}</h3><p>${esc(a.owner || a.who || '')} · ${esc(KINDS[a.type] || t('common.unknown'))}${a.waves ? ' · ' + tn(Number(a.waves), 'count.wave', 'count.waves') : ''}</p></div>
       <div class="big">${cd(a.arrival, t('common.now'))}<small>${esc(when(a.arrival))}</small></div></div>
       <div class="call-body">
+        ${meter}<div class="row call-act">${btn('coal-help', t('action.iHelp'), 'primary', `data-c="${c.id}" data-id="${esc(a.id)}"`)}</div>
         <div class="facts"><span>${t('def.attacker', { name: `<b>${esc(a.attacker || t('form.unknown'))}</b>` })}${a.ax != null && a.ay != null ? ' ' + mapGo(a.ax, a.ay) : ''}</span><span>${t('def.need', { need: `<b>${esc(NEEDS[a.need] || t('need.def'))}</b>` })}</span>${a.vs && a.vs !== 'mix' ? `<span>${t('def.with', { vs: `<b>${t(a.vs === 'inf' ? 'vs.infWord' : 'vs.cavWord')}</b>` })}</span>` : ''}<span>${t('coal.via', { name: esc(c.name) })}</span></div>
         ${a.note ? `<div class="note">${esc(a.note)}</div>` : ''}
-        ${meter}${pledgeTable(items, a)}
-        <div class="row" style="margin-top:12px">${btn('coal-help', t('action.iHelp'), 'primary', `data-c="${c.id}" data-id="${esc(a.id)}"`)}${game('tile', a.x, a.y)}${game('rally', a.x, a.y)}</div>
+        ${pledgeTable(items, a)}
+        <div class="row" style="margin-top:12px">${game('tile', a.x, a.y)}${game('rally', a.x, a.y)}</div>
       </div></article>`;
   }
   function partnerOp({ c, a, pledges }) {
@@ -174,6 +168,7 @@ export function installCoalition(x) {
         <div class="row" style="margin-top:12px">${btn('coal-join', items.some(mine) ? t('action.extraWave') : t('action.iJoin'), 'primary', `data-c="${c.id}" data-id="${esc(a.id)}"`)}${game('tile', a.tx, a.ty)}${game('rally', a.tx, a.ty)}</div>
       </div></article>`;
   }
+  const partnerCard = id => { const hit = enabled && partner('defense').find(({ a }) => a.id === id); return hit ? partnerCall(hit) : ''; };
   function partnerSection(kind) {
     if (!enabled) return '';
     const items = partner(kind);
@@ -385,7 +380,11 @@ export function installCoalition(x) {
     if (!a) return;
     joinForm({ ...a, kind: a.type }, S.me, data => post({ id: c.id, action: 'pledge', alert: a.id, data }));
   };
-  A['coal-sent'] = el => post({ id: el.dataset.c, action: 'sent', target: el.dataset.id, sent: true });
+  A['coal-sent'] = async el => {
+    const r = await post({ id: el.dataset.c, action: 'sent', target: el.dataset.id, sent: true });
+    const p = r.coalition?.pledges?.find(p => p.id === el.dataset.id), a = p?.eta && r.coalition.alerts.find(a => a.id === p.alertId);
+    if (a) toast(t(p.eta > a.arrival ? 'toast.sentLate' : 'toast.sentEta', { clock: C.fmtClock(p.eta, tz()) }), p.eta > a.arrival ? 'err' : '');
+  };
   A['coal-unpledge'] = async el => {
     if (!await confirmBox(t('action.confirmDel'), t('coal.unpledgeP'), t('action.remove'))) return;
     await post({ id: el.dataset.c, action: 'unpledge', target: el.dataset.id });
@@ -459,8 +458,8 @@ export function installCoalition(x) {
     const out = [];
     for (const { a, pledges } of partner('defense')) {
       const own = pledges.filter(p => mine(p) && !p.sent);
-      if (own.length) for (const p of own) out.push({ ic: 'verdediging', href: '#verdediging', t: p.sendAt, title: t('coal.feedSend', { tag: a.tag || '', name: a.vName || '' }), sub: troopsOf(p), small: when(p.sendAt), past: t('common.late') });
-      else out.push({ ic: 'coalitie', href: '#verdediging', t: a.arrival, title: t('coal.feedCall', { tag: a.tag || '', name: a.vName || t('common.village'), xy: xy(a.x, a.y) }), sub: tn(pledges.length, 'coal.pledgeOne', 'coal.pledgeMany'), small: when(a.arrival), past: t('common.now') });
+      if (own.length) for (const p of own) out.push({ ic: 'verdediging', href: '#verdediging/' + a.id, t: p.sendAt, title: t('coal.feedSend', { tag: a.tag || '', name: a.vName || '' }), sub: troopsOf(p), small: when(p.sendAt), past: t('common.late') });
+      else out.push({ ic: 'coalitie', href: '#verdediging/' + a.id, t: a.arrival, title: t('coal.feedCall', { tag: a.tag || '', name: a.vName || t('common.village'), xy: xy(a.x, a.y) }), sub: tn(pledges.length, 'coal.pledgeOne', 'coal.pledgeMany'), small: when(a.arrival), past: t('common.now') });
     }
     for (const { a, pledges } of partner('op')) {
       for (const p of pledges.filter(p => mine(p) && !p.sent)) {
@@ -478,6 +477,9 @@ export function installCoalition(x) {
     for (const c of all()) for (const m of c.members) if (m.id !== K.team && m.aid > 0) out.add(Number(m.aid));
     return out;
   }
+  // Wat eigen leden aan partners beloofden. Die troepen zijn niet vrij voor een eigen oproep.
+  const ownPledges = () => all().flatMap(c => (c.pledges || []).filter(p => p.from === K.team && p.eta).map(p =>
+    ({ ...p, memberId: p.mid, callId: p.alertId, arrival: (c.alerts || []).find(a => a.id === p.alertId)?.arrival || 0 })));
   // Na een eigen wijziging aan een gedeelde oproep of operatie de kopie meteen bijwerken.
   function touched(ops) {
     if (enabled && K.loaded && ops.some(o => (o.col === 'defense' && copies('defense', o.id).length) || (o.col === 'ops' && copies('op', o.id).length))) load();
@@ -485,6 +487,6 @@ export function installCoalition(x) {
   if (enabled) setInterval(() => { if (!document.hidden && me().approved) load(); }, 20000);
   document.addEventListener('visibilitychange', () => { if (enabled && !document.hidden && K.loaded) load(); });
 
-  return { load, mapSvg, tileInfo, tileAction, sharedNote, shareButton, defenseRows, waveRows, externalHelp: ref => external('defense', ref), partnerSection, refreshChat, badge, feed, partnerAids, touched,
+  return { load, mapSvg, tileInfo, tileAction, sharedNote, shareButton, defenseRows, waveRows, externalHelp: ref => external('defense', ref), ownPledges, partnerCard, partnerSection, refreshChat, badge, feed, partnerAids, touched,
     mounted() { const log = $('#coal-log'); if (log) log.scrollTop = log.scrollHeight; } };
 }

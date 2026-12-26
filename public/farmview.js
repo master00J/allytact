@@ -1,4 +1,5 @@
 // Handmatige, privé bijgehouden lijsten. De kaart levert alleen actuele dorpsnamen en activiteit.
+import { serverNow } from './clock.js';
 import { PLAYABLE, fmtDec, toLocalInput } from './calc.js';
 import { t, tribeLabel } from './i18n.js';
 import { FARM_LIMITS, farmCoords, farmKey, farmStats, parseFarmText, validFarmName } from './farms.js';
@@ -148,7 +149,7 @@ export function installFarms(x) {
     });
   };
   function example() {
-    const time = hours => toLocalInput(Date.now() - hours * 3600000, tz()).replace('T', ' ');
+    const time = hours => toLocalInput(serverNow() - hours * 3600000, tz()).replace('T', ' ');
     return `18|-6 860 1000 0 ${time(3)} win\n18|-6 0 1000 250 ${time(8)} loss\n25|-3`;
   }
   const sample = () => `<p class="small">${tr('format')}</p><pre dir="ltr" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(example())}</pre>`;

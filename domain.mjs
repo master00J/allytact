@@ -1,5 +1,5 @@
 import { isThreatText, samePlayer } from './public/threats.js';
-import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, ROUTE_EVERY, SUPPLY_KINDS, ARTEFACT_SIZES, ARTEFACT_EFFECTS, ARTEFACT_STATUS, SITTER_DUTIES, SITTER_DAYS, allowed, editable, visible } from './public/policy.js';
+import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, ROUTE_EVERY, SUPPLY_KINDS, ARTEFACT_SIZES, ARTEFACT_EFFECTS, ARTEFACT_STATUS, SITTER_DUTIES, SITTER_DAYS, CLAIM_TYPES, CLAIM_DAYS, CLAIM_MAX, claimOver, allowed, editable, visible } from './public/policy.js';
 import { FARM_LIMITS, validFarmName, validFarmRows } from './public/farms.js';
 import { provisionError } from './public/provision.js';
 
@@ -21,13 +21,16 @@ const fields = {
   announcements: 'title body pinned', tasks: 'title assignee due note repeat',
   defense: 'memberId vName x y arrival attacker ax ay kind waves need note status needUnits needCrop needDef vs',
   defense_resp: 'callId memberId fromName fx fy unit speed ts boots standard artefact exact troops sendAt eta sent units crop defInf defCav u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero',
+  // Een persoonlijke opdracht van de verdedigingsleider. to is wie antwoordt: het lid zelf of de ingestelde sitter.
+  orders: 'callId memberId to fromName fx fy unit speed ts sendAt eta units defInf defCav u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 note status reason',
   ops: 'name tx ty target landing kind note status',
   plans: 'name x y landing note players commitment',
   ops_part: 'opId memberId fromName fx fy unit speed ts boots standard artefact exact wave troops sent offset u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero',
   resreq: 'memberId vName x y reason deadline wood clay iron crop status provision',
   respledge: 'reqId memberId sent received wood clay iron crop fromName fx fy exact',
   diplo: 'tag name status since contact note aid review',
-  goals: 'title metric target current deadline', claims: 'x y type note for',
+  // Een plek voor een nieuw dorp. for is wie er kolonisten heen stuurt, leeg is een vrije tip. until is tot wanneer de claim geldt.
+  goals: 'title metric target current deadline', claims: 'x y type note for until sent eta fromName fx fy',
   marks: 'x y kind label', recruits: 'name uid x y status note owner followup',
   donations: 'goalId memberId amount',
   events: 'title start end note location closed', polls: 'title options deadline closed',
@@ -47,10 +50,10 @@ const fields = {
   // een sitter logt daar in met het eigen account.
   sitters: 'memberId start end duties note sitter placed status'
 };
-const numbers = new Set(('amount intro uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every').split(' '));
+const numbers = new Set(('until amount intro uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every').split(' '));
 const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active', 'personal', 'placed']);
 const structures = new Set(['villages', 'checklist', 'options', 'rows', 'provision', 'players', 'commitment', 'duties']);
-const parents = { defense_resp: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
+const parents = { defense_resp: ['defense', 'callId', 'gesloten'], orders: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
 const topics = ['tasks', 'announcements', 'events', 'polls'];
 const clean = (col, obj) => {
   requireThat(obj && typeof obj === 'object' && !Array.isArray(obj), 'Ongeldige invoer.');
@@ -104,6 +107,10 @@ export function applyOps(db, me, ops) {
       if (c === parent) for (const [k] of related(child, row => row[key] === id)) erase(child,k);
     }
     if (c === 'goals') for (const [k] of related('donations',r=>r.goalId===id)) erase('donations',k);
+    // Wie de hulp van een aanvaarde opdracht weer intrekt, heeft ze eigenlijk geweigerd. Dat hoort de leiding te zien.
+    if (c === 'defense_resp') for (const [k,row] of related('orders',r=>r.resp===id)) {
+      table('orders')[k] = { v: row.v+1, rev: ++draft.rev, data: {...row.data,status:'declined',upd:Date.now()} };
+    }
     if (c === 'supply') for (const [k] of related('supply_route',r=>r.supplyId===id)) erase('supply_route',k);
     if (topics.includes(c)) for (const [k] of related('responses', r => r.topic === c && r.targetId === id)) erase('responses', k);
     if (c === 'members') {
@@ -119,6 +126,7 @@ export function applyOps(db, me, ops) {
         table('plans')[k] = { data: {...row.data,players,departures}, v: row.v+1, rev: ++draft.rev };
       }
       for (const [k] of related('troops', r => r.memberId === id)) erase('troops',k);
+      for (const [k] of related('orders', r => [r.memberId,r.to].includes(id))) erase('orders',k);
       for (const [k] of related('claims', r => r.for === id)) erase('claims',k);
       for (const [k] of related('farms', r => r.by === id)) erase('farms',k);
       for (const [k,row] of related('sitters', r => [r.memberId,r.sitter].includes(id))) {
@@ -148,6 +156,16 @@ export function applyOps(db, me, ops) {
     const others = String(row.data.sitter || '').split(',').map(s => s.trim()).filter(s => s && s.toLowerCase() !== name.toLowerCase());
     table('members')[owner] = { v: row.v+1, rev: ++draft.rev, data: {...row.data,sitter:(on ? [...others.slice(-1),name] : others).join(', '),upd:Date.now()} };
   }
+  // Een aanvaarde opdracht wordt gewone hulp, met dezelfde troepen en looptijd. Pas dan telt ze mee.
+  function accept(order,call,now) {
+    const {fromName,fx,fy,unit,speed,ts,units,defInf,defCav} = order, sendAt = Math.max(order.sendAt,now), eta = sendAt+order.eta-order.sendAt;
+    conflict(eta <= call.arrival, 'Deze hulp komt niet meer op tijd aan.');
+    order.resp = newId();
+    table('defense_resp')[order.resp] = { v: 1, rev: ++draft.rev, data: {
+      by: me.id, at: now, callId: order.callId, memberId: order.memberId, ...(order.to !== order.memberId ? {via: order.to} : {}), fromName, fx, fy, unit, speed, ts, units, crop: 0, defInf, defCav,
+      ...Object.fromEntries(Array.from({length:10},(_,i) => ['u'+(i+1),order['u'+(i+1)]]).filter(([,n]) => n != null)), sendAt, eta, sent: false } };
+    log(draft,me.name,'defense_resp','toegevoegd',call.vName);
+  }
   function authorize(c,id,d,del,patch) {
     const keys = Object.keys(patch);
     if (me.dualId) permit(c !== 'members' && c !== 'farms' && !(c === 'intel' && patch.personal));
@@ -166,8 +184,13 @@ export function applyOps(db, me, ops) {
     // Ieder ander lid mag zich als sitter opgeven, en dat weer intrekken.
     if (c === 'sitters' && !del && keys.length === 1 && 'sitter' in patch && (patch.sitter ? patch.sitter === me.id : d.sitter === me.id)) return;
     if (c === 'respledge' && !del && keys.length === 1 && 'received' in patch && get('resreq',d.reqId)?.data.memberId === me.id) return;
-    if (c === 'claims' && d.for && d.for !== me.id && me.role !== 'leider') permit(false, 'Deze plek is al gereserveerd.');
-    if (c === 'claims' && (del && d.for === me.id || !del && !d.for && keys.length === 1 && patch.for === me.id)) return;
+    // Wie een opdracht kreeg, antwoordt zelf. Een sitter bevestigt ook het vertrek.
+    if (c === 'orders' && !del && d.to === me.id && keys.every(k => ['status','reason'].includes(k))) return;
+    if (c === 'defense_resp' && !del && d.via === me.id && keys.length === 1 && 'sent' in patch) return;
+    // Een vrije plek of een verlopen claim neemt een lid over voor zichzelf.
+    const takes = c === 'claims' && !del && patch.for === me.id && keys.every(k => ['for','until'].includes(k)) && (!d.for || claimOver(d,Date.now()));
+    if (c === 'claims' && d.for && d.for !== me.id && me.role !== 'leider' && !takes) permit(false, 'Deze plek is al gereserveerd.');
+    if (takes || c === 'claims' && del && d.for === me.id) return;
     if (c === 'defense' && d.memberId === me.id) return;
     if (c === 'respledge' && !del && keys.length === 1 && 'received' in patch && !get('resreq',d.reqId)?.data.memberId && get('resreq',d.reqId)?.data.by === me.id) return;
     permit(editable(c, me.role, me.id, d));
@@ -183,7 +206,7 @@ export function applyOps(db, me, ops) {
     const position = (x='x',y='y') => requireThat(coord(next[x]) && coord(next[y]), 'Vul geldige coördinaten in.');
     if ('memberId' in next || ['troops','defense','responses','resreq','donations','supply_route','sitters'].includes(c) || Object.hasOwn(parents,c)) {
       const owner = next.memberId || (d?.memberId ?? next.by);
-      permit(owner === me.id || RULES[c].manage.includes(me.role) || (d && ['respledge','sitters'].includes(c) && owner === d.memberId), 'Je mag alleen voor jezelf reageren.');
+      permit(owner === me.id || RULES[c].manage.includes(me.role) || (d && (['respledge','sitters','orders'].includes(c) || d.via === me.id) && owner === d.memberId), 'Je mag alleen voor jezelf reageren.');
       if (c !== 'defense') permit(owner === (d?.memberId || next.by) || (!d && RULES[c].manage.includes(me.role)));
       requireThat(person(owner), 'Kies een toegelaten lid.');
       next.memberId = owner;
@@ -284,6 +307,26 @@ export function applyOps(db, me, ops) {
       unique(r => r.x === next.x && r.y === next.y, 'Deze plek staat al op de kaart.');
       if (c === 'claims' && next.for) permit(next.for === me.id || me.role === 'leider' && person(next.for));
     }
+    if (c === 'claims') {
+      const now = Date.now(), taken = !!next.for && next.for !== d?.for;
+      requireThat(!next.type || CLAIM_TYPES.includes(next.type), 'Ongeldige invoer.');
+      requireThat(String(next.note ?? '').length <= 200, 'Ongeldige invoer.');
+      // Een ander lid begint opnieuw: de kolonisten van de vorige tellen niet meer.
+      if (taken) for (const k of ['sent','eta','fromName','fx','fy']) if (!(k in patch)) delete next[k];
+      if (!next.for) for (const k of ['until','sent','eta','fromName','fx','fy','takenAt','givenBy']) delete next[k];
+      else {
+        if (taken) {
+          next.takenAt = now;
+          // De leider claimt een plek voor iemand anders: dat lid krijgt daar bericht van.
+          if (next.for !== me.id) next.givenBy = me.id; else delete next.givenBy;
+          if (!('until' in patch)) next.until = now+CLAIM_DAYS*86400000;
+        }
+        if (taken || 'until' in patch) requireThat(date(next.until) && next.until > now && next.until <= now+(CLAIM_MAX+1)*86400000, 'Een claim geldt hoogstens 30 dagen.');
+        if (next.fx != null || next.fy != null) position('fx','fy');
+        if (!next.sent) delete next.eta;
+        else if (!d?.sent || taken || 'eta' in patch) requireThat(date(next.eta) && next.eta > now-86400000 && next.eta <= now+CLAIM_MAX*86400000, 'Vul de aankomst van je kolonisten in.');
+      }
+    }
     if (c === 'diplo') {
       text('tag',12);
       unique(r => r.tag.toLowerCase() === next.tag.toLowerCase(), 'Deze alliantie staat er al in.');
@@ -329,25 +372,57 @@ export function applyOps(db, me, ops) {
       const [parent,key,closed] = parents[c], p = get(parent,next[key])?.data;
       conflict(p && p.status !== closed, 'Dit onderdeel is al gesloten of verwijderd.');
       permit(!d || d[key] === next[key]);
+      // Troepen en grondstoffen vertrekken altijd uit een ander dorp dan het doel.
+      const elsewhere = (x,y) => {
+        if (next.fx == null || d && d.fx === next.fx && d.fy === next.fy) return;
+        requireThat(next.fx !== x || next.fy !== y, 'Kies een ander vertrekdorp. Vertrek en doel zijn nu hetzelfde dorp.');
+      };
       if (c !== 'respledge') {
         position('fx','fy');
+        elsewhere(...(c === 'ops_part' ? [p.tx,p.ty] : [p.x,p.y]));
         requireThat(next.speed > 0 && next.speed <= 10000, 'Controleer de snelheid.');
         requireThat(int(next.boots ?? 0,0,100) && int(next.standard ?? 0,0,100) && [1,1.5,2].includes(next.artefact ?? 1) && int(next.exact ?? 0,0,8640000), 'Ongeldige looptijd of bonus.');
         for (let i = 1; i <= 10; i++) requireThat(next['u' + i] == null || int(next['u' + i]), 'Vul de tien eenheden in als hele getallen.');
         requireThat(next.hero == null || int(next.hero, 0, 1), 'Controleer het aantal helden.');
         if (c === 'ops_part') requireThat(int(next.offset ?? 0,0,3600), 'Golfvertraging moet tussen 0 en 3600 seconden liggen.');
         else requireThat(date(next.sendAt) && date(next.eta) && next.eta >= next.sendAt && int(next.units ?? 0) && int(next.crop ?? 0) && int(next.defInf ?? 0) && int(next.defCav ?? 0), 'Controleer de hulp en de aankomst.');
+        // Pas bij het bevestigen staat het vertrek vast. De reistijd blijft gelijk, dus de aankomst schuift mee,
+        // ook als iemand het in Discord bevestigt.
+        if (c === 'defense_resp' && d && next.sent && !d.sent && !('sendAt' in patch)) {
+          next.sendAt = Date.now();
+          next.eta = next.sendAt + (d.eta - d.sendAt);
+        }
       } else {
         requireThat(int(next.exact ?? 0,0,8640000),'Controleer de reistijd.');
         if (next.fx!=null || next.fy!=null) position('fx','fy');
         if (next.sent && !d?.sent) next.sentAt=Date.now();
         if (!next.sent) delete next.sentAt;
         const recipient = p.memberId || p.by;
+        elsewhere(p.x, p.y);
         permit(recipient !== next.memberId || !!d);
         if (next.received !== d?.received && (next.received || d?.received)) permit(me.role === 'leider' || me.id === recipient);
         if (d?.received) permit(me.role === 'leider' || me.id === recipient);
         const others = related(c, r => r.reqId === next.reqId).filter(([k]) => k !== id);
         for (const k of res) conflict((next[k] || 0) + others.reduce((n,[,r]) => n + (r.data[k] || 0),0) <= (p[k] || 0), 'Er is al genoeg toegezegd. Bekijk de openstaande aantallen opnieuw.');
+      }
+    }
+    if (c === 'orders') {
+      const now = Date.now(), call = get('defense',next.callId).data;
+      if (!d) {
+        next.to ||= next.memberId;
+        next.status = 'open';
+        delete next.reason;
+        requireThat(next.units > 0 && String(next.note ?? '').length <= 300, 'Controleer de hulp en de aankomst.');
+        requireThat(next.sendAt > now && next.eta <= call.arrival, 'Deze hulp komt niet meer op tijd aan.');
+        permit(next.to === next.memberId || person(next.to) && related('sitters', s => s.memberId === next.memberId && s.sitter === next.to && s.placed && s.status === 'open' && s.start <= now && s.end > now).length,
+          'Een opdracht gaat naar het lid zelf of naar de ingestelde sitter.');
+        unique(r => r.callId === next.callId && r.status === 'open' && r.fx === next.fx && r.fy === next.fy, 'Dit dorp heeft al een open opdracht voor deze aanval.');
+      } else {
+        permit(d.to === me.id, 'Alleen wie de opdracht kreeg, kan antwoorden.');
+        conflict(d.status === 'open', 'Deze opdracht is al beantwoord.');
+        requireThat(['accepted','declined'].includes(next.status) && String(next.reason ?? '').length <= 200, 'Ongeldige invoer.');
+        next.answered = now;
+        if (next.status === 'accepted') accept(next,call,now);
       }
     }
     if (c === 'heroes') {
@@ -522,7 +597,7 @@ export function applyOps(db, me, ops) {
     }
     const row = next || d;
     const action = del ? 'verwijderd' : !d ? 'toegevoegd' : c === 'members' && d.approved !== row.approved ? (row.approved ? 'toegelaten' : 'gepauzeerd') : c === 'members' && d.role !== row.role ? 'rol → ' + ROLES[row.role] : 'bijgewerkt';
-    if (!row.personal) log(draft,me.name,c,action,row.title || row.name || row.tag || row.vName || (c === 'messages' ? row.channel : c === 'sitters' ? get('members',row.memberId)?.data.name : ''));
+    if (!row.personal) log(draft,me.name,c,action,row.title || row.name || row.tag || row.vName || (c === 'messages' ? row.channel : c === 'sitters' ? get('members',row.memberId)?.data.name : c === 'claims' ? row.x+'|'+row.y : ''));
   }
   Object.assign(db,draft);
   return { rev: db.rev, results };
@@ -553,7 +628,7 @@ export function renewTasks(db,now=Date.now()) {
 // zodat een actieve alliantie de werkruimte niet volschrijft. Oude verwijdermarkeringen
 // gaan ook weg; een apparaat dat langer stillag, laadt daarna alles opnieuw.
 // Herhaaltaken, aankondigingen, troepen, diplomatie, doelen en bijdragen blijven staan.
-export const KEEP = { defense: 7, ops: 14, resreq: 14, tasks: 30, events: 30, polls: 30, intel: 45, supply: 14, sitters: 14, chat: 500, tombstones: 30 };
+export const KEEP = { defense: 7, ops: 14, resreq: 14, tasks: 30, events: 30, polls: 30, intel: 45, supply: 14, sitters: 14, claims: 14, chat: 500, tombstones: 30 };
 const DAY = 86400000;
 export function housekeep(db, now = Date.now()) {
   if (now - (db.housekeptAt || 0) < 3600000) return false;
@@ -573,6 +648,7 @@ export function housekeep(db, now = Date.now()) {
     if (topics.includes(c)) for (const [k, r] of live('responses')) if (r.data.topic === c && r.data.targetId === id) erase('responses', k);
     erase(c, id);
   };
+  for (const [id, r] of live('orders')) if (before(r.data.eta, KEEP.defense)) erase('orders', id);
   for (const [id, r] of live('defense')) if (before(r.data.arrival, KEEP.defense)) drop('defense', id, 'defense_resp', 'callId');
   for (const [id, r] of live('ops')) if (before(r.data.landing, KEEP.ops)) drop('ops', id, 'ops_part', 'opId');
   for (const [id, r] of live('plans')) if (before(r.data.landing, KEEP.ops)) drop('plans', id);
@@ -582,6 +658,8 @@ export function housekeep(db, now = Date.now()) {
   for (const c of ['intel', 'heroes']) for (const [id, r] of live(c)) if (before(r.data.seen, KEEP.intel)) drop(c, id);
   for (const [id, r] of live('supply')) if (r.data.status === 'gestopt' && before(r.data.upd || r.data.at, KEEP.supply)) drop('supply', id, 'supply_route', 'supplyId');
   for (const [id, r] of live('sitters')) if (before(r.data.status === 'gesloten' ? r.data.upd || r.data.at : r.data.end, KEEP.sitters)) drop('sitters', id);
+  // Vrije tips blijven staan. Een claim verdwijnt een tijd na de aankomst of nadat hij verliep.
+  for (const [id, r] of live('claims')) if (r.data.for && before(r.data.sent ? r.data.eta : r.data.until, KEEP.claims)) drop('claims', id);
   for (const [id, r] of live('events')) if (before(r.data.end || r.data.start, KEEP.events)) drop('events', id);
   for (const [id, r] of live('polls')) if (before(r.data.deadline || (r.data.closed ? r.data.upd || r.data.at : 0), KEEP.polls)) drop('polls', id);
   const channels = {};

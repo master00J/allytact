@@ -1,4 +1,5 @@
 // Dezelfde invoercontrole in de browser en bij het opslaan. Geen spel- of DOM-afhankelijkheden.
+import { serverNow } from './clock.js';
 import { ROUTE_EVERY } from './policy.js';
 
 export const HOUR = 3600000;
@@ -21,7 +22,7 @@ function loadError(row, at, seen) {
   return null;
 }
 
-export function provisionError(p, now = Date.now()) {
+export function provisionError(p, now = serverNow()) {
   if (!fields(p, ['at', 'stock', 'max', 'net', 'buffer', 'incoming'])) return 'format';
   if (!whole(p.at, Math.max(1, now - WINDOW), now)) return 'time';
   if (!whole(p.max, 1) || !whole(p.stock, 0, p.max) || !whole(p.net, -1e9) || !whole(p.buffer, 0, p.max)) return 'amounts';
@@ -132,6 +133,21 @@ export function forecast(p, now, end, deadline = null) {
     shortage: shortage / HOUR, overflow: overflow / HOUR,
     pastShortage: pastShortage / HOUR, pastOverflow: pastOverflow / HOUR
   };
+}
+
+// Per dorp de nieuwste bruikbare meting: hoeveel graan er nu ligt en wanneer het op is. Voor de verdediging en het
+// oorlogsscherm. Een meting van meer dan twee uur oud telt als onzeker, een week oud telt niet meer.
+export function cropStates(rows, now = serverNow()) {
+  const out = new Map();
+  for (const r of rows) {
+    const p = r.provision;
+    if (!p || r.x == null || r.y == null || ['gestopt', 'klaar'].includes(r.status) || now < p.at || now - p.at > WINDOW) continue;
+    const key = r.x + '|' + r.y;
+    if (out.get(key)?.at >= p.at) continue;
+    const { present, emptyAt } = forecast(p, now, now + 24 * HOUR);
+    out.set(key, { r, x: r.x, y: r.y, at: p.at, present, net: p.net, max: p.max, emptyAt, old: now - p.at > 2 * HOUR });
+  }
+  return out;
 }
 
 // Alleen de eerste rit van een ingestelde aankomstroute heeft een opgegeven tijd.

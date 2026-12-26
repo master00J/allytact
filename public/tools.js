@@ -1,6 +1,7 @@
 // Rekenhulp voor Travian Legends: bouwkosten, graanplanner, cultuurpunten en tegenaanvallen.
 // Speldata voor gewone Legends-werelden (bouwkosten en productie zoals in de openbare
 // rekenmodellen van kirilloid/travian). Rekent alleen; de weergave staat in toolsview.js.
+import { serverNow } from './clock.js';
 import { travelSec } from './calc.js';
 
 const round5 = n => 5 * Math.round(n / 5);
@@ -85,7 +86,7 @@ export function cpNeeded(villages, speed = 1) {
   return { cp: 100 * Math.round(1600 / v * n ** 2.3 / 100), exact: v === 3 };
 }
 // Wanneer de volgende dorpen kunnen, bij de huidige cultuurpunten en productie per dag.
-export function cpPlan({ villages = 1, current = 0, perDay = 0, speed = 1, count = 5, now = Date.now() } = {}) {
+export function cpPlan({ villages = 1, current = 0, perDay = 0, speed = 1, count = 5, now = serverNow() } = {}) {
   const rows = [];
   for (let k = 0; k < count; k++) {
     const { cp, exact } = cpNeeded(villages + k, speed);
@@ -132,7 +133,7 @@ export function cropPlan({ fields = [], mill = 0, bakery = 0, oasis = 0, speed =
 
 // Tegenaanval: het leger van de aanvaller is thuis zodra het even lang terugloopt als het heen liep.
 // Laat de eigen troepen vlak daarna landen. enemySec: looptijd van de aanvaller in seconden.
-export function counterPlan({ landing, enemySec, trips = [], offset = 1, now = Date.now() }) {
+export function counterPlan({ landing, enemySec, trips = [], offset = 1, now = serverNow() }) {
   if (!(landing > 0) || !(enemySec > 0)) return null;
   const home = landing + enemySec * 1000, hit = home + offset * 1000;
   return {

@@ -1,3 +1,4 @@
+import { serverNow } from './clock.js';
 import * as C from './calc.js';
 import { installDiscord } from './discord.js';
 import { installAutomation } from './automation.js';
@@ -8,7 +9,7 @@ import { t, tn, unitLabel, tribeLabel, roleLabel, getLang } from './i18n.js';
 import { slash } from './discord-options.js';
 
 export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,unitName:storedUnit,troopText,
-  firstRows,add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm,copyText}) {
+  firstRows,add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm,copyText,helpFor,targetLabel,booked}) {
   const button = (action, label, cls='', id='', data='') => `<button type="button" class="btn ${cls}" data-act="${action}" data-id="${esc(id)}" ${data}>${label}</button>`;
   const empty = (title,sub='') => `<div class="empty"><b>${esc(title)}</b>${esc(sub)}</div>`;
   const head = (title, sub, actions='') => `<div class="head"><h1>${esc(title)}</h1>${actions}<p>${esc(sub)}</p></div>`;
@@ -121,6 +122,17 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
       <span class="symbol">${icon(i.ic)}</span><span><b>${esc(i.title)}</b><small>${esc(i.sub)}</small></span>
       <span class="queue-time">${i.t ? cd(i.t,i.past) : ''}<small>${esc(i.small)}</small></span></a>`;
   }
+  // Twee kolommen zonder gaten: elk paneel komt in de kolom die nu het kortst is. Op een telefoon telt alleen de volgorde.
+  function columns(panels) {
+    const cols = [[], []], size = [0, 0];
+    panels.filter(Boolean).forEach((html, i) => {
+      const seen = html.split('<details data-key="more-actions"')[0], rows = seen.match(/class="(?:queue-item|report-row|goal|post)\b/g)?.length || 0;
+      const c = i && size[1] < size[0] ? 1 : 0;
+      cols[c].push(html.replace('<div class="panel', `<div style="order:${i}" class="panel`));
+      size[c] += 80 + (html.includes('mini-map') ? 290 : Math.max(1, rows) * (seen.includes('class="report-row') ? 48 : 70));
+    });
+    return `<div class="home-grid">${cols.map(c => `<div class="home-col">${c.join('')}</div>`).join('')}</div>`;
+  }
   V.overzicht = () => {
     const s = settings(), ms = members(), pop = ms.reduce((n,m) => n+m.pop,0), vills = ms.reduce((n,m) => n+m.vills.length,0);
     const feed = feedItems();
@@ -128,49 +140,52 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     const flags = auto.followUp();
     if (flags.length) feed.push({ic:'rapport',href:'#wereld/dagrapport',title:t('dash.dailyFlags',{n:flags.length}),sub:flags.map(f=>f.title).join(' · '),small:t('dash.review')});
     const unreadPosts = unread();
-    for (const e of list('events').filter(e => !e.closed && e.start > Date.now() && !mine('events',e))) {
+    for (const e of list('events').filter(e => !e.closed && e.start > serverNow() && !mine('events',e))) {
       feed.push({ic:'agenda',t:e.start,href:'#agenda',title:e.title,sub:t('dash.rsvp'),small:when(e.start)});
     }
     for (const p of list('polls').filter(p => !pollClosed(p) && !mine('polls',p))) feed.push({ic:'overleg',href:'#overleg',title:p.title,sub:t('dash.castVote'),small:t('dash.vote')});
     if (unreadPosts.length) feed.push({ic:'prikbord',href:'#prikbord',title:unreadPosts[0].title,sub:t('dash.newAnn'),small:t('dash.toRead')});
-    for (const d of list('defense_resp').filter(d => (d.memberId || d.by) === S.me && !d.sent && openDefense().some(o => o.id === d.callId))) feed.push({ic:'verdediging',href:'#verdediging',t:d.sendAt,title:t('dash.sendHelp'),sub:troopText(d) || storedUnit(d.unit, d.memberId || d.by),small:when(d.sendAt)});
+    for (const d of list('defense_resp').filter(d => [d.memberId || d.by, d.via].includes(S.me) && !d.sent && openDefense().some(o => o.id === d.callId))) feed.push({ic:'verdediging',href:'#verdediging/'+d.callId,t:d.sendAt,title:t('dash.sendHelp'),sub:troopText(d) || storedUnit(d.unit, d.memberId || d.by),small:when(d.sendAt)});
     for (const p of list('respledge').filter(p => (p.memberId || p.by) === S.me && !p.sent && !p.received && openReqs().some(r => r.id === p.reqId))) feed.push({ic:'grondstoffen',href:'#grondstoffen',title:t('dash.sendRes'),sub:t('dash.openPledge'),small:t('game.market')});
-    feed.push(...shared.sitters?.feed() || []);
+    feed.push(...shared.sitters?.feed() || [], ...shared.settle?.feed() || []);
     feed.sort((a,b) => Number(!!b.cls)-Number(!!a.cls) || (a.t || Infinity)-(b.t || Infinity));
     const metric = (key,ic,label,value,small='') => `<a href="#${key}"><span class="symbol">${icon(ic)}</span><span><small>${label}</small><b>${value}</b> ${small}</span></a>`;
     const cap = C.embassyCapacity(s.embassy);
-    const online = ms.filter(m => Date.now()-m.lastSeen < 600000).length;
+    const online = ms.filter(m => serverNow()-m.lastSeen < 600000).length;
     const lead = role() === 'leider';
-    const next = timeline().filter(i => i.time > Date.now()).slice(0,4);
-    const staleN = COMMAND.includes(role()) ? list('troops').filter(r => Date.now() - (r.upd || r.at) > 48 * 3600000).length : 0;
+    const next = timeline().filter(i => i.time > serverNow()).slice(0,4);
+    const face = shared.roles.face();
+    // De leider en de verdedigingsleider zien oude opgaven al in hun eigen paneel.
+    const staleN = face === 'aanvalsleider' ? list('troops').filter(r => serverNow() - (r.upd || r.at) > 48 * 3600000).length : 0;
     return `<section class="band home"><div class="wrap">
       <div class="panorama">
         <div class="eyebrow">${esc(s.tag || t('common.alliance'))} <span>◆</span> ${esc(S.world?.source || S.gameHost || t('dash.local'))}</div>
         <h1>${esc(s.name)}</h1>
         <p>${t('dash.activeLine',{online,total:ms.length,members:tn(ms.length,'dash.memberWord','dash.membersWord'),tasks:myTasks().length,taskWord:tn(myTasks().length,'dash.taskWord','dash.tasksWord')})}</p>
-        <div class="row">${button('def-new',icon('verdediging')+t('dash.reportAttack'),'alarm')}${button('quick',icon('plus')+t('dash.quickAdd'),'glass')}</div>
+        <div class="row">${button('def-new',icon('verdediging')+t('dash.reportAttack'),'alarm')}${button('quick',icon('plus')+t('dash.quickAdd'),'glass')}${shared.roles.picker()}</div>
       </div>
         <div class="scoreline">${metric('leden','leden',t('dash.scoreMembers'),ms.length,cap?'/ '+cap:'')}${metric('kaart','dorpen',t('dash.scoreVillages'),vills)}${metric('doelen','doelen',t('dash.scorePop'),pop?N(pop):'–')}${metric('verdediging','verdediging',t('dash.scoreCalls'),openDefense().length)}${metric('aanvallen','aanvallen',t('dash.scoreOps'),openOps().length)}</div>
+      ${shared.orders?.mine() || ''}
       ${shared.link?.card() || shared.start?.card() || ''}
       ${!meInfo().vills.length && !shared.link?.missing() || lead && ms.length === 1 ? `<div class="panel first-steps"><div><b>${t('dash.firstTitle')}</b><p class="muted small">${!meInfo().vills.length && !shared.link?.missing() ? t('dash.firstVillages') : t('dash.firstMembers')}</p></div><div class="row">${button('profile',t('dash.profile'),'small')}${lead ? (S.idx ? button('import-roster',t('mem.import'),'small') : '') + button('invite',t('invite.title'),'small primary') + (CLOUD && !CLOUD.discord ? '' : '<a href="#discord" class="btn small">Discord</a>') : ''}</div></div>` : ''}
       ${staleN ? `<div class="panel first-steps"><div><b>${t('troops.stale')}</b><p class="muted small">${t('dash.staleLine', { n: staleN })}</p></div><div class="row">${link('troepen', t('nav.troops'))}${link('kaart', t('dash.openMap'))}</div></div>` : ''}
-      <div class="home-grid">
-        <div class="panel queue">${section(t('dash.now')+' <span class="counter">'+feed.length+'</span>',link('agenda',t('nav.agenda')))}
+      ${columns([`<div class="panel queue">${section(t('dash.now')+' <span class="counter">'+feed.length+'</span>',link('agenda',t('nav.agenda')))}
           ${feed.length ? feed.slice(0,5).map(dashboardItem).join('') : empty(t('dash.quiet'),t('dash.quietSub'))}
           ${feed.length > 5 ? `<details data-key="more-actions"><summary>${t('dash.moreActions',{n:feed.length-5})}</summary>${feed.slice(5).map(dashboardItem).join('')}</details>` : ''}
-        </div>
-        <div class="panel mini-map">${section(t('dash.map'),link('kaart',t('dash.openMap')))}${mapBox('mini')}
+        </div>`,
+        ...shared.roles.panels(),
+        `<div class="panel mini-map">${section(t('dash.map'),link('kaart',t('dash.openMap')))}${mapBox('mini')}
           <div class="legend"><span>${t('map.own')}</span><span>${t('map.allyShort')}</span><span>${t('map.enemyShort')}</span></div>
-        </div>
-        <div class="panel">${section(t('nav.board'),link('prikbord',t('dash.viewAll')))}${posts().length ? posts().slice(0,2).map(a => post(a,true)).join('') : canCreate('announcements') ? button('ann-new',t('dash.firstAnn'),'small') : empty(t('dash.noPosts'))}</div>
-        <div class="panel">${section(t('dash.planning'),link('agenda',t('nav.agenda')))}${next.map(i => dashboardItem({ic:i.section,href:'#'+(i.to || i.section),title:i.title,sub:i.detail,small:when(i.time)})).join('') || empty(t('dash.noEvents'), t('dash.noEventsSub'))}</div>
-        <div class="panel">${section(t('dash.goals'),link('doelen',t('dash.allGoals')))}${goalsHTML(true)}</div>
-        <div class="panel">${section(s.founded?t('dash.founded'):t('dash.founding'),link('doelen',t('dash.allSteps')))}${stepsHTML(true)}</div>
-      </div>
+        </div>`,
+        `<div class="panel">${section(t('nav.board'),link('prikbord',t('dash.viewAll')))}${posts().length ? posts().slice(0,2).map(a => post(a,true)).join('') : canCreate('announcements') ? button('ann-new',t('dash.firstAnn'),'small') : empty(t('dash.noPosts'))}</div>`,
+        // Een lid heeft de eigen planning al in een paneel.
+        face === 'lid' ? '' : `<div class="panel">${section(t('dash.planning'),link('agenda',t('nav.agenda')))}${next.map(i => dashboardItem({ic:i.section,href:'#'+(i.to || i.section),title:i.title,sub:i.detail,small:when(i.time)})).join('') || empty(t('dash.noEvents'), t('dash.noEventsSub'))}</div>`,
+        `<div class="panel">${section(t('dash.goals'),link('doelen',t('dash.allGoals')))}${goalsHTML(true)}</div>`,
+        ['leider','diplomaat'].includes(role()) ? `<div class="panel">${section(s.founded?t('dash.founded'):t('dash.founding'),link('doelen',t('dash.allSteps')))}${stepsHTML(true)}</div>` : ''])}
     </div></section>`;
   };
   A.quick = () => {
-    const actions = [['paste-all',t('pa.button')],['req-new',t('quick.req')],['sit-new',t('sit.ask')],['troop-new',t('quick.troops')],['event-new',t('quick.event'),'events'],['task-new',t('quick.task'),'tasks'],['ann-new',t('quick.ann'),'announcements'],['op-new',t('quick.op'),'ops'],['poll-new',t('quick.poll'),'polls'],['recruit-new',t('quick.recruit')]];
+    const actions = [['paste-all',t('pa.button')],['req-new',t('quick.req')],['settle-new',t('nv.claim')],['sit-new',t('sit.ask')],['troop-new',t('quick.troops')],['event-new',t('quick.event'),'events'],['task-new',t('quick.task'),'tasks'],['ann-new',t('quick.ann'),'announcements'],['op-new',t('quick.op'),'ops'],['poll-new',t('quick.poll'),'polls'],['recruit-new',t('quick.recruit')]];
     openForm({title:t('dash.quickAdd'),submit:'',body:`<div class="quick">${actions.filter(([, ,c]) => !c || canCreate(c)).map(([a,l]) => button(a,icon('plus')+l)).join('')}</div>`});
   };
   A.rotate = async () => {
@@ -209,11 +224,11 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     };
     const byDate = date => C.fromLocalInput(date+'T23:59:59',tz());
     for (const e of list('events')) put('agenda',e.id,e.start,e.title,e.location || t('agenda.allyEvent'),mine('events',e)?.choice !== 'no',{event:e,end:e.end});
-    for (const d of openDefense()) put('verdediging',d.id,d.arrival,t('agenda.attackOn',{name:d.vName || t('common.village')}),mname(d.memberId)+' · '+xy(d.x,d.y),d.memberId===S.me);
+    for (const d of openDefense()) put('verdediging',d.id,d.arrival,t('agenda.attackOn',{name:d.vName || t('common.village')}),mname(d.memberId)+' · '+xy(d.x,d.y),d.memberId===S.me,{to:'verdediging/'+d.id});
     const defenseById=new Map(openDefense().map(d=>[d.id,d]));
     for (const r of list('defense_resp')) {
       const d = defenseById.get(r.callId);
-      if (d && (r.memberId || r.by)===S.me && !r.sent) put('verdediging','hulp-'+r.id,r.sendAt,t('agenda.sendHelp'),mname(d.memberId)+' · '+xy(d.x,d.y),true);
+      if (d && [r.memberId || r.by, r.via].includes(S.me) && !r.sent) put('verdediging','hulp-'+r.id,r.sendAt,t('agenda.sendHelp'),mname(d.memberId)+' · '+xy(d.x,d.y),true,{to:'verdediging/'+d.id});
     }
     for (const o of openOps()) {
       const waves = list('ops_part').filter(p => p.memberId===S.me && p.opId===o.id);
@@ -241,13 +256,14 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     for (const r of list('recruits')) if (r.followup && !['ja','nee'].includes(r.status)) put('leden',r.id,byDate(r.followup),t('agenda.contact',{name:r.name}),t('agenda.recruit'),(r.owner || r.by)===S.me,{to:'leden/werving'});
     // Alleen voor wie weg is en voor de sitter: van dan tot dan.
     for (const r of shared.sitters?.live() || []) if ([r.memberId,r.sitter].includes(S.me)) put('leden','sitter-'+r.id,r.start,t(r.memberId===S.me?'sit.agenda':'sit.feedSit',{name:mname(r.memberId)}),r.sitter?mname(r.sitter):t('sit.none'),true,{end:r.end,to:'leden/sitters'});
+    for (const c of list('claims')) if (c.for === S.me && c.sent) put('kaart','kolonisten-'+c.id,c.eta,t('nv.agenda'),xy(c.x,c.y),true,{to:'kaart/dorpen'});
     for (const g of list('goals')) if (g.deadline) put('doelen',g.id,byDate(g.deadline),g.title,t('agenda.growthGoal'),role()==='leider');
     return items.sort((a,b) => a.time-b.time);
   }
   function agendaSelection() {
     const mode = S.agendaFilter || 'all';
     return timeline().filter(i => {
-      const past = (i.end || i.time) < Date.now();
+      const past = (i.end || i.time) < serverNow();
       if (mode === 'past') return past;
       if (past) return false;
       if (mode === 'mine') return i.personal;
@@ -258,7 +274,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
   function eventActions(e) {
     const selected = mine('events',e)?.choice;
     const rs = responses('events',e);
-    const open = !e.closed && (e.end || e.start) > Date.now();
+    const open = !e.closed && (e.end || e.start) > serverNow();
     return `<div class="event-actions">${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}
       <div class="row">${Object.entries(BALLOT).map(([k]) => {
         const people = rs.filter(r => r.choice === k);
@@ -296,7 +312,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
       async onSubmit(fd) {
         const data = {title:fd.title.trim(),location:fd.location,note:fd.note,start:C.fromLocalInput(fd.start,tz()),end:fd.end?C.fromLocalInput(fd.end,tz()):null};
         if (!data.title || !Number.isFinite(data.start)) throw new Error(t('err.eventTitle'));
-        if ((data.end || data.start) < Date.now()) throw new Error(t('err.eventPast'));
+        if ((data.end || data.start) < serverNow()) throw new Error(t('err.eventPast'));
         if (e) await patch('events',e,data,true); else await add('events',data,null,true);
         S.agendaFilter='all'; location.hash='agenda'; render();
       }});
@@ -336,7 +352,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     }
     log.scrollTop = near ? log.scrollHeight : before;
   }
-  const pollClosed = p => p.closed || (p.deadline && p.deadline <= Date.now());
+  const pollClosed = p => p.closed || (p.deadline && p.deadline <= serverNow());
   function poll(p) {
     const rs = responses('polls',p), selected = mine('polls',p)?.choice;
     const closed = pollClosed(p);
@@ -348,7 +364,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
           <span>${selected===k?'✓ ':''}${esc(k)}</span><b>${votes.length} · ${pct}%</b></button>${votes.length ? `<p class="small muted">${votes.map(v => esc(mname(v.by))).join(', ')}</p>` : ''}`;
       }).join('')}
       ${breakdown('polls',p)}
-      ${canEdit('polls',p) ? `<div class="row">${!p.deadline || p.deadline>Date.now() ? button('poll-close',p.closed?t('chat.reopen'):t('chat.closePoll'),'small quiet',p.id) : ''}${button('poll-del',t('action.delete'),'small quiet',p.id)}</div>` : ''}
+      ${canEdit('polls',p) ? `<div class="row">${!p.deadline || p.deadline>serverNow() ? button('poll-close',p.closed?t('chat.reopen'):t('chat.closePoll'),'small quiet',p.id) : ''}${button('poll-del',t('action.delete'),'small quiet',p.id)}</div>` : ''}
     </article>`;
   }
   const pollsHTML = () => list('polls').sort(recent).map(poll).join('') || empty(t('chat.noPolls'));
@@ -384,7 +400,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     body:input('title',t('chat.question'))+fld('f-options',t('chat.options'),`<textarea id="f-options" name="options" rows="4" placeholder="${t('chat.optionsPh')}"></textarea>`,t('chat.optionsHint'))+dateTime('deadline',t('chat.deadline')),
     async onSubmit(fd) {
       const deadline = fd.deadline ? C.fromLocalInput(fd.deadline,tz()) : null;
-      if (fd.deadline && !(deadline>Date.now())) throw new Error(t('err.pollFuture'));
+      if (fd.deadline && !(deadline>serverNow())) throw new Error(t('err.pollFuture'));
       const options = fd.options.split('\n').map(s => s.trim()).filter(Boolean);
       await add('polls',{title:fd.title.trim(),options,deadline},null,true);
       location.hash='overleg';
@@ -399,7 +415,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
   const commander = () => COMMAND.includes(role());
   const reports = () => list('troops').sort((a,b) => mname(a.memberId).localeCompare(mname(b.memberId)) || (b.upd || b.at)-(a.upd || a.at));
   const ready = r => r.available && doc('members',r.memberId)?.status==='actief' && !stale(r);
-  const stale = r => Date.now() - (r.upd || r.at) > 48*3600000;
+  const stale = r => serverNow() - (r.upd || r.at) > 48*3600000;
   const reportStatus = r => stale(r) ? t('troops.stale') : ready(r) ? t('troops.ready') : t('troops.busy');
   const reg = (r,k) => Number(r[k]) || 0;
   const numeric = (k,l,value) => fld('f-'+k,l,`<input type="number" id="f-${k}" inputmode="numeric" name="${k}" min="0" max="1000000000" step="1" value="${Number(value) || 0}">`);
@@ -664,7 +680,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     for (const row of $$('tr[data-act="member"]')) {
       const m = people.find(m => m.id===row.dataset.id);
       if (!m) continue;
-      const match = filter==='all' || filter==='managed' && m.managed || filter===m.role || filter==='away' && m.status!=='actief' || filter==='inactive' && Date.now()-m.lastSeen>48*3600000 || filter==='unlinked' && !m.vills.length;
+      const match = filter==='all' || filter==='managed' && m.managed || filter===m.role || filter==='away' && m.status!=='actief' || filter==='inactive' && serverNow()-m.lastSeen>48*3600000 || filter==='unlinked' && !m.vills.length;
       const text = [m.name,...m.vills.map(v => v.name+' '+xy(v.x,v.y))].join(' ').toLowerCase();
       row.hidden = !match || !text.includes(q);
       if (!row.hidden) count++;
@@ -701,8 +717,8 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     if (log) log.scrollTop=log.scrollHeight;
   }
   const auto = installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role,me,isLead,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,
-    add,write,openForm,fld,opt,toast,render,openDefense,openOps,openReqs,partTimes,myTasks,pending,button,head,section,empty,link,timeline,ready,names,canEdit,remove,eligible,completed});
+    add,write,openForm,fld,opt,toast,render,openDefense,openOps,openReqs,partTimes,myTasks,pending,button,head,section,empty,link,timeline,ready,names,canEdit,remove,eligible,completed,helpFor,targetLabel,booked,ownOrders:() => shared.orders?.toMe() || []});
   // link komt er later bij, zie installAccountLink.
-  const shared = {discord:discordPage || null,joinDiscord:token => discordPage && discordPage.join(token),completed,unread,newMessages,refreshChat,mounted,memberTools,...auto};
+  const shared = {kit:{button,head,section,empty,link,timeline},discord:discordPage || null,joinDiscord:token => discordPage && discordPage.join(token),completed,unread,newMessages,refreshChat,mounted,memberTools,...auto};
   return shared;
 }

@@ -172,7 +172,7 @@ Direct na het koppelen vraagt de bot in Discord welke rol de leiding heeft en wi
 | | Sitters | De bot |
 | Oorlog | Verdediging, Operaties | De bot |
 | | Oorlogschat, Commandokamer (spraak) | De leden |
-| Economie | Grondstoffen, Groepstaken, Alliantiebonussen | De bot |
+| Economie | Grondstoffen, Nieuwe dorpen, Groepstaken, Alliantiebonussen | De bot |
 | Leiding | Leidingoverleg, Diplomatie | De leiding |
 | | Aanmeldingen | De bot |
 
@@ -216,6 +216,7 @@ Zodra een lid zijn Discord-account koppelt, krijgt het op de server zijn Travian
 
 - **Aanval melden.** Een lid klikt op de knop bij Verdediging of Start hier, of gebruikt `/alliantie oproep` zonder opties, en plakt zijn verzamelplaats. De bot leest aankomst, aanvaller en golven met dezelfde regels als het plakvenster op de website en maakt per aanval een oproep. Wat er al stond, komt er niet dubbel in. Een lid meldt alleen eigen dorpen; de leider en verdedigingsleider ook die van anderen. De geplakte tekst wordt niet bewaard. Discord staat 4000 tekens per veld toe, dus bij een lange pagina kopieert het lid alleen de aankomende troepen.
 - **Gericht oproepen.** Wie privéberichten aanzette en nog op tijd kan zijn, krijgt een bericht met de uiterste vertrektijd en een knop naar de verzamelplaats. Een troepenopgave van de laatste 48 uur gaat voor; anders rekent de bot met de traagste verdediger van het volk vanaf het dichtstbijzijnde dorp. Hoogstens twaalf leden per oproep en vijf berichten per lid per uur. De eigenaar van het dorp, afwezige leden en wie al hulp toezegde, krijgen niets. De leider zet dit uit via **Kanalen instellen**. De regels staan in `discord/callout.mjs`.
+- **Persoonlijke opdrachten.** Een opdracht uit de verdedigingsverdeler gaat als privébericht naar het lid of de ingestelde sitter, nooit naar een kanaal. **Ik stuur dit** noteert de hulp en geeft een knop om het vertrek te bevestigen. Wie de opdracht gaf, krijgt bericht als iemand niet kan of niet antwoordt. Alleen leden die privéberichten aanzetten krijgen zo’n bericht; anderen zien de opdracht op hun startscherm.
 - **Leden toelaten.** Een nieuwe aanmelding komt in het kanaal Aanmeldingen en als privébericht bij een leider die dat aanzette, met wat de dagkaart over die naam weet. Alleen de leider kan **Toelaten** of **Weigeren** gebruiken, en weigeren vraagt om een bevestiging. Iedereen kan zich met elke naam aanmelden, dus vraag het na in Travian. Zonder kanaal of privébericht staan de aanmeldingen ook onder `/alliantie overzicht`.
 
 ### Een sitter aanvragen
@@ -227,6 +228,17 @@ Een lid dat weg is, klikt op **Sitter aanvragen** in het kanaal Sitters of Start
 3. Haakt de sitter af, dan staat de aanvraag weer open. Heeft iemand zes uur voor vertrek nog niemand, of is de sitter nog niet ingesteld, dan volgt één herinnering.
 
 De tool vraagt nooit om een wachtwoord en stelt zelf niets in bij Travian. Een sitter logt in met het eigen account; zie de [uitleg van Travian](https://support.travian.com/en/articles/14-sitters-and-duals). Een lid heeft één open aanvraag van hoogstens 60 dagen, en niemand kan een ander als sitter opgeven. Afgelopen aanvragen verdwijnen na 14 dagen. De regels staan in `domain.mjs` en `discord/sitter.mjs`, de teksten in `discord/text-sitters.mjs`. Een server die de bot al had, krijgt het kanaal via **Discord → Kanalen toevoegen**; tot dan werken de knop in Start hier en de website.
+
+### Een plek voor een nieuw dorp claimen
+
+Een lid klikt op **Dorp claimen** in het kanaal Nieuwe dorpen of Start hier, of doet het op de website bij **Kaart → Nieuwe dorpen**. Het vult de coördinaten in, het soort vallei, hoelang de claim geldt en of de plek voor zichzelf is of een tip voor een ander.
+
+1. De plek komt in het kanaal Nieuwe dorpen. Niemand anders kan een lopende claim overnemen; de leider kan hem wel vrijgeven of op de website aan een ander lid geven. Dat lid krijgt daar bericht van.
+2. Zijn de kolonisten weg, dan klikt het lid op **Kolonisten vertrokken**. Allytact schat de aankomst met de looptijd van het volk, of neemt de tijd over die het lid invult.
+3. De dagkaart sluit de claim af zodra het dorp er staat. Staat er een andere speler, dan krijgt het lid bericht dat de plek bezet is.
+4. Een dag voor de claim verloopt volgt één herinnering. Daarna, of twee dagen na de aankomst zonder nieuw dorp, mag een ander lid de plek overnemen.
+
+Een claim is een afspraak binnen de alliantie: hij houdt geen andere spelers tegen, en de dagkaart loopt hoogstens een dag achter. Privéberichten gaan alleen naar leden die ze aanzetten. Afgelopen claims verdwijnen na 14 dagen, vrije tips blijven staan. De regels staan in `domain.mjs`, `public/settle.js` en `discord/settle.mjs`, de teksten in `public/locales-settle.js` en `discord/text-settle.mjs`. Een server die de bot al had, krijgt het kanaal via **Discord → Kanalen toevoegen**; tot dan werken de knop in Start hier en de website.
 
 ### Invullen onder een oproep
 

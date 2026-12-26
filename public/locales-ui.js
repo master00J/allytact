@@ -286,19 +286,14 @@ export function registerUi(add) {
   add('chat.pollDel', 'De stemming en alle stemmen worden verwijderd.', 'The vote and all ballots will be deleted.', 'Die Abstimmung und alle Stimmen werden gelöscht.', 'La votazione e tutti i voti verranno eliminati.', 'La votación y todos los votos se eliminarán.');
   add('chat.publish', 'Publiceren', 'Publish', 'Veröffentlichen', 'Pubblica', 'Publicar');
 
-  add('map.spots', 'Plekken voor nieuwe dorpen', 'Spots for new villages', 'Plätze für neue Dörfer', 'Posti per nuovi villaggi', 'Sitios para aldeas nuevas');
   add('map.spot', 'Plek', 'Spot', 'Platz', 'Posto', 'Sitio');
   add('map.kind', 'Soort', 'Type', 'Art', 'Tipo', 'Tipo');
   add('map.for', 'Voor', 'For', 'Für', 'Per', 'Para');
-  add('map.free', 'vrij te nemen', 'free to take', 'frei zu nehmen', 'libero da prendere', 'libre para tomar');
   add('map.take', 'Neem ik', 'I’ll take it', 'Nehme ich', 'Lo prendo io', 'Lo tomo yo');
   add('map.release', 'Vrijgeven', 'Release', 'Freigeben', 'Libera', 'Liberar');
-  add('map.noSpots', 'Nog geen plekken gemeld. Klik op een leeg veld op de kaart om er een te reserveren of als tip te delen.', 'No spots reported yet. Click an empty tile on the map to reserve one or share a tip.', 'Noch keine Plätze gemeldet. Klicke auf ein leeres Feld, um eines zu reservieren oder als Tipp zu teilen.', 'Ancora nessun posto. Clicca una casella vuota sulla mappa per prenotarlo o condividerlo.', 'Aún no hay sitios. Pulsa una casilla vacía del mapa para reservarla o compartirla.');
   add('map.marks', 'Doelen en notities', 'Targets and notes', 'Ziele und Notizen', 'Obiettivi e note', 'Objetivos y notas');
   add('map.note', 'Notitie', 'Note', 'Notiz', 'Nota', 'Nota');
   add('map.noMarks', 'Leiders markeren hier doelen, gevaarlijke buren en oases.', 'Leaders mark targets, dangerous neighbours and oases here.', 'Leiter markieren hier Ziele, gefährliche Nachbarn und Oasen.', 'I capi segnano qui obiettivi, vicini pericolosi e oasi.', 'Los líderes marcan aquí objetivos, vecinos peligrosos y oasis.');
-  add('map.reserved', 'gereserveerd voor {name}', 'reserved for {name}', 'reserviert für {name}', 'riservato a {name}', 'reservado para {name}');
-  add('map.tipFree', 'tip, nog vrij te nemen', 'tip, still free to take', 'Tipp, noch frei', 'suggerimento, ancora libero', 'consejo, aún libre');
   add('map.valleyType', 'Soort vallei', 'Valley type', 'Talart', 'Tipo di valle', 'Tipo de valle');
   add('map.valleyHint', 'Bekijk het veld in het spel; de openbare kaart toont dit niet.', 'Check the tile in the game; the public map does not show this.', 'Sieh das Feld im Spiel; die öffentliche Karte zeigt das nicht.', 'Guarda la casella nel gioco; la mappa pubblica non lo mostra.', 'Mira la casilla en el juego; el mapa público no lo muestra.');
   add('form.kind', 'Soort', 'Type', 'Art', 'Tipo', 'Tipo');

@@ -24,12 +24,14 @@
     <header class="commandbar">
       <a class="mobile-brand" href="#overzicht" data-i18n-attr="aria-label:nav.toOverview"><img src="vaandel.svg" width="30" height="36" alt=""></a>
       <span id="crumb"></span>
+      <button class="btn small" id="find-btn" type="button" data-act="find" aria-keyshortcuts="Control+K" hidden></button>
       <button class="btn small" id="paste-btn" type="button" data-act="paste-all" hidden></button>
       <div id="demo-tools"></div>
       <div id="lang-slot"></div>
       <div class="clock" data-i18n-attr="title:common.serverTimeTitle"><span id="clock-label" data-i18n="common.serverTimeCap">Servertijd</span><b id="clock">--:--:--</b></div>
       <button class="me" id="me-btn" type="button" hidden aria-haspopup="menu"><span id="me-av"></span><span class="me-user"><b id="me-name"></b><small id="me-role"></small></span><i></i></button>
     </header>
+    <p class="clock-note" id="clock-note" role="status" hidden></p>
     <main id="main" tabindex="-1">
       <section class="band boot"><div class="wrap"><p class="muted" data-i18n="common.loadingHq">Hoofdkwartier wordt geladen…</p></div></section>
     </main>

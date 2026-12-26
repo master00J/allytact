@@ -300,6 +300,8 @@ export function act(c, v, body, now = Date.now()) {
     requireThat(isOpen(alert, now), 'Dit onderdeel is al gesloten of verwijderd.', 409);
     requireThat(Object.values(s.docs.pledges).filter(p => p.alertId === body.alert).length < LIMITS.pledges, 'Deze lijst is vol.', 413);
     const pledge = cleanPledge(alert.kind, body.data);
+    const [x, y] = alert.kind === 'op' ? [alert.tx, alert.ty] : [alert.x, alert.y];
+    requireThat(pledge.fx !== x || pledge.fy !== y, 'Kies een ander vertrekdorp. Vertrek en doel zijn nu hetzelfde dorp.');
     const pledgeId = newId();
     s.docs.pledges[pledgeId] = { ...pledge, alertId: body.alert, from: v.team, tag: v.tag, mid: v.mid, who: v.who, tribe: v.tribe, at: now };
     return { id: pledgeId };
@@ -309,7 +311,13 @@ export function act(c, v, body, now = Date.now()) {
   const parent = s.docs.alerts[pledge.alertId];
   if (action === 'sent') {
     permit(pledge.from === v.team && pledge.mid === v.mid, 'Je mag alleen voor jezelf reageren.');
-    pledge.sent = body.sent !== false;
+    const sent = body.sent !== false;
+    // Net als bij hulp binnen de alliantie: het echte vertrek telt, met dezelfde reistijd.
+    if (sent && !pledge.sent && pledge.sendAt && pledge.eta) {
+      pledge.eta = now + (pledge.eta - pledge.sendAt);
+      pledge.sendAt = now;
+    }
+    pledge.sent = sent;
     pledge.upd = now;
     return {};
   }
@@ -336,6 +344,22 @@ export function partnerCalls(teamId, rows) {
       if (a.kind !== 'defense' || a.from === teamId || seen.has(key)) continue;
       seen.add(key);
       out.push({ id, alert: { ...a, id }, pledges: Object.values(s.docs.pledges || {}).filter(p => p.alertId === id), coalition: s.name });
+    }
+  }
+  return out;
+}
+
+// Hulp van partners op de eigen gedeelde oproepen, per eigen oproep. De bot telt ze mee, net als de website voor een gewoon
+// lid. Houdt de leiding de coalitie voor zichzelf, dan blijft ook deze hulp uit de kanalen. _a: van een partner, met eigen volk.
+export function partnerHelp(teamId, rows) {
+  const out = {};
+  for (const c of rows) {
+    const s = c.state, mine = s?.members?.[teamId];
+    if (!mine || mine.access === 'leads') continue;
+    for (const [id, a] of Object.entries(s.docs?.alerts || {})) {
+      if (a.kind !== 'defense' || a.from !== teamId) continue;
+      const pledges = Object.values(s.docs.pledges || {}).filter(p => p.alertId === id).map(p => ({ ...p, _a: true }));
+      if (pledges.length) (out[a.ref] ||= []).push(...pledges);
     }
   }
   return out;

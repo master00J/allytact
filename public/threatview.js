@@ -1,3 +1,4 @@
+import { serverNow } from './clock.js';
 import * as C from './calc.js';
 import { t, tn } from './i18n.js';
 import { HERO_FIELDS, analyzeIncoming, heroHistory, isThreatText, matchesOrigin, parseHero, reportFilter, samePlayer } from './threats.js';
@@ -8,7 +9,7 @@ const filters = () => ({ folder: null, kind: '', side: '', query: '', page: 0 })
 
 export function installThreats(x) {
   const { S, A, CHG, $, esc, N, list, doc, add, patch, remove, canCreate, canEdit, mapGo, xy,
-    when, tz, openForm, fld, opt, toast, render, mname, cd, CO, helpValue, intelRow, intelSummary, intelForm } = x;
+    when, tz, openForm, fld, opt, toast, render, mname, cd, icon, CO, helpValue, gapText, intelRow, intelSummary, intelForm } = x;
   let filter = filters(), scope, board, sort = 'priority';
   const button = (action, label, attrs = '', style = '') =>
     `<button type="button" class="btn small ${style}" data-act="th-${action}" ${attrs}>${esc(label)}</button>`;
@@ -56,7 +57,7 @@ export function installThreats(x) {
         ${fld('th-paste', t('th.paste'), `<textarea id="th-paste" name="paste" rows="3" maxlength="4000" autocomplete="off" aria-describedby="th-hint th-read-result" placeholder="${esc(t('th.example'))}"></textarea>`)}
         <div class="row" style="margin-bottom:12px">${button('read', t('th.read'))}<span class="small" role="status" id="th-read-result"></span></div>
         <div class="fgrid">${fld('th-player', t('common.player'), `<input id="th-player" name="player" list="dl-players" maxlength="40" required autocomplete="off" value="${esc(player)}">`)}
-        ${fld('th-seen', t('th.seen'), `<input id="th-seen" name="seen" type="datetime-local" step="1" required value="${C.toLocalInput(Date.now(), tz())}">`)}
+        ${fld('th-seen', t('th.seen'), `<input id="th-seen" name="seen" type="datetime-local" step="1" required value="${C.toLocalInput(serverNow(), tz())}">`)}
         ${num('xp', 1e9)}${num('level', 100)}</div>
         ${fld('th-equipment', t('th.equipment'), `<input id="th-equipment" name="equipment" maxlength="180" autocomplete="off" value="${esc(pre.equipment)}">`)}`,
       async onSubmit(fd, form) {
@@ -65,7 +66,7 @@ export function installThreats(x) {
         const name = fd.player.trim(), equipment = fd.equipment.trim();
         if (!name || !isThreatText(name) || !isThreatText(equipment)) throw new Error(t('th.plain'));
         const seen = C.fromLocalInput(fd.seen, tz());
-        if (!Number.isFinite(seen) || seen > Date.now() || seen <= 0) throw new Error(t('th.badTime'));
+        if (!Number.isFinite(seen) || seen > serverNow() || seen <= 0) throw new Error(t('th.badTime'));
         const data = { player: name, seen };
         const id = uid && samePlayer({ player }, data) ? Number(uid) : S.idx?.byName?.get(name.toLowerCase())?.uid;
         if (id) data.uid = id;
@@ -188,7 +189,7 @@ export function installThreats(x) {
 
   // Maak één momentopname voor de tabel en de bijbehorende kaarten van deze render.
   function snapshot(open) {
-    const now = Date.now();
+    const now = serverNow();
     const history = heroHistory(list('heroes'), now), intel = list('intel').filter(i => i.seen <= now).sort(recent);
     const options = { now, responses: list('defense_resp'), externalHelp: id => CO.externalHelp(id), helpValue, idx: S.idx };
     const rows = analyzeIncoming(open, options);
@@ -220,13 +221,19 @@ export function installThreats(x) {
     return tn(d.waves || 1, 'count.wave', 'count.waves') + (cluster.count > 1 ?
       `<br><span class="muted">${t('th.cluster', { calls: cluster.count, waves: cluster.waves })}${gap == null ? '' : ` · +${C.fmtDuration(gap / 1000)}`}</span>` : '');
   }
-  function summary(open) {
-    board = snapshot(open);
+  const prepare = open => { board = snapshot(open); return board.rows; };
+  // Op een telefoon één regel per aanval. Aantikken opent het dorp met de knop om te helpen.
+  const line = ({ d, priority: level, help }) => `<a class="queue-item${['urgent', 'high'].includes(level) ? ' alarm' : ''}" href="#verdediging/${esc(d.id)}">
+    <span class="symbol">${icon('verdediging')}</span><span><b>${esc(d.vName || t('common.village'))} ${xy(d.x, d.y)}</b><small>${esc(mname(d.memberId))} · ${gapText(d, help)}</small></span>
+    <span class="queue-time">${cd(d.arrival, t('common.past'))}<small>${t('th.priority.' + level)}</small></span></a>`;
+  function summary(open, compact) {
+    prepare(open);
     if (sort === 'arrival') board.rows.sort((a, b) => a.d.arrival - b.d.arrival);
+    if (compact) return board.rows.length ? `<div class="panel queue" style="margin-bottom:18px">${board.rows.map(line).join('')}</div>` : '';
     const body = board.rows.map(row => {
       const { d, origin, reports, changed } = row;
       return `<tr><td>${priority(row)}</td>
-        <td><b>${esc(d.vName || t('common.village'))}</b> ${mapGo(d.x, d.y)}<br>${esc(mname(d.memberId))}</td>
+        <td><a href="#verdediging/${esc(d.id)}"><b>${esc(d.vName || t('common.village'))}</b></a> ${mapGo(d.x, d.y)}<br>${esc(mname(d.memberId))}</td>
         <td>${esc(origin.player || t('common.unknown'))}${origin.x == null ? '' : `<br>${mapGo(origin.x, origin.y)}`}</td>
         <td>${esc(when(d.arrival))}<br>${cd(d.arrival, t('common.past'))}</td>
         <td class="small">${waves(row)}</td><td class="small">${coverageText(row)}</td>
@@ -291,5 +298,5 @@ export function installThreats(x) {
       ${groups.map(rs => relatedReport(rs[0]) + (rs.length > 1 ? button('older', t('th.older', { n: rs.length - 1 }), `${idOf(d)} data-kind="${esc(rs[0].kind)}"`, 'quiet') : '')).join('')}
     </details>`;
   }
-  return { summary, call, archive };
+  return { summary, prepare, call, archive };
 }

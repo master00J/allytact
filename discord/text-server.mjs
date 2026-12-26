@@ -2,6 +2,11 @@
 // talen staan in public/server-text.js. Ontbreekt een melding hier, dan toont de bot haar in het Engels.
 export const SERVER_MORE = {
   'Kies een begin en een einde, met hoogstens 60 dagen ertussen.': ['Aralarında en fazla 60 gün olan bir başlangıç ve bitiş seç.', 'Διάλεξε αρχή και τέλος με διαφορά το πολύ 60 ημέρες.'],
+  'Kies een ander vertrekdorp. Vertrek en doel zijn nu hetzelfde dorp.': ['Başka bir çıkış köyü seç. Çıkış ve hedef şu an aynı köy.', 'Διάλεξε άλλο χωριό αναχώρησης. Η αναχώρηση και ο στόχος είναι τώρα το ίδιο χωριό.'],
+  'Een claim geldt hoogstens 30 dagen.': ['Bir yer en fazla 30 gün ayrılabilir.', 'Μια κράτηση ισχύει το πολύ 30 ημέρες.'],
+  'Vul de aankomst van je kolonisten in.': ['Göçmenlerinin varış saatini yaz.', 'Γράψε πότε φτάνουν οι άποικοί σου.'],
+  'Deze plek is al gereserveerd.': ['Bu yer zaten ayrıldı.', 'Αυτή η θέση έχει ήδη κρατηθεί.'],
+  'Deze plek staat al op de kaart.': ['Bu yer zaten haritada.', 'Αυτή η θέση υπάρχει ήδη στον χάρτη.'],
   'Deze periode is al voorbij.': ['Bu süre çoktan geçti.', 'Αυτή η περίοδος έχει ήδη περάσει.'],
   'Er staat al een sitteraanvraag open. Pas die aan.': ['Zaten açık bir temsilci isteği var. Onu düzenle.', 'Υπάρχει ήδη ανοιχτό αίτημα για sitter. Άλλαξε εκείνο.'],
   'Iemand anders past al op dit account.': ['Bu hesabı zaten başka biri üstlendi.', 'Κάποιος άλλος είναι ήδη sitter σε αυτόν τον λογαριασμό.'],
@@ -69,6 +74,11 @@ export const SERVER_MORE = {
   'Deze tijd is al voorbij.': ['Bu saat geçti.', 'Αυτή η ώρα έχει ήδη περάσει.'],
   'Deze lijst bestaat niet.': ['Bu liste yok.', 'Αυτή η λίστα δεν υπάρχει.'],
   'Gebruik de coördinaten van een dorp dat aan je profiel gekoppeld is.': ['Profiline bağlı bir köyün koordinatlarını kullan.', 'Χρησιμοποίησε τις συντεταγμένες χωριού που είναι συνδεδεμένο με το προφίλ σου.'],
+  'Deze hulp komt niet meer op tijd aan.': ['Bu yardım artık zamanında varamaz.', 'Αυτή η βοήθεια δεν προλαβαίνει πια.'],
+  'Een opdracht gaat naar het lid zelf of naar de ingestelde sitter.': ['Görev üyenin kendisine veya ekli temsilcisine gider.', 'Η εντολή πηγαίνει στο ίδιο το μέλος ή στον ορισμένο sitter.'],
+  'Dit dorp heeft al een open opdracht voor deze aanval.': ['Bu köyün bu saldırı için zaten açık bir görevi var.', 'Αυτό το χωριό έχει ήδη ανοιχτή εντολή για αυτή την επίθεση.'],
+  'Alleen wie de opdracht kreeg, kan antwoorden.': ['Yalnızca görevi alan kişi yanıtlayabilir.', 'Μόνο όποιος έλαβε την εντολή μπορεί να απαντήσει.'],
+  'Deze opdracht is al beantwoord.': ['Bu görev zaten yanıtlandı.', 'Αυτή η εντολή έχει ήδη απαντηθεί.'],
   'Deze toezegging is vervallen of is van iemand anders.': ['Bu sözün süresi dolmuş veya başkasına ait.', 'Αυτή η δέσμευση έχει λήξει ή ανήκει σε κάποιον άλλο.'],
   'Bekijk de actuele toezegging.': ['Güncel sözü görüntüle.', 'Δες την τρέχουσα δέσμευση.'],
   'Je planning is gewijzigd. Open een nieuw overzicht.': ['Planın değişti. Yeni bir özet aç.', 'Το πλάνο σου άλλαξε. Άνοιξε νέα επισκόπηση.'],

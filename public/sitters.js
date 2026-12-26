@@ -1,12 +1,13 @@
 // Sitters: een lid dat een tijdje weg is, vraagt iemand om het account over te nemen. Een ander lid geeft zich op, en het
 // lid stelt die speler daarna zelf in bij Travian. Er staat nooit een wachtwoord in de tool: een sitter logt in met het
 // eigen account.
+import { serverNow } from './clock.js';
 import * as C from './calc.js';
 import { t, getLang, LOCALES } from './i18n.js';
 import { SITTER_DUTIES } from './policy.js';
 
 const HOUR = 3600000;
-export const sitterLive = (r, now = Date.now()) => r.status !== 'gesloten' && r.end > now;
+export const sitterLive = (r, now = serverNow()) => r.status !== 'gesloten' && r.end > now;
 // Hoe lang iemand weg is, in uren of dagen en in de juiste vorm voor elke taal.
 export function sitterSpan(ms, lang = getLang()) {
   const hours = Math.max(1, Math.round(ms / HOUR)), days = hours >= 48 || hours === 24;
@@ -22,7 +23,7 @@ export function installSitters({ S, A, esc, list, doc, add, patch, canEdit, mnam
   const btn = (act, label, id, cls = '') => `<button class="btn ${cls}" type="button" data-act="${act}" data-id="${id}">${label}</button>`;
 
   function rowHTML(r) {
-    const on = sitterLive(r), mine = r.memberId === S.me, sits = r.sitter === S.me, now = Date.now();
+    const on = sitterLive(r), mine = r.memberId === S.me, sits = r.sitter === S.me, now = serverNow();
     const who = r.sitter ? esc(mname(r.sitter)) : '', name = esc(mname(r.memberId));
     const next = !on || !r.sitter ? '' : mine && !r.placed ? t('sit.step', { name: who }) : sits ? r.placed ? t('sit.login') : t('sit.wait', { name }) : '';
     const buttons = !on ? '' : [
@@ -49,7 +50,7 @@ export function installSitters({ S, A, esc, list, doc, add, patch, canEdit, mnam
       ${past.length ? `<details class="sit-past" data-key="sit-past"><summary class="btn quiet">${t('sit.past', { n: past.length })}</summary><div class="grid2">${past.map(rowHTML).join('')}</div></details>` : ''}`;
   }
   function form(r) {
-    const next = Math.ceil(Date.now() / HOUR) * HOUR, at = ms => C.toLocalInput(ms, tz()).slice(0, 16), duties = r ? r.duties || [] : ['watch', 'build'];
+    const next = Math.ceil(serverNow() / HOUR) * HOUR, at = ms => C.toLocalInput(ms, tz()).slice(0, 16), duties = r ? r.duties || [] : ['watch', 'build'];
     openForm({
       title: r ? t('sit.edit') : t('sit.ask'), submit: r ? undefined : t('sit.ask'),
       body: `<p class="note">${t('sit.rule')}</p>
@@ -87,7 +88,7 @@ export function installSitters({ S, A, esc, list, doc, add, patch, canEdit, mnam
   // Voor Nu te doen op het overzicht.
   function feed() {
     // Elke stap moet klaar zijn voor het lid weg is, dus het begin telt mee in de volgorde.
-    const now = Date.now(), item = (title, r) => ({ ic: 'leden', href: '#leden/sitters', title, sub: period(r), t: r.start > now ? r.start : r.end, small: t(r.start > now ? 'sit.toStart' : 'sit.toEnd') });
+    const now = serverNow(), item = (title, r) => ({ ic: 'leden', href: '#leden/sitters', title, sub: period(r), t: r.start > now ? r.start : r.end, small: t(r.start > now ? 'sit.toStart' : 'sit.toEnd') });
     return live().flatMap(r => r.memberId === S.me ? r.sitter && !r.placed ? [item(t('sit.feedSet', { name: mname(r.sitter) }), r)] : []
       : r.sitter === S.me ? r.placed ? [item(t('sit.feedSit', { name: mname(r.memberId) }), r)] : []
       : r.sitter ? [] : [item(t('sit.feedWant', { name: mname(r.memberId) }), r)]);

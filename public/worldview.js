@@ -1,5 +1,6 @@
 // Wereld: statistieken van de hele spelwereld, veroveringen, allianties opzoeken, een volglijst en
 // regio's op speciale werelden. Alles uit de openbare dagkaarten (map.sql); geen spelsessie.
+import { serverNow } from './clock.js';
 import * as C from './calc.js';
 import { t, tn, tribeLabel } from './i18n.js';
 import { worldNow, worldTrend, delta, allyRows, playerRows, conquestList, conquestTotals, allyProfile, watchEvents, regionRows } from './worldstats.js';
@@ -9,7 +10,7 @@ export function installWorld(x) {
   const W = S.worldv = { aid: null, period: 7, q: '' };
   const signed = n => n == null ? '–' : (n > 0 ? '+' : n < 0 ? '−' : '±') + N(Math.abs(n));
   const dtag = n => n == null ? '<span class="muted">–</span>' : `<span class="num ${n > 0 ? 'up' : n < 0 ? 'down' : 'muted'}">${signed(n)}</span>`;
-  const today = () => S.world?.day || new Date().toISOString().slice(0, 10);
+  const today = () => S.world?.day || new Date(serverNow()).toISOString().slice(0, 10);
   const daysAgo = n => new Date(Date.parse(today() + 'T00:00:00Z') - n * 86400000).toISOString().slice(0, 10);
   const own = () => Number(settings().aid) || 0;
   const tagBtn = (aid, tag) => aid ? `<button type="button" class="link-button" data-act="w-ally" data-aid="${aid}">${esc('[' + (tag || '?') + ']')}</button>` : `<span class="muted">${t('common.noAlly')}</span>`;

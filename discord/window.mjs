@@ -8,6 +8,8 @@ export const FORM='ah:invul:';
 export const ATTACK=FORM+'attack:new';
 // Het venster om een sitter aan te vragen (zie sitter.mjs).
 export const SITTER=FORM+'sitter:new';
+// Het venster om een plek voor een nieuw dorp te claimen (zie settle.mjs).
+export const CLAIM=FORM+'claim:new';
 // Een tijd die iemand intypt, in servertijd. Zonder datum geldt vandaag.
 export function moment(str,v) {
   let value=String(str || '').trim().replace(' ','T');
