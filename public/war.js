@@ -1,7 +1,8 @@
 // Rekenwerk voor het oorlogsscherm en de verdedigingsverdeler: doelen per dorp, vrije verdediging, wat onderweg is
 // en een voorstel voor wie wat stuurt. Rekent alleen; de weergave staat in warview.js. Niets hier verstuurt iets.
 import { serverNow } from './clock.js';
-import { dist, travelSec, units, unitSpec, plannedUnits, troopUnits, hasTroopDetail, reportBuckets, reportSpeed, defensePoints, defenseValue, estimateTrip } from './calc.js';
+import { dist, travelSec, units, unitSpec, freeTroops, reportSpeed, defensePoints, defenseValue, estimateTrip } from './calc.js';
+export { takenFrom } from './calc.js';
 import { availableAt } from './coordination.js';
 import { missedDeparture } from './threats.js';
 
@@ -35,18 +36,24 @@ export function warTargets(rows, crops = new Map()) {
   return [...targets.values()].sort((a, b) => LEVELS.indexOf(a.priority) - LEVELS.indexOf(b.priority) || a.first - b.first);
 }
 
-// Wie al iets beloofde of meedoet aan een aanval, heeft die troepen niet nog eens. Alleen wat na de opgave kwam:
-// een nieuwere opgave laat al zien wat er weg is.
-function takenFrom(r, bookings) {
-  const at = r.upd || r.at, counts = Array(10).fill(0);
-  let units = 0;
-  for (const p of bookings) {
-    if ((p.memberId || p.by) !== r.memberId || p.fx !== r.x || p.fy !== r.y || (p.upd || p.at) < at) continue;
-    const u = plannedUnits(p);
-    if (u) u.forEach((n, i) => { counts[i] += n; });
-    else units += Number(p.units) || 0;
-  }
-  return { counts, units };
+export const orderTrip = o => o.eta - o.sendAt;
+export const orderState = (o, call, now = serverNow()) => o.status !== 'open' ? o.status : call && call.status !== 'gesloten' && now + orderTrip(o) <= call.arrival ? 'open' : 'expired';
+
+// Eén inventaris voor de planners, hulpvoorstellen en Discord. Een aanvaarde opdracht
+// heeft een eigen defense_resp en mag dus niet ook als opdracht worden afgetrokken.
+export function troopBookings(list, { now = serverNow(), worldSpeed = 1, pledges = [] } = {}) {
+  const calls = new Map(list('defense').map(d => [d.id, d]));
+  const busy = (r, arrival, live) => live ? !missedDeparture(r, now) : r.sent && Math.max(arrival, r.eta) + (r.eta - r.sendAt) > now;
+  return [
+    ...list('defense_resp').filter(r => {
+      const d = calls.get(r.callId);
+      return busy(r, d?.arrival || 0, d && d.status !== 'gesloten' && d.arrival > now - 30 * MIN);
+    }),
+    ...pledges.filter(r => busy(r, r.arrival, r.arrival > now)),
+    ...list('orders').filter(o => orderState(o, calls.get(o.callId), now) === 'open'),
+    ...list('garrison').filter(g => g.status !== 'weg' && (!g.until || g.until > now)),
+    ...awayInOps(list('ops'), list('ops_part'), { worldSpeed, now })
+  ];
 }
 // Vertrekken naar een lopende operatie, tot de troepen weer thuis zijn.
 export function awayInOps(ops, parts, { worldSpeed = 1, now = serverNow() } = {}) {
@@ -67,16 +74,9 @@ export function defenceSources(reports, { people, bookings = [], calls = [], sit
     if (byId.has(r.memberId) && (!old || (r.upd || r.at) > (old.upd || old.at))) newest.set(key, r);
   }
   return [...newest.values()].map(r => {
-    const m = byId.get(r.memberId), tribe = Number(m.tribe) || 0, detail = hasTroopDetail(r) && units(tribe).length > 0;
+    const m = byId.get(r.memberId), tribe = Number(m.tribe) || 0;
     const sitter = m.status === 'actief' ? null : sitters.find(s => s.memberId === m.id && s.placed && s.sitter && s.start <= now && s.end > now && byId.get(s.sitter)?.status === 'actief')?.sitter || null;
-    const taken = takenFrom(r, bookings), buckets = reportBuckets(r, tribe), total = buckets.infantry + buckets.cavalry;
-    let free = null, amount;
-    if (detail) {
-      const all = troopUnits(r), defending = all.map((n, i) => ['inf', 'cav'].includes(unitSpec(tribe, i).kind) ? n : 0);
-      const loose = total ? taken.units / total : 0; // beloofd zonder aantallen per eenheid: naar verhouding eraf
-      free = defending.map((n, i) => Math.max(0, Math.floor(n * (1 - Math.min(1, loose))) - taken.counts[i] - Math.ceil(n * keep / 100)));
-      amount = free.reduce((a, b) => a + b, 0);
-    } else amount = Math.max(0, total - taken.units - taken.counts.reduce((a, b) => a + b, 0) - Math.ceil(total * keep / 100));
+    const { free, amount, total } = freeTroops(r, tribe, bookings, keep), detail = !!free;
     const points = free ? defensePoints(tribe, free) : null;
     const reason = now - (r.upd || r.at) > STALE ? 'old' : m.status !== 'actief' && !sitter ? 'away' : !r.available ? 'busy' : attacked.has(spot(r)) ? 'attacked' : !amount ? 'empty' : null;
     return { r, m, tribe, sitter, detail, free, amount, points, reason, total };

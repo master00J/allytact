@@ -145,11 +145,11 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
   };
 
   // Welke verdedigers een opgave bevat, met de basispunten tegen infanterie en cavalerie.
-  function defenders(r, tribe) {
-    if (!C.hasTroopDetail(r)) return '';
+  function defenders(free, tribe) {
+    if (!free) return '';
     const cls = C.UNIT_CLASS[tribe] || [], stats = C.UNIT_COMBAT[tribe] || [];
     let inf = 0, cav = 0;
-    const chips = C.troopUnits(r).map((n, i) => {
+    const chips = free.map((n, i) => {
       if (!n || !['inf','cav'].includes(cls[i])) return '';
       if (stats[i]) { inf += n * stats[i][1]; cav += n * stats[i][2]; }
       return `<span class="unit-inline" title="${esc(C.units(tribe)[i]?.[0] || '')}">${unitArt(tribe, i, 'unit-art unit-art-xs')}<b>${N(n)}</b></span>`;
@@ -169,7 +169,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
     const timely = options.filter(o=>o.onTime);
     return `<details class="rules help-advice" data-key="help-${d.id}"><summary>${t('def.whoCan',{n:timely.length,word:tn(timely.length,'common.villageOne','common.villages')})}</summary>
       <p>${t('def.whoCanP')}</p>
-      ${options.map(({r,m,units,speed,seconds,latest,onTime,points}) => {
+      ${options.map(({r,m,units,free,speed,seconds,latest,onTime,points}) => {
         const value = need.points && points ? C.defenseValue(points, need.vs) : null;
         let amount = 0;
         if (onTime && remaining > 0) {
@@ -178,7 +178,7 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
           else amount = units;
         }
         return `<div class="report-row"><span><b>${esc(m.name)} · ${position(r)}</b>
-          <small>${t('def.available',{n:N(units)})}${value != null ? ' · ' + N(value) + ' ' + need.what : ''} · ${t('def.speedHour',{n:speed})} · ${C.fmtDuration(seconds)}</small>${defenders(r, Number(m.tribe) || 0)}
+          <small>${t('def.available',{n:N(units)})}${value != null ? ' · ' + N(value) + ' ' + need.what : ''} · ${t('def.speedHour',{n:speed})} · ${C.fmtDuration(seconds)}</small>${defenders(free, Number(m.tribe) || 0)}
           <small>${onTime?t('def.leaveBefore',{when:esc(when(latest))}):t('def.tooLateCall')}</small></span>
           ${amount ? button('suggest-help',t('action.planN',{n:N(amount)}),'small',d.id,`data-report="${r.id}" data-amount="${amount}"`) : ''}</div>`;
       }).join('') || `<p>${t('def.noUsable')}</p>`}
@@ -214,9 +214,10 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
       }});
   };
 
-  function reminderForm() {
+  // push: het deel voor meldingen terwijl het dashboard dicht is, alleen online (pushview.js).
+  function reminderForm(push) {
     const current = store.get(remind('time')) || '10';
-    openForm({title:t('auto.alertsTitle'),body:`<p class="note">${t('auto.alertsP')}</p>
+    openForm({title:t(push ? 'push.title' : 'auto.alertsTitle'),body:`${push ? push.fields() : ''}<p class="note">${t('auto.alertsP')}</p>
       ${fld('lead-time',t('auto.warnMe'),`<select id="lead-time" name="minutes">${[0,1,5,10,15,30,60].map(n=>opt(n,n?t('auto.minBefore',{n}):t('dc.off'),current)).join('')}</select>`)}
       <label class="check"><input type="checkbox" name="desktop" ${store.get(remind('desktop'))==='yes'?'checked':''}>${t('auto.desktop')}</label>
       <p class="muted small">${t('auto.desktopP')}</p>`,
@@ -224,12 +225,13 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
         if (fd.desktop && Number(fd.minutes)) {
           if (!('Notification' in window) || await Notification.requestPermission()!=='granted') throw new Error(t('err.desktopNotif'));
         }
+        if (push) await push.save(fd);
         store.set(remind('time'),fd.minutes);
         store.set(remind('desktop'),fd.desktop?'yes':'no');
-        toast(t('toast.alertsSaved'));
+        toast(t(push ? 'push.saved' : 'toast.alertsSaved'));
       }});
   }
-  A.reminders = reminderForm;
+  A.reminders = () => reminderForm();
   let previous,actor,lastCheck=0;
   function notify(now=serverNow(),force=false) {
     if (!me().approved || (!force && now-lastCheck<15000)) return;

@@ -3,9 +3,9 @@
 // met elkaar delen: chat, verdedigingsoproepen en operaties, met de hulp en golven van partners.
 // Deze module is puur: de API (cloud/coalitions.mjs) en de demo gebruiken dezelfde regels.
 import { requireThat, newId, validId } from '../domain.mjs';
-import { LEADS } from '../public/policy.js';
+import { JOB_AREAS, LEADS } from '../public/policy.js';
 
-export const LIMITS = { alliances: 8, perAlliance: 5, chat: 300, alerts: 60, pledges: 100, log: 60, inviteHours: 24, text: 1600, marks: 200 };
+export const LIMITS = { alliances: 8, perAlliance: 5, chat: 300, alerts: 60, pledges: 100, log: 60, inviteHours: 24, text: 1600, marks: 200, jobs: 60 };
 // Wie de coalitie beheert, en wie een eigen oproep of operatie mag delen.
 export const MANAGE = ['leider', 'diplomaat'];
 export const SHARE = { defense: ['leider', 'verdedigingsleider'], op: ['leider', 'aanvalsleider'] };
@@ -81,7 +81,8 @@ export function stale(refs, team, v) {
 
 function snapshot(kind, state, ref) {
   const row = state.docs[COLLECTION[kind]]?.[ref];
-  if (!row || row.del || !row.data) return null;
+  // Een geheime operatie gaat nooit naar een partner. Werd ze pas later geheim, dan verdwijnt de kopie.
+  if (!row || row.del || !row.data || row.data.secret) return null;
   const d = row.data, out = {};
   for (const k of FIELDS[kind]) if (d[k] != null && d[k] !== '') out[slot(k)] = d[k];
   if (kind === 'defense') out.owner = state.docs.members?.[d.memberId]?.data?.name || '';
@@ -149,7 +150,7 @@ function dropAlliance(c, id) {
   delete s.members[id];
   for (const [k, a] of Object.entries(s.docs.alerts)) if (a.from === id) dropAlert(s, k);
   for (const [k, p] of Object.entries(s.docs.pledges)) if (p.from === id) delete s.docs.pledges[k];
-  for (const [k, m] of Object.entries(s.docs.marks || {})) if (m.from === id) delete s.docs.marks[k];
+  for (const col of ['marks', 'jobs']) for (const [k, m] of Object.entries(s.docs[col] || {})) if (m.from === id || m.team === id) delete s.docs[col][k];
   if (s.host === id) s.host = Object.entries(s.members).sort((a, b) => a[1].joined - b[1].joined)[0]?.[0] || null;
 }
 
@@ -269,6 +270,27 @@ export function act(c, v, body, now = Date.now()) {
     delete s.docs.marks[id];
     return {};
   }
+  // Wie in de coalitie waarvoor zorgt, bijvoorbeeld in het eindspel. who is een naam uit de genoemde alliantie.
+  if (action === 'job') {
+    permit(v.lead, 'Je rol mag dit niet wijzigen.');
+    const line = (k, max) => typeof body[k] === 'string' ? body[k].trim().slice(0, max) : '';
+    const job = { area: body.area, title: line('title', 80), who: line('who', 40), backup: line('backup', 40), note: line('note', 300), team: body.team };
+    requireThat(JOB_AREAS.includes(job.area), 'Kies een onderdeel.');
+    requireThat(job.title && s.members[job.team], 'Ongeldige invoer.');
+    const jobs = s.docs.jobs ||= {}, old = validId(id) && jobs[id];
+    if (old) permit(old.from === v.team || old.team === v.team || host);
+    requireThat(old || Object.keys(jobs).length < LIMITS.jobs, 'Deze lijst is vol.', 413);
+    const jobId = old ? id : newId();
+    jobs[jobId] = { ...job, from: old?.from || v.team, by: v.who, at: now };
+    return { id: jobId };
+  }
+  if (action === 'unjob') {
+    const job = validId(id) && s.docs.jobs?.[id];
+    requireThat(job, 'Dit onderdeel bestaat niet meer.', 409);
+    permit(v.lead && (job.from === v.team || job.team === v.team || host));
+    delete s.docs.jobs[id];
+    return {};
+  }
   if (action === 'share') {
     const kind = body.kind;
     requireThat(Object.hasOwn(FIELDS, kind) && validId(body.ref), 'Ongeldige invoer.');
@@ -382,6 +404,7 @@ export function viewFor(c, v, now = Date.now()) {
     alerts: rows('alerts').map(a => { delete a.rv; return a; }),
     pledges: rows('pledges'),
     marks: rows('marks'),
+    jobs: rows('jobs').sort((a, b) => JOB_AREAS.indexOf(a.area) - JOB_AREAS.indexOf(b.area) || a.at - b.at),
     log: v.lead ? s.log : [],
     invite: host && c.invite_code && Date.parse(c.invite_until) > now ? { code: c.invite_code, until: c.invite_until } : null
   };

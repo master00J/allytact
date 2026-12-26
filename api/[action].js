@@ -6,9 +6,10 @@ import { billingReady, stripeClient, billing, webhook, checkCheckout } from '../
 import { getWorld } from '../cloud/maps.mjs';
 import { discordApi } from '../cloud/discord.mjs';
 import { coalitionApi } from '../cloud/coalitions.mjs';
+import { pushApi } from '../push/api.mjs';
 
-const gets = ['config','invite','teams','sync','world','joincode','discord','coalition'];
-const posts = ['create','join','write','rotate','linkcode','duals','backup','checkout','portal','refresh','webhook','discord','coalition'];
+const gets = ['config','invite','teams','sync','world','joincode','discord','coalition','push'];
+const posts = ['create','join','write','rotate','linkcode','duals','backup','checkout','portal','refresh','webhook','discord','coalition','push'];
 
 // Fail closed if a privileged key was entered in the public configuration slot.
 function publicKey(env) {
@@ -101,6 +102,7 @@ export function createApi({env=process.env,connect=database,payments=stripeClien
     if (action==='world') return getWorld(db,team,user.id,searchParams.get('refresh')==='1');
     if (action==='discord') return discordApi(db,team,user.id,req.method==='POST'?body:null,env);
     if (action==='coalition') return coalitionApi(db,team,user.id,req.method==='POST'?body:null,searchParams);
+    if (action==='push') return pushApi(db,team,user.id,req.method==='POST'?body:null);
     return dashboard(db,team,user.id,action,searchParams,body);
   }
 

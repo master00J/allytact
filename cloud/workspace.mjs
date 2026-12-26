@@ -55,7 +55,7 @@ export function syncState(db, me, params, gameHost='') {
       for (const [id, row] of Object.entries(rows)) {
         if (!reset && row.rev <= since) continue;
         if (!row.del && visible(me,col,id,row.data)) changes.push({col,id,v:row.v,data:row.data});
-        else if (!reset && me.approved && (row.del || col === 'members' || col === 'plans')) changes.push({col,id,deleted:true});
+        else if (!reset && me.approved && (row.del || ['members','plans','ops','ops_part','reviews'].includes(col))) changes.push({col,id,deleted:true});
       }
     }
   }

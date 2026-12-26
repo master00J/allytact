@@ -3,12 +3,10 @@
 import { serverNow } from './clock.js';
 import * as C from './calc.js';
 import { t, tn } from './i18n.js';
-import { defenceSources, awayInOps, distribute, KEEP_HOME, REACTION, SAFETY } from './war.js';
+import { defenceSources, orderState, distribute, KEEP_HOME, REACTION, SAFETY } from './war.js';
+export { orderState, orderTrip } from './war.js';
 
 const HOUR = 3600000, MAX_ORDERS = 60;
-export const orderTrip = o => o.eta - o.sendAt;
-// Open zolang er nog op tijd vertrokken kan worden. Daarna is er geen antwoord gekomen.
-export const orderState = (o, call, now = serverNow()) => o.status !== 'open' ? o.status : call && call.status !== 'gesloten' && now + orderTrip(o) <= call.arrival ? 'open' : 'expired';
 
 export function installPlanner(x) {
   const { S, A, $, $$, esc, icon, N, list, doc, members, mname, settings, xy, when, tz, cd, openDefense, openForm, opt, fld, toast, write, patch, remove, canCreate, canEdit, helpFor, helpValue, targetLabel, troopText, unitName, sendBtn, booked, render, button, empty, section } = x;
@@ -19,10 +17,10 @@ export function installPlanner(x) {
   const amount = o => troopText(o) || (o.units ? `${N(o.units)} ${t('common.defenders')}` : '');
 
   // Alle verdediging in de alliantie, met wat nog vrij is. Ook wat al gevraagd werd, is niet nog eens vrij.
+  const bookings = booked;
   function pool({ keep = 0, calls = openDefense(), now = serverNow() } = {}) {
-    const bookings = [...booked(), ...waiting().map(r => ({ ...r.o, by: r.o.memberId })), ...awayInOps(list('ops'), list('ops_part'), { worldSpeed: settings().worldSpeed || 1, now })];
     const no = new Set(orders().filter(r => ['declined', 'expired'].includes(r.state) && now - (r.o.upd || r.o.at) < 12 * HOUR).map(r => r.o.memberId + ' ' + r.o.fx + '|' + r.o.fy));
-    return defenceSources(list('troops'), { people: members(), bookings, calls, sitters: list('sitters'), keep, now })
+    return defenceSources(list('troops'), { people: members(), calls, sitters: list('sitters'), keep, now, bookings: bookings(now) })
       .map(s => !s.reason && no.has(s.m.id + ' ' + spot(s.r)) ? { ...s, reason: 'refused' } : s);
   }
   // Wat er na de toezeggingen en de open opdrachten nog ontbreekt. null: niemand vulde een behoefte in.
@@ -158,7 +156,7 @@ export function installPlanner(x) {
   }
   const label = calls => icon('troepen') + t(calls.length > 1 ? 'plan.all' : 'plan.one');
   return {
-    pool, mine, ordersHTML, toMe,
+    pool, mine, ordersHTML, toMe, bookings,
     asked: calls => { const n = calls.reduce((s, d) => s + waiting(d.id).length, 0); return n ? ` · ${tn(n, 'war.askedOne', 'war.asked')}` : ''; },
     button: calls => may() && lacking(calls).length ? button('plan-open', icon('troepen') + t('plan.btn'), 'small primary', calls.map(d => d.id).join(',')) : '',
     bar(calls) {

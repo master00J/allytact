@@ -82,10 +82,11 @@ try {
   });
   await test('slashcommando’s voldoen aan de grenzen van Discord, in elke taal van de bot',()=>{
    for (const lang of ['',...BOT_LANGS]) {
-    const [command,menu]=commandsFor(lang,true);
-    assert.equal(commandsFor(lang).length,1,'Vertalen alleen als het aanstaat');
+    const [command,war,menu]=commandsFor(lang,true);
+    assert.equal(commandsFor(lang).length,2,'Vertalen alleen als het aanstaat');
     assert.ok(command.options.length<=25);
-    for(const list of [command.options,...command.options.map(c=>c.options)]) {
+    assert.ok(!command.options.some(o=>war.options.some(w=>w.name===o.name)),'een onderdeel hoort bij één commando');
+    for(const list of [command.options,...command.options.map(c=>c.options),war.options,...war.options.map(c=>c.options)]) {
       assert.equal(list.length,new Set(list.map(c=>c.name)).size);
       let optional=false;
       for(const field of list) {
@@ -110,7 +111,9 @@ try {
     const longest=(base,all)=>Math.max(...[base || '',...Object.values(all || {})].map(s=>s.length));
     const size=o=>longest(o.name,o.name_localizations)+longest(o.description,o.description_localizations)
       +(o.choices || []).reduce((n,c)=>n+longest(c.name,c.name_localizations)+c.value.length,0)+(o.options || []).reduce((n,x)=>n+size(x),0);
-    assert.ok(size(command)<8000,String(size(command)));
+    for (const c of [command,war]) assert.ok(size(c)<8000,String(size(c)));
+    assert.equal(war.name,'oorlog');
+    assert.ok(war.description.length<=100);
     // Met een taal ziet iedereen dezelfde woorden, wat hij ook in Discord heeft gekozen. Zonder taal ieder zijn eigen.
     const seen=o=>new Set(Object.values(o.name_localizations)),help=command.options.find(o=>o.name==='hulp');
     assert.deepEqual([command.name,menu.name,Object.keys(menu.name_localizations).length],['alliantie','Translate',32],'de sleutels blijven gelijk');

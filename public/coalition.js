@@ -4,6 +4,7 @@
 import { serverNow } from './clock.js';
 import * as C from './calc.js';
 import { coverage } from './threats.js';
+import { JOB_AREAS } from './policy.js';
 import { t, tn, labeled, roleLabel } from './i18n.js';
 
 const SHARE = { defense: ['leider', 'verdedigingsleider'], op: ['leider', 'aanvalsleider'] };
@@ -92,7 +93,7 @@ export function installCoalition(x) {
   };
   const sees = () => all().some(c => c.sees);
   const ownOpen = (kind, d) => kind === 'op' ? d.status !== 'afgerond' && d.landing > serverNow() : d.status !== 'gesloten' && d.arrival > serverNow();
-  const mayShare = (kind, d) => enabled && sees() && (SHARE[kind].includes(role()) || (kind === 'defense' && d.memberId === S.me));
+  const mayShare = (kind, d) => enabled && sees() && !d.secret && (SHARE[kind].includes(role()) || (kind === 'defense' && d.memberId === S.me));
   const shareTargets = (kind, ref) => all().filter(c => c.sees && !copies(kind, ref).some(s => s.c.id === c.id));
 
   // ---------- in de eigen oproep en operatie ----------
@@ -266,6 +267,25 @@ export function installCoalition(x) {
       <p class="muted small">${tn(c.members.length, 'coal.allyOne', 'coal.allyMany')} · ${esc(c.world || '')}</p></div>
       <div class="coal-allies">${chips}</div>${manage}${invite}</div>`;
   }
+  // Wie waarvoor instaat, over alle allianties heen. Staat bij de coalitie en bij het eindspel.
+  function jobsHTML(c) {
+    const lead = isLead(), mine = j => lead && (j.from === K.team || j.team === K.team || c.isHost), rows = c.jobs || [], team = id => c.members.find(m => m.id === id);
+    if (!c.sees || !rows.length && !lead) return '';
+    return `<div class="panel"><div class="section-title"><h3>${t('eg.coalJobs', { name: esc(c.name) })}</h3>${lead ? btn('coal-job', icon('plus') + t('eg.jobNew'), 'small', `data-c="${c.id}"`) : ''}</div><p class="muted">${t('eg.coalJobsP')}</p>
+      <div class="eg-jobs">${JOB_AREAS.map(k => { const own = rows.filter(j => j.area === k); return own.length ? `<section><h4>${t('eg.a.' + k)}</h4><ul>${own.map(j => `<li><div><b>${esc(j.title)}</b><span>${tag(team(j.team)?.tag)} ${j.who ? esc(j.who) : `<span class="tag alarm">${t('eg.nobody')}</span>`}${j.backup ? ` <small class="muted">${t('eg.backup', { name: esc(j.backup) })}</small>` : ''}</span>${j.note ? `<small class="muted">${esc(j.note)}</small>` : ''}</div>
+        ${mine(j) ? `<div class="row">${btn('coal-job', t('action.edit'), 'small quiet', `data-c="${c.id}" data-id="${esc(j.id)}"`)}${btn('coal-unjob', t('action.delete'), 'small quiet', `data-c="${c.id}" data-id="${esc(j.id)}"`)}</div>` : ''}</li>`).join('')}</ul></section>` : ''; }).join('') || `<p class="muted">${t('eg.areaNone')}</p>`}</div></div>`;
+  }
+  A['coal-job'] = el => {
+    const c = find(el), j = c?.jobs?.find(r => r.id === el.dataset.id), line = (id, label, name, max, value, need) => fld(id, label, `<input id="${id}" name="${name}" maxlength="${max}"${need ? ' required' : ''} value="${esc(value || '')}">`);
+    if (c) openForm({
+      title: t(j ? 'eg.jobEdit' : 'eg.jobNew'),
+      body: `${line('f-title', t('eg.jobTitle'), 'title', 80, j?.title, true)}<div class="fgrid">${fld('f-area', t('eg.area'), `<select id="f-area" name="area">${JOB_AREAS.map(k => opt(k, t('eg.a.' + k), j?.area)).join('')}</select>`)}
+        ${fld('f-team', t('eg.jobTeam'), `<select id="f-team" name="team">${c.members.map(m => opt(m.id, [m.tag, m.name].filter(Boolean).join(' · '), j?.team || K.team)).join('')}</select>`)}${line('f-who', t('eg.jobWho'), 'who', 40, j?.who)}${line('f-backup', t('eg.jobBackup'), 'backup', 40, j?.backup)}</div>
+        ${fld('f-note', t('form.note'), `<textarea id="f-note" name="note" rows="3" maxlength="300">${esc(j?.note || '')}</textarea>`)}`,
+      async onSubmit(fd) { await post({ id: c.id, action: 'job', ...(j ? { target: j.id } : {}), area: fd.area, title: fd.title, who: fd.who, backup: fd.backup, note: fd.note, team: fd.team }); toast(t('eg.saved')); }
+    });
+  };
+  A['coal-unjob'] = async el => { if (await confirmBox(t('action.confirmDel'), t('action.goneAll'), t('action.delete'))) await post({ id: el.dataset.c, action: 'unjob', target: el.dataset.id }); };
   function logHTML(c) {
     if (!c.log?.length) return '';
     return `<details class="panel coal-recent" data-key="coal-recent-${c.id}"><summary>${t('coal.recent')}</summary><ul>${c.log.slice(0, 15).map(l =>
@@ -287,7 +307,7 @@ export function installCoalition(x) {
     else {
       const tabs = list.length > 1 ? `<div class="switcher coal-tabs">${list.map(z => btn('coal-pick', esc(z.name) + (unread(z) ? ` <span class="badge">${unread(z)}</span>` : ''), 'small', `data-id="${z.id}" aria-pressed="${z.id === c.id}"`)).join('')}</div>` : '';
       body = tabs + membersHTML(c) + (c.sees
-        ? `<div class="grid2 coal-grid"><div class="panel">${chatPanel(c)}</div><div class="panel">${sharedPanel(c)}</div></div>${logHTML(c)}`
+        ? `<div class="grid2 coal-grid"><div class="panel">${chatPanel(c)}</div><div class="panel">${sharedPanel(c)}</div></div>${jobsHTML(c)}${logHTML(c)}`
         : `<div class="empty"><b>${t('coal.hiddenH')}</b>${t('coal.hiddenP')}</div>`);
     }
     return `<section class="band"><div class="wrap">${intro}${body}</div></section>`;
@@ -487,6 +507,6 @@ export function installCoalition(x) {
   if (enabled) setInterval(() => { if (!document.hidden && me().approved) load(); }, 20000);
   document.addEventListener('visibilitychange', () => { if (enabled && !document.hidden && K.loaded) load(); });
 
-  return { load, mapSvg, tileInfo, tileAction, sharedNote, shareButton, defenseRows, waveRows, externalHelp: ref => external('defense', ref), ownPledges, partnerCard, partnerSection, refreshChat, badge, feed, partnerAids, touched,
+  return { jobs: () => K.loaded ? all().map(jobsHTML).join('') : '', load, mapSvg, tileInfo, tileAction, sharedNote, shareButton, defenseRows, waveRows, externalHelp: ref => external('defense', ref), ownPledges, partnerCard, partnerSection, refreshChat, badge, feed, partnerAids, touched,
     mounted() { const log = $('#coal-log'); if (log) log.scrollTop = log.scrollHeight; } };
 }

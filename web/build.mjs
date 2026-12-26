@@ -146,6 +146,12 @@ await writeFile(dest+'manifest.webmanifest', JSON.stringify({
   start_url: '/', display: 'standalone', background_color: '#090f19', theme_color: '#090f19',
   icons: [192, 512].map(size => ({ src: '/assets/icon-' + size + '.png', sizes: size + 'x' + size, type: 'image/png' }))
 }, null, 2));
+// Het dashboard als app op het beginscherm. Op een iPhone werken pushmeldingen alleen zo.
+await writeFile(dest+'app.webmanifest', JSON.stringify({
+  id: '/app/', name: 'Allytact', short_name: 'Allytact', start_url: '/account/', scope: '/', display: 'standalone', background_color: '#090f19', theme_color: '#090f19',
+  icons: [192, 512].map(size => ({ src: '/assets/icon-' + size + '.png', sizes: size + 'x' + size, type: 'image/png' }))
+}, null, 2));
+await copyFile('web/push-worker.js',dest+'push-worker.js');
 await copyFile('web/site.css',dest+'site.css');
 await copyFile('web/site.js',dest+'site.js');
 await page('account/',await read('web/account.html'));
@@ -154,7 +160,7 @@ const dashboard = (await read('public/index.html'))
   .replace('<title>Alliantiehoofdkwartier</title>','<title>Allytact</title>\n  <meta name="robots" content="noindex">')
   .replaceAll('vaandel.svg','/assets/crest.svg')
   .replace(/  <link rel="stylesheet".*\r?\n/g,'')
-  .replace('</head>','  <link rel="stylesheet" href="/dashboard.css">\n</head>');
+  .replace('</head>','  <link rel="stylesheet" href="/dashboard.css">\n  <link rel="manifest" href="/app.webmanifest">\n  <link rel="apple-touch-icon" href="/assets/icon-192.png">\n</head>');
 for (const name of ['app','demo']) {
   await page(name+'/',dashboard.replace('src="app.js"','src="/'+name+'.js"'));
 }

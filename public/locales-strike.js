@@ -1,0 +1,81 @@
+// Operaties met meerdere doelen, golven verdelen, persoonlijke aanvalsopdrachten en de repetitie. Volgorde: nl, en, de, it, es.
+export function registerStrike(add) {
+  add('sk.new', 'Meerdere doelen', 'Several targets', 'Mehrere Ziele', 'Più obiettivi', 'Varios objetivos');
+  add('sk.create', 'Operatie maken', 'Create operation', 'Operation erstellen', 'Crea operazione', 'Crear operación');
+  add('sk.landingP', 'Alle doelen krijgen dit tijdstip. Per doel aanpassen kan daarna.', 'Every target gets this time. You can change it per target afterwards.', 'Alle Ziele bekommen diesen Zeitpunkt. Danach kannst du ihn je Ziel ändern.', 'Tutti gli obiettivi hanno questo orario. Dopo puoi cambiarlo per ogni obiettivo.', 'Todos los objetivos tienen esta hora. Después puedes cambiarla en cada uno.');
+  add('sk.reals', 'Echte doelen', 'Real targets', 'Echte Ziele', 'Obiettivi reali', 'Objetivos reales');
+  add('sk.fakes', 'Nepdoelen', 'Fake targets', 'Fake-Ziele', 'Obiettivi finti', 'Objetivos falsos');
+  add('sk.perLine', 'Eén doel per regel, bijvoorbeeld 12|-34.', 'One target per line, for example 12|-34.', 'Ein Ziel pro Zeile, zum Beispiel 12|-34.', 'Un obiettivo per riga, ad esempio 12|-34.', 'Un objetivo por línea, por ejemplo 12|-34.');
+  add('sk.howMany', 'Aantal nepdoelen', 'Number of fake targets', 'Anzahl Fake-Ziele', 'Numero di obiettivi finti', 'Número de objetivos falsos');
+  add('sk.suggest', 'Nepdoelen voorstellen', 'Suggest fake targets', 'Fake-Ziele vorschlagen', 'Suggerisci obiettivi finti', 'Sugerir objetivos falsos');
+  add('sk.firstReal', 'Vul eerst een echt doel in.', 'Fill in a real target first.', 'Gib zuerst ein echtes Ziel ein.', 'Inserisci prima un obiettivo reale.', 'Introduce primero un objetivo real.');
+  add('sk.noFakes', 'Geen geschikte dorpen van deze tegenstander in de buurt gevonden.', 'No suitable villages of this opponent found nearby.', 'Keine passenden Dörfer dieses Gegners in der Nähe gefunden.', 'Nessun villaggio adatto di questo avversario nelle vicinanze.', 'No hay aldeas adecuadas de este rival cerca.');
+  add('sk.k.echt', 'Echt', 'Real', 'Echt', 'Reale', 'Real');
+  add('sk.k.nep', 'Nep', 'Fake', 'Fake', 'Finto', 'Falso');
+  add('sk.noVillage', 'Geen dorp op de kaart', 'No village on the map', 'Kein Dorf auf der Karte', 'Nessun villaggio sulla mappa', 'Sin aldea en el mapa');
+  add('sk.bad', 'Geen geldige coördinaten: {line}', 'No valid coordinates: {line}', 'Keine gültigen Koordinaten: {line}', 'Coordinate non valide: {line}', 'Coordenadas no válidas: {line}');
+  add('sk.tooMany', 'Een operatie heeft hoogstens {n} doelen.', 'An operation can have at most {n} targets.', 'Eine Operation hat höchstens {n} Ziele.', 'Un’operazione può avere al massimo {n} obiettivi.', 'Una operación puede tener como máximo {n} objetivos.');
+  add('sk.secret', 'Geheime operatie', 'Secret operation', 'Geheime Operation', 'Operazione segreta', 'Operación secreta');
+  add('sk.secretP', 'Leden zien alleen het doel waar ze zelf een golf hebben. De leider, aanvalsleider en verdedigingsleider zien alles. Er komt geen bericht in Discord-kanalen.', 'Members only see the target of their own wave. The leader, attack lead and defence lead see everything. Nothing is posted in Discord channels.', 'Mitglieder sehen nur das Ziel ihrer eigenen Welle. Anführer, Angriffsleiter und Verteidigungsleiter sehen alles. In Discord-Kanälen erscheint nichts.', 'I membri vedono solo l’obiettivo della propria ondata. Il leader, il responsabile attacchi e il responsabile difesa vedono tutto. Nei canali Discord non viene pubblicato nulla.', 'Los miembros solo ven el objetivo de su propia oleada. El líder, el responsable de ataque y el de defensa lo ven todo. No se publica nada en los canales de Discord.');
+  add('sk.isSecret', 'geheim', 'secret', 'geheim', 'segreta', 'secreta');
+  add('sk.made', 'Operatie met {n} doelen gemaakt.', 'Operation with {n} targets created.', 'Operation mit {n} Zielen erstellt.', 'Operazione con {n} obiettivi creata.', 'Operación con {n} objetivos creada.');
+  add('sk.add', 'Doel toevoegen', 'Add target', 'Ziel hinzufügen', 'Aggiungi obiettivo', 'Añadir objetivo');
+  add('sk.shiftP', 'Dit is de eerste landing. De andere doelen schuiven evenveel mee.', 'This is the first landing. The other targets move by the same amount.', 'Das ist der erste Einschlag. Die anderen Ziele verschieben sich gleich weit.', 'Questo è il primo impatto. Gli altri obiettivi si spostano della stessa durata.', 'Este es el primer impacto. Los demás objetivos se mueven lo mismo.');
+  add('sk.delP', 'Alle {n} doelen en hun golven verdwijnen. Dit kun je niet ongedaan maken.', 'All {n} targets and their waves disappear. You cannot undo this.', 'Alle {n} Ziele und ihre Wellen verschwinden. Das lässt sich nicht rückgängig machen.', 'Tutti i {n} obiettivi e le loro ondate spariscono. Non puoi annullare.', 'Desaparecen los {n} objetivos y sus oleadas. No se puede deshacer.');
+  add('sk.target', '{n} doel', '{n} target', '{n} Ziel', '{n} obiettivo', '{n} objetivo');
+  add('sk.nTargets', '{n} doelen', '{n} targets', '{n} Ziele', '{n} obiettivi', '{n} objetivos');
+  add('sk.nFakes', '{n} nep', '{n} fake', '{n} Fake', '{n} finti', '{n} falsos');
+  // Verdelen.
+  add('sk.divide', 'Golven verdelen', 'Divide waves', 'Wellen verteilen', 'Distribuisci ondate', 'Repartir oleadas');
+  add('sk.planT', 'Golven verdelen over leden', 'Divide waves among members', 'Wellen auf Mitglieder verteilen', 'Distribuisci le ondate tra i membri', 'Repartir oleadas entre miembros');
+  add('sk.planP', 'Allytact rekent met de troepen die leden opgaven, hun looptijd en hun online uren. Leden krijgen de opdracht pas als je ze toewijst.', 'Allytact uses the troops members entered, their travel time and their online hours. Members only get the order once you assign it.', 'Allytact rechnet mit den gemeldeten Truppen, der Laufzeit und den Online-Zeiten. Mitglieder bekommen den Auftrag erst, wenn du ihn zuweist.', 'Allytact usa le truppe indicate dai membri, i tempi di viaggio e le ore online. I membri ricevono l’ordine solo quando lo assegni.', 'Allytact usa las tropas que indicaron los miembros, el tiempo de viaje y sus horas en línea. Los miembros solo reciben la orden cuando la asignas.');
+  add('sk.targets', 'Golven per doel', 'Waves per target', 'Wellen pro Ziel', 'Ondate per obiettivo', 'Oleadas por objetivo');
+  add('sk.fakeN', 'Nepgolven', 'Fake waves', 'Fake-Wellen', 'Ondate finte', 'Oleadas falsas');
+  add('sk.gap', 'Tijd tussen golven', 'Time between waves', 'Abstand zwischen Wellen', 'Tempo tra le ondate', 'Tiempo entre oleadas');
+  add('sk.sec', '{n} seconde', '{n} second', '{n} Sekunde', '{n} secondo', '{n} segundo');
+  add('sk.secs', '{n} seconden', '{n} seconds', '{n} Sekunden', '{n} secondi', '{n} segundos');
+  add('sk.leaves', 'Vertrek {when}', 'Leaves {when}', 'Abmarsch {when}', 'Partenza {when}', 'Salida {when}');
+  add('sk.lack', 'Niet gelukt: {what}', 'Not filled: {what}', 'Nicht besetzt: {what}', 'Non coperte: {what}', 'Sin cubrir: {what}');
+  add('sk.full', 'Alle golven bezet', 'All waves filled', 'Alle Wellen besetzt', 'Tutte le ondate coperte', 'Todas las oleadas cubiertas');
+  add('sk.nothing', 'Kies hierboven hoeveel golven elk doel krijgt.', 'Choose above how many waves each target gets.', 'Wähle oben, wie viele Wellen jedes Ziel bekommt.', 'Scegli sopra quante ondate riceve ogni obiettivo.', 'Elige arriba cuántas oleadas recibe cada objetivo.');
+  add('sk.why.detail', 'Geen aantallen per eenheid opgegeven', 'No amounts per unit entered', 'Keine Anzahl je Einheit angegeben', 'Nessuna quantità per unità indicata', 'Sin cantidades por unidad');
+  add('sk.assignOne', '{n} golf toewijzen', 'Assign {n} wave', '{n} Welle zuweisen', 'Assegna {n} ondata', 'Asignar {n} oleada');
+  add('sk.assign', '{n} golven toewijzen', 'Assign {n} waves', '{n} Wellen zuweisen', 'Assegna {n} ondate', 'Asignar {n} oleadas');
+  add('sk.assignedOne', '{n} golf toegewezen.', '{n} wave assigned.', '{n} Welle zugewiesen.', '{n} ondata assegnata.', '{n} oleada asignada.');
+  add('sk.assigned', '{n} golven toegewezen.', '{n} waves assigned.', '{n} Wellen zugewiesen.', '{n} ondate assegnate.', '{n} oleadas asignadas.');
+  // Persoonlijke opdracht.
+  add('sk.mineOne', 'Je hebt een aanvalsopdracht', 'You have an attack order', 'Du hast einen Angriffsauftrag', 'Hai un ordine di attacco', 'Tienes una orden de ataque');
+  add('sk.mine', 'Je hebt {n} aanvalsopdrachten', 'You have {n} attack orders', 'Du hast {n} Angriffsaufträge', 'Hai {n} ordini di attacco', 'Tienes {n} órdenes de ataque');
+  add('sk.ready', 'Ik ben gereed', 'I am ready', 'Ich bin bereit', 'Sono pronto', 'Estoy listo');
+  add('sk.readyOk', 'Je staat als gereed. Bevestig na het versturen je vertrek.', 'You are marked as ready. Confirm your departure after sending.', 'Du bist als bereit eingetragen. Bestätige nach dem Losschicken deinen Abmarsch.', 'Risulti pronto. Dopo l’invio conferma la partenza.', 'Apareces como listo. Confirma tu salida después de enviar.');
+  add('sk.noT', 'Golf teruggeven?', 'Hand back this wave?', 'Welle zurückgeben?', 'Restituire l’ondata?', '¿Devolver la oleada?');
+  add('sk.noP', 'De golf komt weer vrij en de aanvalsleider ziet dat je niet kunt.', 'The wave becomes free again and the attack lead sees that you cannot go.', 'Die Welle wird wieder frei und der Angriffsleiter sieht, dass du nicht kannst.', 'L’ondata torna libera e il responsabile attacchi vede che non puoi.', 'La oleada queda libre y el responsable de ataque ve que no puedes.');
+  add('sk.noOk', 'De golf is teruggegeven.', 'The wave has been handed back.', 'Die Welle wurde zurückgegeben.', 'L’ondata è stata restituita.', 'La oleada se ha devuelto.');
+  add('sk.isReady', 'Gereed', 'Ready', 'Bereit', 'Pronto', 'Listo');
+  add('sk.waits', 'Nog niet bevestigd', 'Not confirmed yet', 'Noch nicht bestätigt', 'Non ancora confermato', 'Sin confirmar');
+  add('sk.nReady', '{n} gereed', '{n} ready', '{n} bereit', '{n} pronti', '{n} listos');
+  add('sk.nWait', '{n} wacht op bevestiging', '{n} awaiting confirmation', '{n} ohne Bestätigung', '{n} in attesa di conferma', '{n} por confirmar');
+  add('sk.nMissed', '{n} vertrek gemist', '{n} missed departure', '{n} verpasster Abmarsch', '{n} partenze mancate', '{n} salidas perdidas');
+  add('sk.gaveBack', '{name} kan niet: {wave} van {from} naar {to} is weer vrij.', '{name} cannot go: {wave} from {from} to {to} is free again.', '{name} kann nicht: {wave} von {from} nach {to} ist wieder frei.', '{name} non può: {wave} da {from} a {to} è di nuovo libera.', '{name} no puede: {wave} de {from} a {to} vuelve a estar libre.');
+  // Tijdlijn.
+  add('sk.line', 'Tijdlijn van de golven', 'Wave timeline', 'Zeitleiste der Wellen', 'Cronologia delle ondate', 'Línea de tiempo de las oleadas');
+  add('sk.lineP', 'Sleep een golf om de landing te verschuiven, of kies er een en gebruik de pijltjestoetsen.', 'Drag a wave to move its landing, or select one and use the arrow keys.', 'Ziehe eine Welle, um den Einschlag zu verschieben, oder wähle eine und nutze die Pfeiltasten.', 'Trascina un’ondata per spostarne l’impatto, oppure selezionala e usa i tasti freccia.', 'Arrastra una oleada para mover su impacto, o selecciónala y usa las flechas.');
+  add('sk.read', '{name}: vertrek {send}, landing {land}', '{name}: leaves {send}, lands {land}', '{name}: Abmarsch {send}, Einschlag {land}', '{name}: partenza {send}, impatto {land}', '{name}: salida {send}, impacto {land}');
+  // Repetitie.
+  add('sk.rehearse', 'Repetitie plannen', 'Plan a rehearsal', 'Probe planen', 'Pianifica una prova', 'Planificar ensayo');
+  add('sk.drill', 'Generale repetitie', 'Dress rehearsal', 'Generalprobe', 'Prova generale', 'Ensayo general');
+  add('sk.drillP', 'Iedereen met een golf krijgt een fictief vertrektijdstip en klikt dan op de knop. Je ziet per lid hoeveel seconden het scheelt. Er worden geen troepen verstuurd en de echte tijden veranderen niet.', 'Everyone with a wave gets a practice departure time and presses the button at that moment. You see how many seconds each member was off. No troops are sent and the real times do not change.', 'Jeder mit einer Welle bekommt eine fiktive Abmarschzeit und drückt dann den Knopf. Du siehst je Mitglied die Abweichung in Sekunden. Es werden keine Truppen geschickt und die echten Zeiten bleiben gleich.', 'Chi ha un’ondata riceve un orario di partenza fittizio e in quel momento preme il pulsante. Vedi di quanti secondi ha sbagliato ogni membro. Non parte nessuna truppa e gli orari veri non cambiano.', 'Quien tiene una oleada recibe una hora de salida ficticia y pulsa el botón en ese momento. Ves cuántos segundos se desvió cada miembro. No se envían tropas y las horas reales no cambian.');
+  add('sk.drillIn', 'Begint over', 'Starts in', 'Beginnt in', 'Inizia tra', 'Empieza en');
+  add('sk.drillSpan', 'Duurt', 'Takes', 'Dauert', 'Dura', 'Dura');
+  add('sk.drillStart', 'Repetitie starten', 'Start rehearsal', 'Probe starten', 'Avvia la prova', 'Iniciar ensayo');
+  add('sk.drillOk', 'De repetitie begint om {when}.', 'The rehearsal starts at {when}.', 'Die Probe beginnt um {when}.', 'La prova inizia alle {when}.', 'El ensayo empieza a las {when}.');
+  add('sk.drillMine', 'Dit is een oefening. Klik op je fictieve vertrektijd op de knop en stuur niets in Travian.', 'This is practice. Press the button at your practice time and do not send anything in Travian.', 'Das ist eine Übung. Drücke zu deiner fiktiven Zeit den Knopf und schicke in Travian nichts los.', 'È un’esercitazione. Premi il pulsante all’orario fittizio e non inviare nulla in Travian.', 'Es una práctica. Pulsa el botón a tu hora ficticia y no envíes nada en Travian.');
+  add('sk.drillLeave', 'Fictief vertrek', 'Practice departure', 'Fiktiver Abmarsch', 'Partenza fittizia', 'Salida ficticia');
+  add('sk.drillGo', 'Nu verstuurd', 'Sent now', 'Jetzt losgeschickt', 'Inviato ora', 'Enviado ahora');
+  add('sk.drillDone', '{a} van {b} geklikt', '{a} of {b} pressed', '{a} von {b} gedrückt', '{a} su {b} hanno premuto', '{a} de {b} han pulsado');
+  add('sk.drillClear', 'Repetitie wissen', 'Clear rehearsal', 'Probe löschen', 'Cancella la prova', 'Borrar ensayo');
+  add('sk.onTime', 'Precies op tijd', 'Exactly on time', 'Genau pünktlich', 'Perfettamente in orario', 'Justo a tiempo');
+  add('sk.lateBy', '{n} s te laat', '{n} s late', '{n} s zu spät', '{n} s in ritardo', '{n} s tarde');
+  add('sk.earlyBy', '{n} s te vroeg', '{n} s early', '{n} s zu früh', '{n} s in anticipo', '{n} s antes');
+  add('sk.missedDrill', 'Niet geklikt', 'Not pressed', 'Nicht gedrückt', 'Non premuto', 'Sin pulsar');
+}

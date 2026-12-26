@@ -30,7 +30,7 @@ export function callees(v,c,d,busy=new Map()) {
   const recent=v.list('troops').filter(r=>v.now-(r.upd || r.at)<=48*HOUR),replies=v.list('defense_resp');
   // Wie al een persoonlijke opdracht voor deze aanval kreeg, hoeft geen algemene oproep meer.
   const asked=new Set(v.list('orders').filter(o=>o.callId===d.id).flatMap(o=>[o.memberId,o.to]));
-  const options=helpOptions(d,recent,replies,v.people,v.now,v.s.worldSpeed || 1).map(o=>({...o,latest:o.latest-MARGIN})).filter(o=>ok(o.latest));
+  const options=helpOptions(d,recent,v.bookings(),v.people,v.now,v.s.worldSpeed || 1).map(o=>({...o,latest:o.latest-MARGIN})).filter(o=>ok(o.latest));
   const hits=[];
   for (const [uid,link] of Object.entries(c.links || {})) {
     if (!link.dm || !(d.at>=link.dm) || link.memberId===owner || receipts[callKey(uid,d.id)]) continue;

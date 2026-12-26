@@ -1,7 +1,7 @@
 // Discord Gateway is uitgaand. We vragen enkel de lijst van servers, rollen
 // en kanalen. Aanwezigheid en de ledenlijst worden niet gelezen, en berichten evenmin: alleen het
 // bericht dat een lid zelf aanwijst om te vertalen, stuurt Discord mee.
-import { commandsFor,COMMAND,TRANSLATE } from './commands.mjs';
+import { commandsFor,COMMAND,TRANSLATE,WAR } from './commands.mjs';
 import { message,signature } from './cards.mjs';
 import { isForm } from './window.mjs';
 import { pastes } from './respond.mjs';
@@ -228,7 +228,7 @@ async function answer(bot,i,{onInteraction,MessageFlags,Routes,extra={}}) {
   }
 }
 const ours=i=>(i.isButton() || i.isRoleSelectMenu?.() || i.isStringSelectMenu?.() || i.isModalSubmit?.()) && i.customId.startsWith('ah:')
-  || (i.isChatInputCommand() || i.isAutocomplete()) && i.commandName===COMMAND
+  || (i.isChatInputCommand() || i.isAutocomplete()) && [COMMAND,WAR].includes(i.commandName)
   || !!i.isMessageContextMenuCommand?.() && i.commandName===TRANSLATE;
 // Eén lid per opt-in. Een vertrek of ingetrokken rol stopt nieuwe berichten.
 async function direct(bot,Routes,guildId,userId,{roleId,active},post) {
@@ -268,7 +268,7 @@ export async function connect({token,guildId,lang='nl',onStatus,onInteraction,cr
       // Upsert uitsluitend onze eigen opdracht. Andere slashcommando’s blijven staan.
       while (registered!==lang) {
         const next=lang;
-        await bot.rest.post(Routes.applicationGuildCommands(bot.user.id,guildId),{body:commandsFor(next)[0]});
+        for (const body of commandsFor(next)) await bot.rest.post(Routes.applicationGuildCommands(bot.user.id,guildId),{body});
         registered=next;
       }
       registrationError=false;

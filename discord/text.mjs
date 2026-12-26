@@ -12,6 +12,8 @@ import { CARD_TEXT } from './text-cards.mjs';
 import { SITTER_TEXT } from './text-sitters.mjs';
 import { ORDER_TEXT } from './text-orders.mjs';
 import { SETTLE_TEXT } from './text-settle.mjs';
+import { STRIKE_TEXT } from './text-strikes.mjs';
+import { WAR_TEXT } from './text-war.mjs';
 
 export const BOT_LANGS = ['nl', 'en', 'de', 'it', 'es', 'tr', 'el'];
 export const BOT_TEXT = {}, MORE_TEXT = {};
@@ -19,7 +21,7 @@ export const NUMBERS = { ...LOCALES, tr: 'tr-TR', el: 'el-GR' };
 const EXTRA = ['tr', 'el'];
 const add = (key, ...row) => { BOT_TEXT[key] = row; };
 const more = (key, ...row) => { MORE_TEXT[key] = row; };
-Object.assign(BOT_TEXT, FORM_TEXT, CARD_TEXT, SITTER_TEXT, ORDER_TEXT, SETTLE_TEXT);
+Object.assign(BOT_TEXT, FORM_TEXT, CARD_TEXT, SITTER_TEXT, ORDER_TEXT, SETTLE_TEXT, STRIKE_TEXT, WAR_TEXT);
 
 export function botLang(code) {
   const c = String(code || '').slice(0, 2).toLowerCase();
@@ -117,6 +119,7 @@ add('soonEvent', 'Straks · {title}', 'Soon · {title}', 'Gleich · {title}', 'T
 // Antwoorden op commando's
 add('help.link', 'Gebruik {cmd} met een Discord-code uit het dashboard. Als de leider aanvragen toestaat kun je ook alleen je spelernaam opgeven.', 'Use {cmd} with a Discord code from the dashboard. If the leader allows requests, you can also give just your player name.', 'Nutze {cmd} mit einem Discord-Code aus dem Dashboard. Wenn der Leiter Anfragen erlaubt, reicht auch dein Spielername.', 'Usa {cmd} con un codice Discord dalla dashboard. Se il capo consente le richieste, basta anche il tuo nome giocatore.', 'Usa {cmd} con un código de Discord del panel. Si el líder permite solicitudes, también basta tu nombre de jugador.', 'Paneldeki Discord kodunla {cmd} kullan. Lider taleplere izin veriyorsa yalnızca oyuncu adını da yazabilirsin.', 'Χρησιμοποίησε {cmd} με έναν κωδικό Discord από τον πίνακα. Αν ο αρχηγός επιτρέπει αιτήματα, αρκεί και μόνο το όνομα παίκτη σου.');
 add('help.then', '{cmd} gevolgd door', '{cmd} followed by', '{cmd} gefolgt von', '{cmd} seguito da', '{cmd} seguido de', '{cmd} ve ardından', '{cmd} και μετά');
+add('help.war', 'Voor de oorlog: {cmd} gevolgd door', 'For the war: {cmd} followed by', 'Für den Krieg: {cmd} gefolgt von', 'Per la guerra: {cmd} seguito da', 'Para la guerra: {cmd} seguido de', 'Savaş için: {cmd} ve ardından', 'Για τον πόλεμο: {cmd} και μετά');
 add('help.foot', 'Antwoorden op opdrachten zie je privé. Wijzigingen zijn volgens je rol zichtbaar in het dashboard en ingestelde kanalen. Spelacties doe je zelf in Travian.', 'Only you see replies to commands. Changes show up in the dashboard and configured channels according to your role. You perform game actions yourself in Travian.', 'Antworten auf Befehle siehst nur du. Änderungen erscheinen je nach Rolle im Dashboard und in den eingestellten Kanälen. Spielaktionen machst du selbst in Travian.', 'Le risposte ai comandi le vedi solo tu. Le modifiche compaiono, in base al tuo ruolo, nella dashboard e nei canali impostati. Le azioni di gioco le fai tu in Travian.', 'Las respuestas a los comandos solo las ves tú. Los cambios aparecen en el panel y en los canales configurados según tu rol. Las acciones del juego las haces tú en Travian.', 'Komut yanıtlarını yalnızca sen görürsün. Değişiklikler, rolüne göre panelde ve ayarlanan kanallarda görünür. Oyundaki işlemleri Travian’da kendin yaparsın.', 'Τις απαντήσεις στις εντολές τις βλέπεις μόνο εσύ. Οι αλλαγές εμφανίζονται στον πίνακα και στα ορισμένα κανάλια ανάλογα με τον ρόλο σου. Τις ενέργειες στο παιχνίδι τις κάνεις εσύ στο Travian.');
 add('depAt', 'Vertrek {when}', 'Departure {when}', 'Abmarsch {when}', 'Partenza {when}', 'Salida {when}', 'Kalkış {when}', 'Αναχώρηση {when}');
 add('markAfterOwn', 'Markeer pas na je eigen verzending in Travian.', 'Only mark it after you sent it yourself in Travian.', 'Markiere erst, nachdem du selbst in Travian geschickt hast.', 'Segnalo solo dopo averlo inviato tu in Travian.', 'Márcalo solo después de enviarlo tú en Travian.', 'Yalnızca Travian’da kendin gönderdikten sonra işaretle.', 'Σημείωσέ το μόνο αφού το στείλεις εσύ στο Travian.');
@@ -336,4 +339,12 @@ more('dc.cmd.taak', 'Yönetim olarak bir üye veya herkes için görev oluştur.
 more('dc.cmd.afspraak', 'Yönetim olarak takvime bir etkinlik ekle.', 'Πρόσθεσε ως ηγεσία μια εκδήλωση στο ημερολόγιο.');
 more('dc.cmd.stemming', 'Yönetim olarak iki ila sekiz seçenekli bir oylama aç.', 'Άνοιξε ως ηγεσία ψηφοφορία με δύο έως οκτώ επιλογές.');
 more('dc.cmd.ontkoppel', 'Oyuncu profilinin bağlantısını kaldır.', 'Αποσύνδεσε το προφίλ παίκτη σου.');
+more('dc.cmd.nu', 'Savaş durumu: saldırılar, eksikler, tahıl ve nöbet.', 'Κατάσταση πολέμου: επιθέσεις, ελλείψεις, σιτάρι και σκοπιά.');
+more('dc.cmd.planning', 'Kişisel görevlerinin tamamını sırayla gör.', 'Δες όλες τις προσωπικές σου υποχρεώσεις με τη σειρά.');
+more('dc.cmd.versterkingen', 'Bölgelere göre kullanılabilir savunmayı gör.', 'Δες τη διαθέσιμη άμυνα ανά περιοχή.');
+more('dc.cmd.nachtwacht', 'Gece nöbetini kimin tuttuğunu gör ve bir nöbet üstlen.', 'Δες ποιος φυλάει σκοπιά και ανάλαβε μια βάρδια.');
+more('dc.cmd.vijand', 'Birliğin bir oyuncu hakkında bildiklerini gör.', 'Δες τι γνωρίζει η συμμαχία για έναν παίκτη.');
+more('dc.cmd.gereed', 'Bir operasyondaki dalgalarını göndereceğini onayla.', 'Επιβεβαίωσε ότι στέλνεις τα κύματά σου σε μια επιχείρηση.');
+more('dc.cmd.tekorten', 'Eksik savunma, tahıl, hammadde ve nöbetleri gör.', 'Δες τι λείπει: άμυνα, σιτάρι, πόροι και βάρδιες.');
+more('dc.cmd.nood', 'Nöbetçilere ve müsait yöneticilere acil çağrı gönder.', 'Στείλε επείγουσα κλήση σε όσους φυλάνε και στη διαθέσιμη ηγεσία.');
 more('dc.cmd.help', 'Komutları ve nasıl bağlanacağını göster.', 'Εμφάνισε τις εντολές και τον τρόπο σύνδεσης.');

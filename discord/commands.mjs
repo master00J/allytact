@@ -1,13 +1,15 @@
 import { requireThat,validId } from '../domain.mjs';
 import { BALLOT,LEADS } from '../public/policy.js';
-import { COMMANDS,discordName } from '../public/discord-options.js';
+import { COMMANDS,WAR_COMMANDS,discordName } from '../public/discord-options.js';
 import { fmtXY,parseXY,parseDuration,toLocalInput } from '../public/calc.js';
 import { clean,stamp,message,button,resourceNames,gameButton } from './cards.mjs';
 import { undoAttack } from './attack.mjs';
 import { admit } from './join.mjs';
 import { pressSitter,wantsSitter } from './sitter.mjs';
 import { openOrders,orderCard,pressOrder } from './orders.mjs';
+import { pressDrill,pressWave } from './strikes.mjs';
 import { pressClaim } from './settle.mjs';
+import { isWar,pressAlarm,pressShift,warChoices,warCommand } from './warroom.mjs';
 import { claimTakes } from '../public/settle.js';
 import { ATTACK,CLAIM,SITTER,moment } from './window.mjs';
 import { say,resWord,botLang,cmd as slash } from './text.mjs';
@@ -55,24 +57,27 @@ function build(lang) {
     bericht:[title,str('tekst',text('o.board'),1600)],
     taak:[title,str('lid',text('o.member'),40,false,true),str('deadline',text('o.date'),10,false)],
     afspraak:[title,str('start',text('o.start',null,'o.time'),19),str('locatie',text('o.place'),100,false)],
-    stemming:[title,str('opties',text('o.options'),800),num('uren',text('o.hours'),false,1,744)]
+    stemming:[title,str('opties',text('o.options'),800),num('uren',text('o.hours'),false,1,744)],
+    vijand:[str('speler',text('o.foe'),40,true,true)],
+    gereed:[{...reference,required:false}],
+    nood:[str('tekst',text('o.alarm'),300)]
   };
-  return [{...names(COMMAND),...text('cmdDesc'),type:1,
-    options:COMMANDS.map(([name])=>({type:1,...names(name),...text('dc.cmd.'+name),options:options[name] || []}))},
+  const root=(name,desc,list)=>({...names(name),...text(desc),type:1,options:list.map(([sub])=>({type:1,...names(sub),...text('dc.cmd.'+sub),options:options[sub] || []}))});
+  return [root(COMMAND,'cmdDesc',COMMANDS),root(WAR,'warDesc',WAR_COMMANDS),
     // In het menu van een bericht: Apps → Vertalen.
     {type:3,name:TRANSLATE,name_localizations:each(l=>say(l,'tr.name'))}];
 }
 // De namen die de bot van Discord terugkrijgt.
-export const COMMAND='alliantie',TRANSLATE='Translate';
+export const COMMAND='alliantie',WAR='oorlog',TRANSLATE='Translate';
 const built=new Map();
 export function commandsFor(lang='',translate=false) {
   lang=botLang(lang);
   if (!built.has(lang)) built.set(lang,build(lang));
-  return built.get(lang).slice(0,translate?2:1);
+  return built.get(lang).slice(0,translate?3:2);
 }
 
 export function autocomplete(v,me,cmd,field,input) {
-  let matches=[];
+  let matches=isWar(cmd)?warChoices(v,me,cmd,field):[];
   if (field==='dorp') matches=v.villages(me).map(p=>[clean(p.name,50)+' '+fmtXY(p),p.x+'|'+p.y]);
   if (field==='lid' && LEADS.includes(me.role)) matches=v.people.map(m=>[clean(m.name),m.id]);
   if (field==='code') {
@@ -87,6 +92,7 @@ export const howToTranslate=(lang,own=lang)=>say(lang,'tr.how',{name:say(own,'tr
 export const help=(lang='nl',translate=false,own=lang)=>message(say(lang,'hq'),[
   say(lang,'help.link',{cmd:slash(own,'koppel')}),
   '',say(lang,'help.then',{cmd:slash(own)}),...COMMANDS.map(([n])=>'**'+discordName(own,n)+'** · '+say(lang,'dc.cmd.'+n)),
+  '',say(lang,'help.war',{cmd:slash(own,'oorlog')}),...WAR_COMMANDS.map(([n])=>'**'+discordName(own,n)+'** · '+say(lang,'dc.cmd.'+n)),
   ...(translate?['',howToTranslate(lang,own)]:[]),'',say(lang,'help.foot')
 ].join('\n'));
 
@@ -130,7 +136,7 @@ function overview(v,me,cmd,page=0) {
   return result;
 }
 
-export function execute({v,me,cmd,args={},key,write,chat=false}) {
+export function execute({v,me,cmd,args={},key,write,chat=false,links={}}) {
   const ok=desc=>message(v.L('hq'),desc,[],0x277f78);
   const add=(col,data)=>write([{op:'set',col,data}]);
   const change=(col,id,data)=>write([{op:'merge',col,id,data}]);
@@ -148,6 +154,10 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     if (col==='sitters') return pressSitter(v,me,id,answer,write);
     if (col==='claims') return pressClaim(v,me,id,answer,write);
     if (col==='orders') return pressOrder(v,me,id,answer,write);
+    if (col==='waves') return pressWave(v,me,id,answer,write);
+    if (col==='drill') return pressDrill(v,me,id,write);
+    if (col==='shift') return pressShift(v,me,id,answer,write);
+    if (col==='alarm') return pressAlarm(v,me,id,answer,write);
     if (col==='defense' && answer==='undo') return undoAttack(v,id,write);
     if (['defense_resp','ops_part','respledge'].includes(col) && answer==='sent') {
       const row=v.get(col,id);
@@ -176,10 +186,11 @@ export function execute({v,me,cmd,args={},key,write,chat=false}) {
     const label=col==='polls'?clean(choice):Object.hasOwn(BALLOT,choice)?v.L('ballot.'+choice):v.L(choice==='read'?'read':'done');
     return ok(clean(d.title)+' · '+label);
   }
+  if (isWar(cmd)) return warCommand({v,me,cmd,args,write,links});
   if (cmd==='operaties' && Object.keys(args).length) {
     requireThat(validId(args.code) && args.looptijd && args.dorp,'Vul code, dorp en looptijd samen in. Zonder opties zie je de planning.');
     const d=v.get('ops',args.code);
-    requireThat(v.current('ops',d),'Deze operatie is niet meer beschikbaar.');
+    requireThat(v.current('ops',d) && !d.secret,'Deze operatie is niet meer beschikbaar.');
     const p=ownVillage(),sec=parseDuration(args.looptijd),offset=args.vertraging || 0;
     requireThat(/^\d{1,4}:\d\d:\d\d$/.test(args.looptijd) && sec>0 && sec<=8640000,'Vul de werkelijke looptijd in als UU:MM:SS.');
     const time=d.landing+(offset-sec)*1000;

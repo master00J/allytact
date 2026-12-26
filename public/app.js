@@ -23,6 +23,12 @@ import { installRoles } from './roleview.js';
 import { installSearch } from './search.js';
 import { installPlanner } from './planview.js';
 import { installWar } from './warview.js';
+import { troopBookings } from './war.js';
+import { installStrike } from './strikeview.js';
+import { installPush } from './pushview.js';
+import { installFoes } from './foeview.js';
+import { installEndgame } from './endview.js';
+import { strikes } from './strike.js';
 import { coverage, missedDeparture } from './threats.js';
 import { cropStates } from './provision.js';
 import { unitArt } from './unit-art.js';
@@ -87,6 +93,7 @@ const IC = {
   start: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/>',
   terug: '<path d="M20 12H4m7-7-7 7 7 7"/>',
   zoek: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
+  eindspel: '<path d="M12 3l2 3h-4zM10 6h4v4h-4zM7 10h10v5H7zM4 15h16v6H4zm6 6v-3a2 2 0 014 0v3"/>',
   ster: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
   kopie: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'
 };
@@ -389,13 +396,8 @@ function openDefense() {
   const now = serverNow();
   return list('defense').filter(d => d.status !== 'gesloten' && d.arrival > now - 30 * 60000).sort((a, b) => a.arrival - b.arrival);
 }
-// Troepen die al beloofd zijn, ook aan een oproep van een coalitiepartner. Die zijn niet nog eens vrij. Na de aanval
-// rekenen we de weg terug erbij. Wie niet vertrok toen het moest, heeft de troepen nog thuis.
-function booked() {
-  const now = serverNow(), open = new Set(openDefense().map(c => c.id));
-  const busy = (r, arrival, live) => live ? !missedDeparture(r, now) : r.sent && Math.max(arrival, r.eta) + (r.eta - r.sendAt) > now;
-  return [...list('defense_resp').filter(r => busy(r, doc('defense', r.callId)?.arrival || 0, open.has(r.callId))),
-    ...CO.ownPledges().filter(r => busy(r, r.arrival, r.arrival > now))];
+function booked(now = serverNow()) {
+  return troopBookings(list, { now, worldSpeed: settings().worldSpeed || 1, pledges: CO.ownPledges() });
 }
 function openOps() {
   const now = serverNow();
@@ -413,28 +415,30 @@ function partTimes(op, p) {
 function badges() {
   return {
     verdediging: openDefense().length,
-    aanvallen: openOps().length,
+    aanvallen: strikes(openOps()).length,
     leden: (role() === 'leider' ? pending().length : 0) + SIT.open().length,
     discord:role()==='leider'?S.discordPending || 0:0,
     grondstoffen: openReqs().length,
     prikbord: myTasks().length + T.unread().length, overleg: T.newMessages(),
     coalitie: CO.badge(),
-    wereld: WV.badge()
+    wereld: WV.badge(),
+    eindspel: EG.badge()
   };
 }
 
 // ---------- weergave ----------
 const VIEW_KEYS = [
   ['overzicht','nav.overview'],['start','nav.start'],['agenda','nav.agenda'],['prikbord','nav.board'],['overleg','nav.chat'],
-  ['verdediging','nav.defense'],['oorlog','nav.war'],['aanvallen','nav.attacks'],['troepen','nav.troops'],['kaart','nav.map'],['wereld','nav.world'],['rekenhulp','nav.tools'],
+  ['verdediging','nav.defense'],['oorlog','nav.war'],['aanvallen','nav.attacks'],['troepen','nav.troops'],['kaart','nav.map'],['wereld','nav.world'],['eindspel','nav.endgame'],['rekenhulp','nav.tools'],
   ['farmlijsten','nav.farms'],
   ['leden','nav.members'],['grondstoffen','nav.resources'],['diplomatie','nav.diplo'],['coalitie','nav.coalition'],['doelen','nav.goals'],['discord','nav.discord'],['beheer','nav.log']
 ];
 // Tabbladen binnen een pagina, met een eigen adres zoals #aanvallen/doelwitten. Zonder
 // tabblad in het adres opent het eerste. Elke rij: [naam, label, aantal open zaken?].
 const PAGE_TABS = {
-  aanvallen: () => [['operaties', t('tab.ops'), openOps().length], ['groepsplannen', t('nav.plans')], ['inlichtingen', t('intel.title')], ['doelwitten', t('tab.targets')], ...(ART.shown() ? [['artefacten', t('art.title')]] : [])],
-  leden: () => [['lijst', t('tab.roster'), role() === 'leider' ? pending().length : 0], ['sitters', t('sit.title'), SIT.open().length], ['deelname', t('tab.part')], ['werving', t('mem.recruit')]],
+  aanvallen: () => [['operaties', t('tab.ops'), strikes(openOps()).length], ['groepsplannen', t('nav.plans')], ['inlichtingen', t('intel.title')], ['vijanden', t('foe.title')], ['doelwitten', t('tab.targets')], ...(ART.shown() ? [['artefacten', t('art.title')]] : [])],
+  eindspel: () => EG.tabs(),
+  leden: () => [['lijst', t('tab.roster'), role() === 'leider' ? pending().length : 0], ['sitters', t('sit.title'), SIT.open().length], ['nachtwacht', t('eg.watch'), EG.freeShifts()], ['deelname', t('tab.part')], ['werving', t('mem.recruit')]],
   kaart: () => [['kaart', t('nav.map')], ['dorpen', t('nv.title'), SET.live().filter(r => r.state === 'free').length]],
   wereld: () => WV.tabs()
 };
@@ -662,7 +666,7 @@ V.verdediging = () => {
   if (focus) return focus;
   const closed = list('defense').filter(d => !open.includes(d) && !open.some(o => o.id === d.id)).sort((a, b) => b.arrival - a.arrival).slice(0, 15);
   return `<section class="band"><div class="wrap">
-    <div class="head"><h1>${t('nav.defense')}</h1><button class="btn" type="button" data-act="paste-incoming">${t('troops.paste')}</button><button class="btn alarm" type="button" data-act="def-new">${icon('verdediging')}${t('dash.reportAttack')}</button>
+    ${EG.alarms()}<div class="head"><h1>${t('nav.defense')}</h1>${EG.alarmButton()}<button class="btn" type="button" data-act="paste-incoming">${t('troops.paste')}</button><button class="btn alarm" type="button" data-act="def-new">${icon('verdediging')}${t('dash.reportAttack')}</button>
     ${COORD.exportsButton()}<p>${t('def.lead')}</p></div>
     ${PLAN.mine()}
     ${narrow() && open.length < 2 ? (THREATS.prepare(open), '') : THREATS.summary(open, narrow())}
@@ -698,7 +702,7 @@ function callHTML(d) {
     <div class="big">${done ? t('common.past') : cd(d.arrival, t('common.now'))}<small>${esc(when(d.arrival))}</small></div></div>
     <div class="call-body">
       ${needsHTML(d, done)}
-      <div class="facts"><span>${t('def.attacker', { name: `<b>${esc(d.attacker || t('form.unknown'))}</b>` })}${d.ax != null && d.ay != null && d.ax !== '' ? ' ' + mapGo(d.ax, d.ay) : ''}</span><span>${t('def.need', { need: `<b>${esc(NEEDS[d.need] || t('need.def'))}</b>` })}</span>${d.vs && d.vs !== 'mix' ? `<span>${t('def.with', { vs: `<b>${t(d.vs === 'inf' ? 'vs.infWord' : 'vs.cavWord')}</b>` })}</span>` : ''}</div>
+      <div class="facts"><span>${t('def.attacker', { name: `<b>${d.attacker ? `<a href="#${FOES.linkFor({ player: d.attacker })}">${esc(d.attacker)}</a>` : t('form.unknown')}</b>` })}${d.ax != null && d.ay != null && d.ax !== '' ? ' ' + mapGo(d.ax, d.ay) : ''}</span><span>${t('def.need', { need: `<b>${esc(NEEDS[d.need] || t('need.def'))}</b>` })}</span>${d.vs && d.vs !== 'mix' ? `<span>${t('def.with', { vs: `<b>${t(d.vs === 'inf' ? 'vs.infWord' : 'vs.cavWord')}</b>` })}</span>` : ''}</div>
       ${CO.sharedNote('defense', d)}
       ${THREATS.call(d)}
       ${d.note ? `<div class="note">${esc(d.note)}</div>` : ''}
@@ -716,12 +720,13 @@ const ATTACK_TABS = {
   operaties() {
     const open = openOps();
     const past = list('ops').filter(o => !open.some(x => x.id === o.id)).sort((a, b) => b.landing - a.landing).slice(0, 10);
-    return `<div class="stack-sm">${open.length ? open.map(opHTML).join('') : `<div class="empty"><b>${t('op.emptyH')}</b>${canCreate('ops') ? t('op.emptyLead') : t('op.emptyWait')}</div>`}</div>
-    ${past.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('op.past', { n: past.length })}</summary><div class="stack-sm" style="margin-top:12px">${past.map(opHTML).join('')}</div></details>` : ''}
+    return `${STRIKE.mine()}<div class="stack-sm">${open.length ? strikes(open).map(strikeHTML).join('') : `<div class="empty"><b>${t('op.emptyH')}</b>${canCreate('ops') ? t('op.emptyLead') : t('op.emptyWait')}</div>`}</div>
+    ${past.length ? `<details style="margin-top:22px"><summary class="btn quiet">${t('op.past', { n: past.length })}</summary><div class="stack-sm" style="margin-top:12px">${strikes(past).map(strikeHTML).join('')}</div></details>` : ''}
     ${CO.partnerSection('op')}`;
   },
   groepsplannen: () => PLANS.html(),
   inlichtingen: () => `<div class="panel intel">${intelHTML()}</div>`,
+  vijanden: () => FOES.html(),
   doelwitten: () => `<div class="panel targets">${targetsHTML()}</div>`,
   artefacten: () => ART.html()
 };
@@ -729,7 +734,7 @@ V.aanvallen = () => {
   const tab = pageTab('aanvallen'), ops = tab === 'operaties';
   return `<section class="band"><div class="wrap">
     <div class="head"><h1>${t('nav.attacks')}</h1>${ops ? focusButton() : ''}${ops && canCreate('ops') ? `<button class="btn primary" type="button" data-act="op-new">${icon('plus')}${t('quick.op')}</button>` : ''}
-    ${ops ? `<button type="button" class="btn" data-act="ts-advice">${t('coord.ts')}</button>` : ''}${COORD.exportsButton()}
+    ${ops ? STRIKE.newButton() : ''}${ops ? `<button type="button" class="btn" data-act="ts-advice">${t('coord.ts')}</button>` : ''}${COORD.exportsButton()}
     ${ops ? `<p>${t('op.lead')}</p>` : ''}</div>
     ${tabNav('aanvallen', t('nav.attacks'))}
     ${ATTACK_TABS[tab]()}
@@ -893,21 +898,26 @@ function tribeBadge(tribeId) {
   return C.PLAYABLE.includes(Number(tribeId)) ? `<span class="unit-inline">${unitArt(Number(tribeId), 'hero', 'unit-art unit-art-xs')}<span>${esc(tribeLabel(tribeId))}</span></span>` : esc(tribeLabel(tribeId));
 }
 
-function opHTML(o) {
+// Eén doel houdt de gewone kaart. Meerdere doelen staan samen in één kaart, met een uitklapper per doel.
+const strikeHTML = g => g.ops.length > 1 ? STRIKE.card(g, o => opBody(o, true)) : opHTML(g.ops[0], STRIKE.board(g));
+function opHTML(o, board = '') {
+  const done = o.status === 'afgerond' || o.landing < serverNow() - 3600000;
+  return `<article class="call">
+    <div class="call-head ${done ? 'calm' : 'op'}"><div><h3>${esc(o.name)}</h3><p>${t('op.targetLine', { target: esc(o.target || ''), xy: mapGo(o.tx, o.ty), kind: t('op.kind.' + (o.kind === 'nep' || o.kind === 'mix' ? o.kind : 'echt')) })}${o.secret ? ` · ${t('sk.isSecret')}` : ''}</p></div>
+    <div class="big">${done ? t('common.finished') : cd(o.landing, t('common.landed'))}<small>${t('op.landing', { when: esc(when(o.landing)) })}</small></div></div>
+    <div class="call-body">${board}${opBody(o)}</div></article>`;
+}
+function opBody(o, grouped) {
   const done = o.status === 'afgerond' || o.landing < serverNow() - 3600000;
   const parts = list('ops_part').filter(p => p.opId === o.id).map(p => ({ ...p, ...partTimes(o, p) })).sort((a, b) => a.send - b.send);
   const mine = parts.find(p => p.memberId === S.me && !p.sent);
   const rows = parts.map(p => `<tr class="${p.memberId === S.me ? 'mine' : ''}"><td><div class="who">${avatar(mname(p.memberId))}${esc(mname(p.memberId))}</div></td>
     <td>${esc(p.fromName || '')} ${mapGo(p.fx, p.fy)}</td><td>${unitLabel(p.unit, p.memberId)}${troopText(p) ? `<br><span class="muted small">${esc(troopText(p))}</span>` : ''}</td><td>${esc(WAVES[p.wave] || '')} +${Number(p.offset || 0)}s<br><small>${esc(when(p.landing))}</small></td>
-    <td class="r num">${C.fmtDuration(p.sec)}</td><td class="r num"><b>${esc(when(p.send))}</b><br><span class="muted small">${p.sent ? t('common.sent') : cd(p.send, t('common.late'))}</span>${done || p.sent ? '' : COORD.availability(p.memberId,p.send)}</td>
+    <td class="r num">${C.fmtDuration(p.sec)}</td><td class="r num"><b>${esc(when(p.send))}</b><br><span class="muted small">${p.sent ? t('common.sent') : cd(p.send, t('common.late'))}</span>${done ? '' : STRIKE.tag(p)}${done || p.sent ? '' : COORD.availability(p.memberId,p.send)}</td>
     <td class="r">${p.memberId === S.me && !p.sent && !done ? sendBtn(p, o.tx, o.ty, 'attack') : ''}${canEdit('ops_part',p) && !p.sent && !done ? `<button class="btn small" type="button" data-act="part-sent" data-id="${p.id}">${t('action.sent')}</button>` : ''}${canEdit('ops_part', p) ? ` <button class="btn small quiet" type="button" data-act="part-del" data-id="${p.id}">${t('action.remove')}</button>` : ''}</td></tr>`).join('');
-  return `<article class="call">
-    <div class="call-head ${done ? 'calm' : 'op'}"><div><h3>${esc(o.name)}</h3><p>${t('op.targetLine', { target: esc(o.target || ''), xy: mapGo(o.tx, o.ty), kind: t('op.kind.' + (o.kind === 'nep' || o.kind === 'mix' ? o.kind : 'echt')) })}</p></div>
-    <div class="big">${done ? t('common.finished') : cd(o.landing, t('common.landed'))}<small>${t('op.landing', { when: esc(when(o.landing)) })}</small></div></div>
-    <div class="call-body">
-      ${CO.sharedNote('op', o)}
+  return `${CO.sharedNote('op', o)}
       ${done ? '' : PERF.operation(o)}
-      ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
+      ${o.note && !grouped ? `<div class="note">${esc(o.note)}</div>` : ''}
       ${(() => { const i = latestIntel(o.tx, o.ty); return i ? `<p class="muted small">${t('intel.opLine', { when: esc(when(i.seen)), what: esc(intelSummary(i) || t('intel.kind.' + i.kind)) })}</p>` : ''; })()}
       ${mine && !done ? `<div class="calc ${mine.send < serverNow() && !mine.sent ? 'late' : ''}">${t('op.yourDepart', { when: `<b>${esc(when(mine.send))}</b>`, status: mine.sent ? t('common.sent') : t('op.overCd', { cd: cd(mine.send, t('common.late')) }), unit: esc(unitName(mine.unit, mine.memberId)), place: esc(mine.fromName || xy(mine.fx, mine.fy)) })}</div>` : ''}
       ${(ext => parts.length || ext ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th>${t('common.from')}</th><th>${t('def.slowest')}</th><th>${t('form.wave')}</th><th class="r">${t('common.travel')}</th><th class="r">${t('common.depart')}</th><th></th></tr></thead><tbody>${rows}${ext}</tbody></table></div>` : `<p class="muted">${t('op.noParts')}</p>`)(CO.waveRows(o))}
@@ -915,9 +925,8 @@ function opHTML(o) {
       ${parts.length ? `<button class="btn" type="button" data-act="op-copy" data-id="${o.id}">${icon('kopie')}${t('action.copySched')}</button>` : ''}${done ? '' : CO.shareButton('op', o)}
       ${game('tile',o.tx,o.ty)}${done?'':game('rally',o.tx,o.ty)}
       ${!done && canEdit('ops',o) ? delegateButton('ops',o.id,t('action.assignWave')) : ''}
-      ${canCreate('ops') ? `<button class="btn small quiet" type="button" data-act="op-repeat" data-id="${o.id}">${t('coord.repeat')}</button>` : ''}
-      ${canEdit('ops', o) ? `<button class="btn" type="button" data-act="op-edit" data-id="${o.id}">${t('action.edit')}</button>${done ? '' : `<button class="btn quiet" type="button" data-act="op-done" data-id="${o.id}">${t('action.done')}</button>`}<button class="btn quiet" type="button" data-act="op-del" data-id="${o.id}">${t('action.delete')}</button>` : ''}</div>
-    </div></article>`;
+      ${canCreate('ops') && !grouped ? `<button class="btn small quiet" type="button" data-act="op-repeat" data-id="${o.id}">${t('coord.repeat')}</button>` : ''}
+      ${canEdit('ops', o) ? `<button class="btn" type="button" data-act="op-edit" data-id="${o.id}">${t('action.edit')}</button>${done ? '' : `<button class="btn quiet" type="button" data-act="op-done" data-id="${o.id}">${t('action.done')}</button>`}<button class="btn quiet" type="button" data-act="op-del" data-id="${o.id}">${t('action.delete')}</button>` : ''}</div>`;
 }
 
 // ---------- kaart ----------
@@ -1110,6 +1119,7 @@ function tileHTML() {
   acts.push(CO.tileAction(sel));
   if (v) acts.push(`<button type="button" class="btn" data-act="plan-new" data-x="${sel.x}" data-y="${sel.y}">${t('plan.new')}</button>`);
   if (v && !m && S.idx?.byXY.get(sel.x + '|' + sel.y)) acts.push(WV.tileAction(v));
+  if (v && !m && v.tid !== 5 && !['me', 'ours'].includes(relations()(v))) acts.push(`<a class="btn" href="#${FOES.linkFor({ uid: v.uid, player: v.player })}">${t('foe.open')}</a>`);
   if (canCreate('ops') && v && !m) acts.push(`<button class="btn" type="button" data-act="op-new" data-x="${sel.x}" data-y="${sel.y}">${t('action.opOnTarget')}</button>`);
   if (v && m && m.id === S.me) acts.push(`<button class="btn alarm" type="button" data-act="def-new" data-x="${sel.x}" data-y="${sel.y}">${t('action.reportHere')}</button>`);
   if (v && !m) acts.push(`<button class="btn" type="button" data-act="map-focus" ${v.aid ? `data-aid="${v.aid}">${esc(t('map.focusAlly', { tag: v.tag }))}` : `data-uid="${v.uid}">${t('map.focusPlayer')}`}</button>`);
@@ -1593,12 +1603,14 @@ function mountMaps() {
 }
 
 // ---------- leden ----------
+V.eindspel = () => `<section class="band eg"><div class="wrap"><div class="head"><h1>${t('nav.endgame')}</h1><p>${t('eg.lead')}</p></div>
+  ${tabNav('eindspel', t('nav.endgame'))}${EG.html(pageTab('eindspel'))}</div></section>`;
 V.leden = () => {
   const tab = pageTab('leden');
   return `<section class="band"><div class="wrap">
     <div class="head"><h1>${t('nav.members')}</h1>${tab === 'lijst' ? `<p>${t('mem.lead')}</p>` : ''}</div>
     ${tabNav('leden', t('nav.members'))}
-    ${tab === 'sitters' ? SIT.html() : tab === 'deelname' ? PERF.membersPanel() : tab === 'werving' ? recruitHTML() : rosterHTML()}
+    ${tab === 'sitters' ? SIT.html() : tab === 'nachtwacht' ? EG.night() : tab === 'deelname' ? PERF.membersPanel() : tab === 'werving' ? recruitHTML() : rosterHTML()}
   </div></section>`;
 };
 function rosterHTML() {
@@ -1737,7 +1749,7 @@ function supplyHTML(s) {
     ${PROVISION.supply(s)}
     ${bars ? `<div class="bars">${bars}</div><p class="muted small" style="margin:8px 0 12px">${t('sup.legend')}</p>` : ''}
     ${routes.length ? `<div class="tbl"><table class="stack"><thead><tr><th>${t('common.player')}</th><th>${t('sup.perTrip')}</th><th>${t('form.stand')}</th><th></th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="muted">${t('sup.noRoutes')}</p>`}
-    <div class="row" style="margin-top:12px">${stopped ? '' : `<button class="btn primary" type="button" data-act="route-new" data-id="${s.id}">${t('sup.join')}</button>`}${game('tile', s.x, s.y)}
+    <div class="row" style="margin-top:12px">${stopped ? '' : `<button class="btn primary" type="button" data-act="route-new" data-id="${s.id}">${t('sup.join')}</button><a class="btn" href="#eindspel/wonder/${esc(s.id)}">${t('eg.open')}</a>`}${game('tile', s.x, s.y)}
     ${canEdit('supply', s) ? `<button class="btn" type="button" data-act="sup-edit" data-id="${s.id}">${t('action.edit')}</button><button class="btn quiet" type="button" data-act="sup-stop" data-id="${s.id}">${stopped ? t('sup.resume') : t('sup.stop')}</button><button class="btn quiet" type="button" data-act="sup-del" data-id="${s.id}">${t('action.delete')}</button>` : ''}</div></div></article>`;
 }
 function supplyForm(s) {
@@ -1995,7 +2007,8 @@ dform.addEventListener('submit', async e => {
   } finally { if (btn) btn.disabled = false; }
 });
 dform.addEventListener('input', () => { if (formCtx && formCtx.onInput) formCtx.onInput(Object.fromEntries(new FormData(dform)), dform); });
-dform.addEventListener('change', () => { if (formCtx && formCtx.onInput) formCtx.onInput(Object.fromEntries(new FormData(dform)), dform); });
+// Een tekstveld meldde elke toets al. Nog eens bij het verlaten zou net aangeklikte zoekresultaten vervangen, en dan gaat de klik verloren.
+dform.addEventListener('change', e => { if (e.target.matches('textarea,input:not([type=checkbox],[type=radio],[type=file])')) return; if (formCtx && formCtx.onInput) formCtx.onInput(Object.fromEntries(new FormData(dform)), dform); });
 dform.addEventListener('click', e => { if (e.target.closest('[data-close]')) dlg.close(); });
 dlg.addEventListener('close', () => { if ($('#dc-token') || $('#dc-code') || $('#dual-code')) dform.replaceChildren(); formCtx = null; if (S.dirty) { S.dirty = false; render(); } });
 
@@ -2152,7 +2165,7 @@ function helpForm(d, memberId=S.me, suggestion, save) {
   const vills = (report ? [{x:report.x,y:report.y,name:report.vName},...mi.vills.filter(v=>v.x!==report.x || v.y!==report.y)] : mi.vills).filter(v => !sameSpot(v, d));
   const preset = {};
   if (report && tribe && C.hasTroopDetail(report)) {
-    const cls = C.UNIT_CLASS[tribe], def = C.troopUnits(report).map((n, i) => ['inf', 'cav'].includes(cls[i]) ? n : 0);
+    const { free: def } = C.freeTroops(report, tribe, booked());
     const total = def.reduce((a, b) => a + b, 0), share = total ? Math.min(1, (suggestion.amount || total) / total) : 0;
     def.forEach((n, i) => { if (n && i < 6) preset[i] = Math.max(1, Math.round(n * share)); });
   }
@@ -2416,12 +2429,12 @@ function goalForm(g) {
   });
 }
 
-function annForm(a) {
+function annForm(a, preset = {}) {
   openForm({
     title: a ? t('board.editAnn') : t('board.newAnn'),
     submit: a ? t('action.save') : t('action.post'),
-    body: `${fld('f-title', t('board.titleField'), `<input id="f-title" name="title" required maxlength="80" value="${esc(a ? a.title : '')}">`)}
-      ${fld('f-body', t('board.post'), `<textarea id="f-body" name="body" rows="6">${esc(a ? a.body : '')}</textarea>`)}
+    body: `${fld('f-title', t('board.titleField'), `<input id="f-title" name="title" required maxlength="80" value="${esc(a ? a.title : preset.title || '')}">`)}
+      ${fld('f-body', t('board.post'), `<textarea id="f-body" name="body" rows="6">${esc(a ? a.body : preset.body || '')}</textarea>`)}
       <label class="check"><input type="checkbox" name="pinned"${a && a.pinned ? ' checked' : ''}>${t('board.pinTop')}</label>`,
     async onSubmit(fd) {
       if (!fd.title.trim()) throw new Error(t('err.needTitle'));
@@ -2588,7 +2601,7 @@ const A = {
     if (CLOUD && !DEMO && me().approved && !S.dual) items.push([t('dual.title'), () => DUALS.show().catch(e => toast(e.message,'err'))]);
     if (!CLOUD) items.push([t('action.linkDevice'), () => linkDevice()]);
     if (CLOUD && !DEMO) items.push([t('action.account'), () => location.assign('/account/')]);
-    if (me().approved) items.push([t('action.localAlerts'),T.reminderForm]);
+    if (me().approved) items.push([t(PUSH.enabled ? 'push.title' : 'action.localAlerts'),() => A.reminders()]);
     if (me().approved && !DEMO && !CLOUD) items.push([t('action.personalKey'),personalKey]);
     if (role() === 'leider' && me().approved) items.push([t('action.allySettings'),settingsForm]);
     if (isLead()) items.push([t('action.refreshWorld'),() => loadWorld(true)]);
@@ -2800,10 +2813,10 @@ $('#main').addEventListener('focusout', () => setTimeout(() => {
 function route() {
   const old = location.hash.replace('#', '');
   if (Object.hasOwn(MOVED, old)) history.replaceState(null, '', '#' + MOVED[old]);
-  const [h, tab = ''] = location.hash.replace('#', '').split('/');
+  const [h, tab = '', sub = ''] = location.hash.replace('#', '').split('/');
   const fromTab = !!document.activeElement?.closest?.('.wtabs');
   S.view = VIEW_KEYS.some(([k]) => k === h) ? h : 'overzicht';
-  S.tab = tab;
+  S.tab = tab; S.sub = sub;
   if (S.view !== 'kaart') S.map.big = false;
   if (S.focus && !['oorlog','aanvallen'].includes(S.view)) setFocus(false);
   $('#menu').hidden = true;
@@ -2811,7 +2824,7 @@ function route() {
   if (fromTab) $('.wtabs [aria-current]')?.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   if (CLOUD && !DEMO && S.booted) sync();
-  if (S.booted && ['coalitie','verdediging','aanvallen'].includes(S.view)) CO.load();
+  if (S.booted && ['coalitie','verdediging','aanvallen','eindspel'].includes(S.view)) CO.load();
 }
 window.addEventListener('hashchange', route);
 
@@ -2825,12 +2838,16 @@ const ART = installArtefacts({S,A,CHG,esc,N,list,doc,add,patch,write,remove,canC
 const dashboard = {S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,write,add,patch,remove,canCreate,canEdit,settings,relations,mapGo,xy,when,tz,
   openForm,fld,opt,confirmBox,toast,render,meInfo,members,mname,activityTag,game,copyText,role,me,cd,CO,helpValue,openDefense,openOps};
 const DUALS = installDuals({...dashboard,api,enabled:!!CLOUD && !DEMO});
+// Pushmeldingen horen bij de online versie. Het venster toont ze samen met de meldingen in een open dashboard.
+const PUSH = installPush({...dashboard,api,store,demo:DEMO,cloud:!!CLOUD});
+if (PUSH.enabled) A.reminders = async () => { try { await PUSH.load(); T.reminderForm(PUSH); } catch (e) { toast(e.message,'err'); } };
 const COORD = installCoordination({...dashboard,partTimes,todayStr});
 const PLANS = installPlans({...dashboard,opForm,villageSelect,pickVillage,unitSelect,unitOf,timingFields,tsInput});
 const FARMS = installFarms({...dashboard,exportsButton:COORD.exportsButton});
 const PROVISION = installProvision(dashboard);
 const PERF = installPerformance({...dashboard,partTimes,tribeOfMember,avatar});
 const THREATS = installThreats({...dashboard,gapText,defForm,helpForm,intelRow,intelSummary,intelForm});
+const FOES = installFoes({...dashboard,firstRows,ago,dateLabel,intelRow,intelForm});
 const LINK = installAccountLink(dashboard);
 T.link = LINK;
 const SIT = installSitters(dashboard);
@@ -2839,11 +2856,15 @@ const SET = installSettle(dashboard);
 T.settle = SET;
 const PLAN = installPlanner({...dashboard,...T.kit,helpFor,targetLabel,troopText,unitName,booked});
 T.orders = PLAN;
+const STRIKE = installStrike({...dashboard,...T.kit,partTimes,unitName,troopText,sendBtn,waves:WAVES,bookings:PLAN.bookings});
+T.strike = STRIKE;
 T.roles = installRoles({...dashboard,...T.kit,DIPLO,PLAN,partTimes,gapText,helpFor,cropNow,sitters:SIT,todayStr,dateLabel});
-const WAR = installWar({...dashboard,...T.kit,partTimes,cropNow,THREATS,PLAN,pace,focusButton});
+const EG = installEndgame({...dashboard,...T.kit,ago,dateLabel,firstRows,helpUnitField,helpPick,unitFields,villageSelect,pickVillage,annForm});
+T.endgame = EG;
+const WAR = installWar({...dashboard,...T.kit,EG,partTimes,cropNow,THREATS,PLAN,pace,focusButton});
 // Pagina's en hun tabbladen, voor het zoeken.
 const pages = () => availableViews().flatMap(([k, l]) => [[k, l], ...(PAGE_TABS[k]?.() || []).slice(1).map(([tab, label]) => [k + '/' + tab, label, l])]);
-const FIND = installSearch({...dashboard,pages,renderNav});
+const FIND = installSearch({...dashboard,pages,renderNav,foes:FOES.people});
 const START = installStart({...dashboard,link:LINK,discord:T.discord,cloud:!!CLOUD,enabled:!DEMO});
 T.start = START;
 installPaste({...dashboard,readReport,provision:PROVISION,link:LINK});
@@ -2887,6 +2908,7 @@ route();
 (async () => {
   if (DEMO) await enterDemo(store.get('actor') || 'lea'); else await sync();
   if (CLOUD?.join && me()?.approved) T.joinDiscord(CLOUD.join);
+  if (PUSH.enabled && me()?.approved) PUSH.repair();
   if (!CLOUD) await loadWorld(false);
 })();
 }

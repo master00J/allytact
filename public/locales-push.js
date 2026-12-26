@@ -1,0 +1,56 @@
+// Pushmeldingen: het instelvenster en de tekst van de meldingen zelf. Volgorde: nl, en, de, it, es.
+export function registerPush(add) {
+  add('push.title', 'Meldingen', 'Notifications', 'Benachrichtigungen', 'Notifiche', 'Notificaciones');
+  add('push.closed', 'Ook als Allytact dicht is', 'Even when Allytact is closed', 'Auch wenn Allytact geschlossen ist', 'Anche quando Allytact è chiuso', 'Aunque Allytact esté cerrado');
+  add('push.closedP', 'Dit apparaat krijgt dan meldingen via je browser. Je stelt het per apparaat in.', 'This device then gets notifications through your browser. You set this per device.', 'Dieses Gerät bekommt dann Meldungen über deinen Browser. Du stellst das pro Gerät ein.', 'Questo dispositivo riceve le notifiche tramite il browser. Si imposta per ogni dispositivo.', 'Este dispositivo recibe avisos a través del navegador. Se configura en cada dispositivo.');
+  add('push.on', 'Pushmeldingen op dit apparaat', 'Push notifications on this device', 'Push-Meldungen auf diesem Gerät', 'Notifiche push su questo dispositivo', 'Notificaciones push en este dispositivo');
+  add('push.for', 'Waarvoor', 'What for', 'Wofür', 'Per cosa', 'Para qué');
+  add('push.k.attack', 'Aanval op jouw dorpen, of op een account waar je sitter bent', 'Attack on your villages, or on an account you sit', 'Angriff auf deine Dörfer oder auf ein Konto, das du sittest', 'Attacco ai tuoi villaggi o a un account di cui sei sitter', 'Ataque a tus aldeas o a una cuenta en la que eres sitter');
+  add('push.k.help', 'Elke nieuwe hulpvraag van de alliantie', 'Every new call for help in the alliance', 'Jeder neue Hilferuf der Allianz', 'Ogni nuova richiesta di aiuto dell’alleanza', 'Cada nueva petición de ayuda de la alianza');
+  add('push.k.alarm', 'Noodoproepen, en het begin van je nachtwacht', 'Emergency calls, and the start of your night watch', 'Notrufe und der Beginn deiner Nachtwache', 'Emergenze e inizio della tua guardia notturna', 'Emergencias y el inicio de tu guardia nocturna');
+  add('push.k.d15', '15 minuten voor je vertrek', '15 minutes before your departure', '15 Minuten vor deinem Abmarsch', '15 minuti prima della partenza', '15 minutos antes de tu salida');
+  add('push.k.d5', '5 minuten voor je vertrek', '5 minutes before your departure', '5 Minuten vor deinem Abmarsch', '5 minuti prima della partenza', '5 minutos antes de tu salida');
+  add('push.k.d1', '1 minuut voor je vertrek', '1 minute before your departure', '1 Minute vor deinem Abmarsch', '1 minuto prima della partenza', '1 minuto antes de tu salida');
+  add('push.k.orders', 'Nieuwe opdracht of taak voor jou', 'New order or task for you', 'Neuer Auftrag oder neue Aufgabe für dich', 'Nuovo ordine o compito per te', 'Nueva orden o tarea para ti');
+  add('push.k.missed', 'Vertrek niet bevestigd, of opdracht geweigerd', 'Departure not confirmed, or order declined', 'Abmarsch nicht bestätigt oder Auftrag abgelehnt', 'Partenza non confermata o ordine rifiutato', 'Salida sin confirmar u orden rechazada');
+  add('push.k.crop', 'Graan binnen 3 uur op', 'Crop runs out within 3 hours', 'Getreide in 3 Stunden leer', 'Grano esaurito entro 3 ore', 'Cereal agotado en 3 horas');
+  add('push.k.sitter', 'Sitteraanvragen', 'Sitter requests', 'Sitter-Anfragen', 'Richieste di sitter', 'Solicitudes de sitter');
+  add('push.test', 'Testmelding sturen', 'Send a test notification', 'Testmeldung senden', 'Invia notifica di prova', 'Enviar notificación de prueba');
+  add('push.testOk', 'Testmelding verstuurd. Zie je niets, controleer dan de meldingen van je browser en je apparaat.', 'Test notification sent. If you see nothing, check the notification settings of your browser and device.', 'Testmeldung gesendet. Siehst du nichts, prüfe die Benachrichtigungen deines Browsers und Geräts.', 'Notifica di prova inviata. Se non vedi nulla, controlla le notifiche del browser e del dispositivo.', 'Notificación de prueba enviada. Si no ves nada, revisa las notificaciones del navegador y del dispositivo.');
+  add('push.others', 'Andere apparaten', 'Other devices', 'Andere Geräte', 'Altri dispositivi', 'Otros dispositivos');
+  add('push.since', 'sinds {date}', 'since {date}', 'seit {date}', 'dal {date}', 'desde {date}');
+  add('push.saved', 'Meldingen opgeslagen.', 'Notifications saved.', 'Benachrichtigungen gespeichert.', 'Notifiche salvate.', 'Notificaciones guardadas.');
+  add('push.none', 'Deze browser ondersteunt geen pushmeldingen.', 'This browser does not support push notifications.', 'Dieser Browser unterstützt keine Push-Meldungen.', 'Questo browser non supporta le notifiche push.', 'Este navegador no admite notificaciones push.');
+  add('push.ios', 'Op een iPhone of iPad zet je Allytact eerst op je beginscherm: tik op Deel en kies Zet op beginscherm. Open Allytact daarna vanaf dat pictogram.', 'On an iPhone or iPad, first add Allytact to your home screen: tap Share and choose Add to Home Screen. Then open Allytact from that icon.', 'Auf iPhone oder iPad legst du Allytact zuerst auf den Home-Bildschirm: Tippe auf Teilen und wähle Zum Home-Bildschirm. Öffne Allytact danach über dieses Symbol.', 'Su iPhone o iPad aggiungi prima Allytact alla schermata Home: tocca Condividi e scegli Aggiungi a Home. Poi apri Allytact da quell’icona.', 'En un iPhone o iPad, añade primero Allytact a la pantalla de inicio: toca Compartir y elige Añadir a pantalla de inicio. Después abre Allytact desde ese icono.');
+  add('push.blocked', 'Je browser blokkeert meldingen van Allytact. Sta ze toe via het slotje naast het adres en probeer het opnieuw.', 'Your browser blocks notifications from Allytact. Allow them through the lock icon next to the address and try again.', 'Dein Browser blockiert Meldungen von Allytact. Erlaube sie über das Schloss neben der Adresse und versuche es erneut.', 'Il browser blocca le notifiche di Allytact. Consentile dal lucchetto accanto all’indirizzo e riprova.', 'Tu navegador bloquea las notificaciones de Allytact. Permítelas en el candado junto a la dirección e inténtalo de nuevo.');
+  add('push.demo', 'In de oefenwereld kun je dit bekijken, maar niet aanzetten.', 'In the practice world you can look at this, but not turn it on.', 'In der Übungswelt kannst du das ansehen, aber nicht einschalten.', 'Nel mondo di prova puoi vederlo, ma non attivarlo.', 'En el mundo de práctica puedes verlo, pero no activarlo.');
+  add('push.open', 'Zolang het dashboard openstaat', 'While the dashboard is open', 'Solange das Dashboard offen ist', 'Mentre la dashboard è aperta', 'Mientras el panel está abierto');
+  // De meldingen zelf. Kort: een telefoon toont ongeveer 40 tekens in de titel.
+  add('push.testT', 'Meldingen werken', 'Notifications work', 'Benachrichtigungen funktionieren', 'Le notifiche funzionano', 'Las notificaciones funcionan');
+  add('push.testP', 'Zo zie je straks aanvallen en vertrekken.', 'This is how you will see attacks and departures.', 'So siehst du künftig Angriffe und Abmärsche.', 'Così vedrai attacchi e partenze.', 'Así verás los ataques y las salidas.');
+  add('push.attack', '⚔️ Aanval op {place}', '⚔️ Attack on {place}', '⚔️ Angriff auf {place}', '⚔️ Attacco a {place}', '⚔️ Ataque a {place}');
+  add('push.help', '🛡️ {name} vraagt hulp in {place}', '🛡️ {name} needs help in {place}', '🛡️ {name} braucht Hilfe in {place}', '🛡️ {name} chiede aiuto a {place}', '🛡️ {name} pide ayuda en {place}');
+  add('push.alarm', '🚨 Noodoproep van {name}', '🚨 Emergency call from {name}', '🚨 Notruf von {name}', '🚨 Emergenza da {name}', '🚨 Emergencia de {name}');
+  add('push.taken', '{name} pakt je noodoproep op', '{name} is on your emergency call', '{name} kümmert sich um deinen Notruf', '{name} si occupa della tua emergenza', '{name} se encarga de tu emergencia');
+  add('push.watch', '🌙 Je nachtwacht begint om {time}', '🌙 Your night watch starts at {time}', '🌙 Deine Nachtwache beginnt um {time}', '🌙 La tua guardia inizia alle {time}', '🌙 Tu guardia empieza a las {time}');
+  add('push.watchP', 'Je waakt tot {time}.', 'You are on watch until {time}.', 'Du hast Wache bis {time}.', 'Sei di guardia fino alle {time}.', 'Estás de guardia hasta las {time}.');
+  add('push.hand', 'Haal artefact op: {name}', 'Collect artefact: {name}', 'Artefakt holen: {name}', 'Prendi l’artefatto: {name}', 'Recoge el artefacto: {name}');
+  add('push.lands', 'landt om {time}', 'lands at {time}', 'Einschlag um {time}', 'impatto alle {time}', 'impacto a las {time}');
+  add('push.waves', '{n} golven', '{n} waves', '{n} Wellen', '{n} ondate', '{n} oleadas');
+  add('push.leave', '⏱️ Vertrek om {time}', '⏱️ Leave at {time}', '⏱️ Abmarsch um {time}', '⏱️ Partenza alle {time}', '⏱️ Salida a las {time}');
+  add('push.go', 'vertrek {time}', 'leave {time}', 'Abmarsch {time}', 'partenza {time}', 'salida {time}');
+  add('push.confirm', 'Verstuurd? Bevestig je vertrek', 'Sent? Confirm your departure', 'Losgeschickt? Bestätige den Abmarsch', 'Inviato? Conferma la partenza', '¿Enviado? Confirma tu salida');
+  add('push.order', 'Verdediging gevraagd door {name}', 'Defence requested by {name}', 'Verteidigung angefragt von {name}', 'Difesa richiesta da {name}', '{name} te pide defensa');
+  add('push.wave', 'Aanvalsopdracht van {name}', 'Attack order from {name}', 'Angriffsauftrag von {name}', 'Ordine di attacco da {name}', 'Orden de ataque de {name}');
+  add('push.secret', 'Geheime operatie', 'Secret operation', 'Geheime Operation', 'Operazione segreta', 'Operación secreta');
+  add('push.task', 'Nieuwe taak voor jou', 'New task for you', 'Neue Aufgabe für dich', 'Nuovo compito per te', 'Nueva tarea para ti');
+  add('push.refused', '{name} kan niet', '{name} cannot go', '{name} kann nicht', '{name} non può', '{name} no puede');
+  add('push.silent', '{name} gaf geen antwoord', '{name} did not reply', '{name} hat nicht geantwortet', '{name} non ha risposto', '{name} no respondió');
+  add('push.missed', '{name} bevestigde het vertrek niet', '{name} did not confirm the departure', '{name} hat den Abmarsch nicht bestätigt', '{name} non ha confermato la partenza', '{name} no confirmó la salida');
+  add('push.crop', '🌾 {place}: graan op om {time}', '🌾 {place}: crop runs out at {time}', '🌾 {place}: Getreide um {time} leer', '🌾 {place}: grano esaurito alle {time}', '🌾 {place}: cereal agotado a las {time}');
+  add('push.cropGone', '🌾 {place}: graan is op', '🌾 {place}: crop has run out', '🌾 {place}: Getreide ist leer', '🌾 {place}: grano esaurito', '🌾 {place}: cereal agotado');
+  add('push.cropP', 'Nog {n}, verbruik {net} per uur.', '{n} left, using {net} per hour.', 'Noch {n}, Verbrauch {net} pro Stunde.', 'Restano {n}, consumo {net} all’ora.', 'Quedan {n}, consumo {net} por hora.');
+  add('push.sitYes', '{name} wil op je account passen', '{name} wants to sit your account', '{name} will dein Konto sitten', '{name} vuole farti da sitter', '{name} quiere cuidar tu cuenta');
+  add('push.sitSet', 'Stel de sitter in Travian in en bevestig dat hier.', 'Set the sitter in Travian and confirm it here.', 'Trage den Sitter in Travian ein und bestätige es hier.', 'Imposta il sitter in Travian e confermalo qui.', 'Configura el sitter en Travian y confírmalo aquí.');
+  add('push.sit', '{name} zoekt een sitter', '{name} is looking for a sitter', '{name} sucht einen Sitter', '{name} cerca un sitter', '{name} busca un sitter');
+}

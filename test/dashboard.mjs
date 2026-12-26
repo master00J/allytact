@@ -98,7 +98,7 @@ try {
   await page.fill('#pv-extra','5400');
   assert.equal(await page.locator('#pv-test .calc').count(),2);
   await page.keyboard.press('Escape');
-  await action('prov-new','[data-col=supply]');
+  await action('prov-new','[data-col=supply][data-id=artefact]');
   await page.fill('#pv-stock','9400');
   await page.fill('#pv-incoming',new Date(Date.now()+3600000).toISOString().slice(11,19)+' 1500 ; Luna');
   await submit();

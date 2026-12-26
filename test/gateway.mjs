@@ -45,14 +45,15 @@ try {
   bot.guilds.cache.set(gid,guild);
   bot.emit(Events.GuildCreate,guild);await tick();
   assert.equal(log.at(-1).state,'online');
-  assert.equal(calls.length,1);
+  assert.equal(calls.length,2,'/alliantie en /oorlog');
+  assert.equal(calls[1].opts.body.name_localizations.nl,'krieg');
   assert.equal(calls[0].path,Routes.applicationGuildCommands(appId,gid));
   assert.equal(calls[0].opts.body.options.length,25);
   assert.equal(calls[0].opts.body.name_localizations.nl,'allianz','iedereen ziet de taal van de server');
   await bridge.names('de');
-  assert.equal(calls.length,1,'dezelfde taal: niets te doen');
+  assert.equal(calls.length,2,'dezelfde taal: niets te doen');
   await Promise.all([bridge.names('tr'),bridge.names('el')]);
-  assert.deepEqual(calls.slice(1).map(c=>[c.method,c.opts.body.name,c.opts.body.name_localizations.nl]),[['POST','alliantie','birlik'],['POST','alliantie','συμμαχία']],'de laatste keuze wint');
+  assert.deepEqual(calls.slice(2).map(c=>[c.method,c.opts.body.name,c.opts.body.name_localizations.nl]),[['POST','alliantie','birlik'],['POST','oorlog','savaş'],['POST','alliantie','συμμαχία'],['POST','oorlog','πόλεμος']],'de laatste keuze wint');
   assert.equal(log.at(-1).state,'online');
   calls.length=1;
   assert.equal(bridge.inventory().channels[0].public,false);readable=true;
@@ -185,7 +186,7 @@ try {
     // Eerst elke server zijn eigen commando's, pas daarna verdwijnt het oude wereldwijde commando.
     const here=Routes.applicationGuildCommands(appId,gid),there=Routes.applicationGuildCommands(appId,other),world=Routes.applicationCommands(appId);
     bot2.guilds.cache.set(other,{id:other,name:'Nieuw',available:true});
-    const langs={[gid]:null,[other]:''},puts=()=>calls2.splice(0).map(c=>[c.path,c.opts.body[0]?.name_localizations.nl,c.opts.body[0]?.name_localizations.de,c.opts.body[1]?.name_localizations.nl]);
+    const langs={[gid]:null,[other]:''},puts=()=>calls2.splice(0).map(c=>[c.path,c.opts.body[0]?.name_localizations.nl,c.opts.body[0]?.name_localizations.de,c.opts.body[2]?.name_localizations.nl]);
     const speak=()=>all.names(id=>langs[id]);
     await speak();
     assert.deepEqual(puts(),[[there,'alliantie','allianz','Vertalen']],'niet gekoppeld: ieder zijn eigen taal. Nog onbekend: niets doen en het wereldwijde commando laten staan');

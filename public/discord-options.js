@@ -83,6 +83,18 @@ export const COMMANDS = [
   ['help', 'Toon de commando’s en de manier van koppelen.']
 ];
 
+// Een tweede commando, /oorlog. Discord staat per commando hoogstens 25 onderdelen toe.
+export const WAR_COMMANDS = [
+  ['nu', 'Zie de oorlogssituatie: aanvallen, tekorten, graan en nachtwacht.'],
+  ['planning', 'Zie al je persoonlijke opdrachten op volgorde.'],
+  ['versterkingen', 'Zie de beschikbare verdediging per regio.'],
+  ['nachtwacht', 'Zie wie de nachtwacht houdt en neem een dienst op je.'],
+  ['vijand', 'Zie wat de alliantie over een speler weet.'],
+  ['gereed', 'Bevestig dat je je golven voor een operatie verstuurt.'],
+  ['tekorten', 'Zie wat er ontbreekt: verdediging, graan, grondstoffen en wachtdiensten.'],
+  ['nood', 'Stuur een noodoproep naar wie nu waakt en de beschikbare leiding.']
+];
+
 // Talen van de Discord-bot. Website en dashboard kennen er vijf (LANGS in i18n.js), de bot ook Turks en Grieks.
 export const BOT_LANGUAGES = {
   de: 'Deutsch', en: 'English', es: 'Español', it: 'Italiano', nl: 'Nederlands', tr: 'Türkçe', el: 'Ελληνικά'
@@ -118,6 +130,16 @@ export const DISCORD_NAMES = {
   stemming: ['poll', 'umfrage', 'sondaggio', 'encuesta', 'oylama', 'ψηφοφορία'],
   ontkoppel: ['unlink', 'entkoppeln', 'scollega', 'desvincular', 'ayır', 'αποσύνδεση'],
   help: ['help', 'hilfe', 'aiuto', 'ayuda', 'yardım', 'βοήθεια'],
+  oorlog: ['war', 'krieg', 'guerra', 'guerra', 'savaş', 'πόλεμος'],
+  nu: ['now', 'lage', 'situazione', 'ahora', 'şimdi', 'τώρα'],
+  planning: ['schedule', 'planung', 'piano', 'plan', 'plan', 'πλάνο'],
+  versterkingen: ['reinforcements', 'verstärkungen', 'rinforzi', 'refuerzos', 'takviyeler', 'ενισχύσεις'],
+  nachtwacht: ['nightwatch', 'nachtwache', 'guardia', 'guardia', 'nöbet', 'σκοπιά'],
+  vijand: ['enemy', 'feind', 'nemico', 'enemigo', 'düşman', 'εχθρός'],
+  gereed: ['ready', 'bereit', 'pronto', 'listo', 'hazır', 'έτοιμος'],
+  tekorten: ['shortages', 'fehlmengen', 'carenze', 'faltas', 'eksikler', 'ελλείψεις'],
+  nood: ['emergency', 'notruf', 'emergenza', 'emergencia', 'acil', 'ανάγκη'],
+  speler: ['player', 'spieler', 'giocatore', 'jugador', 'oyuncu', 'παίκτης'],
   code: ['code', 'code', 'codice', 'código', 'kod', 'κωδικός'],
   spelernaam: ['playername', 'spielername', 'giocatore', 'jugador', 'oyuncu', 'παίκτης'],
   dorp: ['village', 'dorf', 'villaggio', 'aldea', 'köy', 'χωριό'],
@@ -159,7 +181,8 @@ export const TRANSLATE_NAMES = {
 };
 // Zoals een lid het commando in Discord ziet, bijvoorbeeld /alliance tasks.
 export function slash(lang, sub) {
-  return '/' + discordName(lang, 'alliantie') + (sub ? ' ' + discordName(lang, sub) : '');
+  if (sub === 'oorlog') return '/' + discordName(lang, sub);
+  return '/' + discordName(lang, WAR_COMMANDS.some(([k]) => k === sub) ? 'oorlog' : 'alliantie') + (sub ? ' ' + discordName(lang, sub) : '');
 }
 
 export function topicLabel(k) {
@@ -167,6 +190,6 @@ export function topicLabel(k) {
 }
 
 // De naam in de taal van de bot, de uitleg in de taal van het dashboard.
-export function commandList(lang = getLang()) {
-  return COMMANDS.map(([k]) => [discordName(lang, k), t('dc.cmd.' + k)]);
+export function commandList(lang = getLang(), list = COMMANDS) {
+  return list.map(([k]) => [discordName(lang, k), t('dc.cmd.' + k)]);
 }

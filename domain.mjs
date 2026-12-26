@@ -2,6 +2,9 @@ import { isThreatText, samePlayer } from './public/threats.js';
 import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, ROUTE_EVERY, SUPPLY_KINDS, ARTEFACT_SIZES, ARTEFACT_EFFECTS, ARTEFACT_STATUS, SITTER_DUTIES, SITTER_DAYS, CLAIM_TYPES, CLAIM_DAYS, CLAIM_MAX, claimOver, allowed, editable, visible } from './public/policy.js';
 import { FARM_LIMITS, validFarmName, validFarmRows } from './public/farms.js';
 import { provisionError } from './public/provision.js';
+import { JOB_AREAS, GARRISON_STATUS, HANDOVER_STATUS, HANDOVER_CHECKS, SHIFT_HOURS } from './public/policy.js';
+import { RESULTS, opFacts, strikeKey, tally, hitOf, foeId } from './public/season.js';
+import { archiveOf } from './public/archive.js';
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('');
 export const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{2,40}$/.test(id) && !(id in Object.prototype);
@@ -23,9 +26,11 @@ const fields = {
   defense_resp: 'callId memberId fromName fx fy unit speed ts boots standard artefact exact troops sendAt eta sent units crop defInf defCav u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero',
   // Een persoonlijke opdracht van de verdedigingsleider. to is wie antwoordt: het lid zelf of de ingestelde sitter.
   orders: 'callId memberId to fromName fx fy unit speed ts sendAt eta units defInf defCav u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 note status reason',
-  ops: 'name tx ty target landing kind note status',
+  // Doelen met dezelfde group vormen samen één operatie. Bij een geheime operatie houdt de server in crew bij wie een
+  // golf heeft en dus het doel mag zien. out: wie een toegewezen golf teruggaf.
+  ops: 'name tx ty target landing kind note status group secret',
   plans: 'name x y landing note players commitment',
-  ops_part: 'opId memberId fromName fx fy unit speed ts boots standard artefact exact wave troops sent offset u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero',
+  ops_part: 'opId memberId fromName fx fy unit speed ts boots standard artefact exact wave troops sent offset u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero ready drill drillSend drillEta',
   resreq: 'memberId vName x y reason deadline wood clay iron crop status provision',
   respledge: 'reqId memberId sent received wood clay iron crop fromName fx fy exact',
   diplo: 'tag name status since contact note aid review',
@@ -39,7 +44,7 @@ const fields = {
   // Wat een rapport over een dorp buiten de alliantie liet zien: troepen thuis of het aanvallende leger.
   intel: 'x y vName player uid tribe kind side seen u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero extra wood clay iron crop wall note folder personal',
   heroes: 'player uid seen xp level equipment',
-  supply: 'name x y vName kind note status wood clay iron crop provision',
+  supply: 'name x y vName kind note status wood clay iron crop provision level levelGoal',
   supply_route: 'supplyId memberId fromName fx fy wood clay iron crop hour minute times every mode active',
   // Volglijst: spelers en allianties waarvan de dagkaart veranderingen laat zien.
   watch: 'kind uid aid label note',
@@ -48,12 +53,23 @@ const fields = {
   artefacts: 'name size effect x y vName player status assignee note',
   // Een lid zoekt een sitter. sitter is wie het overneemt, placed dat die ook in Travian is ingesteld. Nooit een wachtwoord:
   // een sitter logt daar in met het eigen account.
-  sitters: 'memberId start end duties note sitter placed status'
+  sitters: 'memberId start end duties note sitter placed status',
+  // Nachtwacht: een dienst met een aantal plaatsen, en wie zich ervoor opgaf.
+  shifts: 'start end seats note', shift_in: 'shiftId memberId',
+  // Eindspel: troepen die blijvend in een wereldwonder- of artefactdorp staan, artefacten die van speler wisselen en wie waarvoor zorgt.
+  garrison: 'supplyId memberId fromName fx fy units crop defInf defCav u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 from until note status',
+  handovers: 'artefactId memberId fromWho x y landing note status checks',
+  jobs: 'area title memberId who backup note',
+  // Evaluatie van een operatie. De server legt de feiten vast, ook als de operatie later wordt opgeruimd.
+  reviews: 'key result good better lossOwn lossFoe secret',
+  archives: 'name note world pops',
+  // Een noodoproep van een lid aan de leiding.
+  alarms: 'text status'
 };
-const numbers = new Set(('until amount intro uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every').split(' '));
-const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active', 'personal', 'placed']);
-const structures = new Set(['villages', 'checklist', 'options', 'rows', 'provision', 'players', 'commitment', 'duties']);
-const parents = { defense_resp: ['defense', 'callId', 'gesloten'], orders: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
+const numbers = new Set(('until amount intro uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every drill drillSend drillEta seats from levelGoal lossOwn lossFoe').split(' '));
+const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active', 'personal', 'placed', 'secret', 'ready']);
+const structures = new Set(['villages', 'checklist', 'options', 'rows', 'provision', 'players', 'commitment', 'duties', 'checks', 'pops']);
+const parents = { shift_in: ['shifts', 'shiftId', ''], garrison: ['supply', 'supplyId', 'gestopt'], handovers: ['artefacts', 'artefactId', ''], defense_resp: ['defense', 'callId', 'gesloten'], orders: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
 const topics = ['tasks', 'announcements', 'events', 'polls'];
 const clean = (col, obj) => {
   requireThat(obj && typeof obj === 'object' && !Array.isArray(obj), 'Ongeldige invoer.');
@@ -62,7 +78,7 @@ const clean = (col, obj) => {
     if (['at','by','upd','id','_v'].includes(k)) continue;
     requireThat(fields[col].split(' ').includes(k), 'Onbekend veld ' + k + '.');
     if (v !== null && !structures.has(k)) {
-      const num = numbers.has(k) || (col === 'heroes' && ['xp','level'].includes(k)) || (col === 'goals' && k === 'target') || (col !== 'goals' && k === 'deadline');
+      const num = numbers.has(k) || (col === 'heroes' && ['xp','level'].includes(k)) || (col === 'supply' && k === 'level') || (col === 'goals' && k === 'target') || (col !== 'goals' && k === 'deadline');
       const type = num ? 'number' : flags.has(k) ? 'boolean' : 'string';
       requireThat(typeof v === type && (!num || Number.isFinite(v)), 'Ongeldige waarde voor ' + k + '.');
       if (type === 'string') requireThat(v.length <= 4000, 'Tekst is langer dan 4000 tekens.');
@@ -129,6 +145,11 @@ export function applyOps(db, me, ops) {
       for (const [k] of related('orders', r => [r.memberId,r.to].includes(id))) erase('orders',k);
       for (const [k] of related('claims', r => r.for === id)) erase('claims',k);
       for (const [k] of related('farms', r => r.by === id)) erase('farms',k);
+      for (const col of ['garrison','shift_in','handovers']) for (const [k] of related(col, r => r.memberId === id)) erase(col,k);
+      for (const [k,row] of related('jobs', r => r.memberId === id)) {
+        const {memberId,...rest} = row.data;
+        table('jobs')[k] = { data: rest, v: row.v+1, rev: ++draft.rev };
+      }
       for (const [k,row] of related('sitters', r => [r.memberId,r.sitter].includes(id))) {
         if (row.data.memberId === id) { erase('sitters',k); continue; }
         const {sitter,takenAt,placed,placedAt,...rest} = row.data;
@@ -149,12 +170,27 @@ export function applyOps(db, me, ops) {
     log(draft,me.name,'members','profiel gekoppeld',row.data.name);
     return true;
   }
+  const onWatch = s => !!s && s.start <= Date.now() && s.end > Date.now();
   // De naam van de sitter staat ook in het profiel van het lid. Travian kent er hoogstens twee.
   function noteSitter(owner,sitter,on) {
     const row = get('members',owner), name = get('members',sitter)?.data.name;
     if (!row || !name) return;
     const others = String(row.data.sitter || '').split(',').map(s => s.trim()).filter(s => s && s.toLowerCase() !== name.toLowerCase());
     table('members')[owner] = { v: row.v+1, rev: ++draft.rev, data: {...row.data,sitter:(on ? [...others.slice(-1),name] : others).join(', '),upd:Date.now()} };
+  }
+  // Wie een golf heeft in een geheime operatie, mag dat doel zien. Zonder golf verdwijnt het weer uit beeld.
+  function crew(opId) {
+    const row = get('ops',opId);
+    if (!row?.data.secret) return;
+    const now = [...new Set(related('ops_part', r => r.opId === opId).map(([,r]) => r.data.memberId))].sort();
+    if (now.join() !== (row.data.crew || []).join()) table('ops')[opId] = { v: row.v+1, rev: ++draft.rev, data: {...row.data,crew:now} };
+  }
+  // Een lid geeft een golf terug die iemand anders toewees. De aanvalsleider moet dat zien.
+  function handBack(part) {
+    const row = get('ops',part.opId);
+    if (!row || row.data.status === 'afgerond') return;
+    const {memberId,wave,fx,fy,fromName} = part;
+    table('ops')[part.opId] = { v: row.v+1, rev: ++draft.rev, data: {...row.data,out:[{who:memberId,wave,fx,fy,fromName,at:Date.now()},...(row.data.out || [])].slice(0,20)} };
   }
   // Een aanvaarde opdracht wordt gewone hulp, met dezelfde troepen en looptijd. Pas dan telt ze mee.
   function accept(order,call,now) {
@@ -180,7 +216,11 @@ export function applyOps(db, me, ops) {
     permit(visible(me,c,id,d));
     if (c === 'plans' && !del && keys.length === 1 && 'commitment' in patch) return;
     if (c === 'responses') return permit(d.by === me.id);
-    if (['troops','ops_part','defense_resp','resreq','respledge','supply_route','sitters'].includes(c) && d.memberId === me.id) return;
+    if (['troops','ops_part','defense_resp','resreq','respledge','supply_route','sitters','garrison','shift_in'].includes(c) && d.memberId === me.id) return;
+    // Wie een artefact overneemt, vinkt zelf de stappen af. Een noodoproep pakt de leiding op, of wie nu nachtwacht heeft.
+    if (c === 'alarms' && del) return permit(RULES.alarms.manage.includes(me.role));
+    if (c === 'handovers' && !del && d.memberId === me.id && keys.every(k => ['status','checks'].includes(k))) return;
+    if (c === 'alarms' && !del && keys.length === 1 && 'status' in patch && related('shift_in', r => r.memberId === me.id && onWatch(get('shifts',r.shiftId)?.data)).length) return;
     // Ieder ander lid mag zich als sitter opgeven, en dat weer intrekken.
     if (c === 'sitters' && !del && keys.length === 1 && 'sitter' in patch && (patch.sitter ? patch.sitter === me.id : d.sitter === me.id)) return;
     if (c === 'respledge' && !del && keys.length === 1 && 'received' in patch && get('resreq',d.reqId)?.data.memberId === me.id) return;
@@ -207,7 +247,7 @@ export function applyOps(db, me, ops) {
     if ('memberId' in next || ['troops','defense','responses','resreq','donations','supply_route','sitters'].includes(c) || Object.hasOwn(parents,c)) {
       const owner = next.memberId || (d?.memberId ?? next.by);
       permit(owner === me.id || RULES[c].manage.includes(me.role) || (d && (['respledge','sitters','orders'].includes(c) || d.via === me.id) && owner === d.memberId), 'Je mag alleen voor jezelf reageren.');
-      if (c !== 'defense') permit(owner === (d?.memberId || next.by) || (!d && RULES[c].manage.includes(me.role)));
+      if (!['defense','jobs','handovers'].includes(c)) permit(owner === (d?.memberId || next.by) || (!d && RULES[c].manage.includes(me.role)));
       requireThat(person(owner), 'Kies een toegelaten lid.');
       next.memberId = owner;
     }
@@ -366,12 +406,28 @@ export function applyOps(db, me, ops) {
     if (c === 'ops') {
       text('name',40); position('tx','ty');
       requireThat(date(next.landing), 'Ongeldige landingstijd.');
-      if (d && (d.tx !== next.tx || d.ty !== next.ty || d.landing !== next.landing)) conflict(!related('ops_part', r => r.opId === id && r.sent).length, 'Er is al een golf verstuurd. Maak een nieuwe operatie.');
+      const parts = d ? related('ops_part', r => r.opId === id) : [], moved = d && (d.tx !== next.tx || d.ty !== next.ty || d.landing !== next.landing);
+      if (moved) conflict(!parts.some(([,r]) => r.data.sent), 'Er is al een golf verstuurd. Maak een nieuwe operatie.');
+      if (next.group != null) {
+        requireThat(validId(next.group), 'Ongeldige invoer.');
+        requireThat(related(c, r => r.group === next.group).filter(([k]) => k !== id).length < 40, 'Een operatie heeft hoogstens 40 doelen.', 413);
+        unique(r => r.group === next.group && r.tx === next.tx && r.ty === next.ty, 'Dit doel zit al in deze operatie.');
+      }
+      if (next.secret) next.crew = [...new Set(parts.map(([,r]) => r.data.memberId))].sort(); else { delete next.secret; delete next.crew; }
+      // Na een nieuw doel of tijdstip geldt een eerdere bevestiging niet meer, en een geheime golf volgt haar operatie.
+      for (const [k,row] of parts) {
+        const {ready,readyAt,secret,drill,drillSend,drillEta,...rest} = row.data;
+        if (!!secret === !!next.secret && !(moved && (ready || drillSend))) continue;
+        table('ops_part')[k] = { v: row.v+1, rev: ++draft.rev, data: {...rest,...(moved ? {} : {...(ready ? {ready,readyAt} : {}),...(drillSend ? {drillSend,drillEta,...(drill ? {drill} : {})} : {})}),...(next.secret ? {secret:true} : {})} };
+      }
     }
     if (Object.hasOwn(parents,c)) {
       const [parent,key,closed] = parents[c], p = get(parent,next[key])?.data;
       conflict(p && p.status !== closed, 'Dit onderdeel is al gesloten of verwijderd.');
       permit(!d || d[key] === next[key]);
+    }
+    if (['defense_resp','orders','ops_part','respledge'].includes(c)) {
+      const [parent,key] = parents[c], p = get(parent,next[key]).data;
       // Troepen en grondstoffen vertrekken altijd uit een ander dorp dan het doel.
       const elsewhere = (x,y) => {
         if (next.fx == null || d && d.fx === next.fx && d.fy === next.fy) return;
@@ -384,8 +440,23 @@ export function applyOps(db, me, ops) {
         requireThat(int(next.boots ?? 0,0,100) && int(next.standard ?? 0,0,100) && [1,1.5,2].includes(next.artefact ?? 1) && int(next.exact ?? 0,0,8640000), 'Ongeldige looptijd of bonus.');
         for (let i = 1; i <= 10; i++) requireThat(next['u' + i] == null || int(next['u' + i]), 'Vul de tien eenheden in als hele getallen.');
         requireThat(next.hero == null || int(next.hero, 0, 1), 'Controleer het aantal helden.');
-        if (c === 'ops_part') requireThat(int(next.offset ?? 0,0,3600), 'Golfvertraging moet tussen 0 en 3600 seconden liggen.');
-        else requireThat(date(next.sendAt) && date(next.eta) && next.eta >= next.sendAt && int(next.units ?? 0) && int(next.crop ?? 0) && int(next.defInf ?? 0) && int(next.defCav ?? 0), 'Controleer de hulp en de aankomst.');
+        if (c === 'ops_part') {
+          const lead = RULES.ops.manage.includes(me.role), now = Date.now();
+          requireThat(int(next.offset ?? 0,0,3600), 'Golfvertraging moet tussen 0 en 3600 seconden liggen.');
+          permit(visible(me,'ops',next.opId,p));
+          if (p.secret) next.secret = true; else delete next.secret;
+          // Gereed is een belofte van het lid zelf, voor precies dit vertrek.
+          const changed = d && ['fx','fy','speed','ts','boots','standard','artefact','exact','offset','wave'].some(k => (d[k] ?? 0) !== (next[k] ?? 0));
+          if (changed && !('ready' in patch)) delete next.ready;
+          if (next.ready && !d?.ready) { permit(next.memberId === me.id, 'Alleen het lid zelf kan zich gereed melden.'); next.readyAt = now; }
+          if (!next.ready) { delete next.ready; delete next.readyAt; }
+          // Een repetitie plant de aanvalsleider. De server noteert wanneer het lid echt klikte.
+          if ('drillSend' in patch || 'drillEta' in patch) {
+            permit(lead);
+            requireThat(next.drillSend == null && next.drillEta == null || date(next.drillSend) && date(next.drillEta) && next.drillEta >= next.drillSend && next.drillEta < now+86400000, 'Ongeldige invoer.');
+            delete next.drill;
+          } else if (patch.drill) { conflict(next.drillSend, 'Er is geen repetitie gepland.'); next.drill = d?.drill || now; }
+        } else requireThat(date(next.sendAt) && date(next.eta) && next.eta >= next.sendAt && int(next.units ?? 0) && int(next.crop ?? 0) && int(next.defInf ?? 0) && int(next.defCav ?? 0), 'Controleer de hulp en de aankomst.');
         // Pas bij het bevestigen staat het vertrek vast. De reistijd blijft gelijk, dus de aankomst schuift mee,
         // ook als iemand het in Discord bevestigt.
         if (c === 'defense_resp' && d && next.sent && !d.sent && !('sendAt' in patch)) {
@@ -473,6 +544,8 @@ export function applyOps(db, me, ops) {
       text('name', 60); position();
       next.status ??= 'actief';
       requireThat(SUPPLY_KINDS.includes(next.kind) && ['actief','gestopt'].includes(next.status), 'Kies een wereldwonder- of artefactdorp.');
+      requireThat(['level','levelGoal'].every(k => next[k] == null || int(next[k],0,100)), 'Gebruik een niveau van 0 tot 100.');
+      if (next.level !== d?.level) next.levelAt = Date.now();
       requireThat(res.every(k => int(next[k] ?? 0)), 'Vul hele aantallen in vanaf nul.');
       unique(r => r.x === next.x && r.y === next.y, 'Dit dorp heeft al een bevoorrading.');
     }
@@ -483,6 +556,68 @@ export function applyOps(db, me, ops) {
       const others = related(c, r => r.by === me.id).filter(([k]) => k !== id);
       conflict(!others.some(([, r]) => r.data.name.toLowerCase() === next.name.toLowerCase()), 'Deze naam is al in gebruik.');
       requireThat(others.length < FARM_LIMITS.lists && others.reduce((n, [, r]) => n + r.data.rows.length, next.rows.length) <= FARM_LIMITS.profile, 'Deze lijst is vol.', 413);
+    }
+    const brief = (...keys) => requireThat(keys.every(k => String(next[k] ?? '').length <= 500), 'Vul een geldige tekst in (maximaal ' + 500 + ' tekens).');
+    if (c === 'shifts') {
+      next.seats ??= 1; brief('note');
+      requireThat(date(next.start) && date(next.end) && next.end > next.start && next.end - next.start <= SHIFT_HOURS*3600000, 'Een dienst duurt hoogstens 24 uur.');
+      requireThat(int(next.seats,1,10), 'Kies één tot tien plaatsen.');
+      if (!d) requireThat(next.end > Date.now(), 'Deze periode is al voorbij.');
+      unique(r => r.start === next.start && r.end === next.end, 'Deze dienst staat er al.');
+    }
+    if (c === 'shift_in') {
+      const shift = get('shifts',next.shiftId).data;
+      permit(!d);
+      requireThat(shift.end > Date.now(), 'Deze periode is al voorbij.');
+      unique(r => r.shiftId === next.shiftId && r.memberId === next.memberId, 'Dit lid staat al bij deze dienst.');
+      conflict(related('shift_in', r => r.shiftId === next.shiftId).filter(([k]) => k !== id).length < shift.seats, 'Deze dienst is al vol.');
+    }
+    if (c === 'garrison') {
+      next.status ??= 'gepland'; brief('note');
+      if (next.fx != null || next.fy != null) position('fx','fy');
+      requireThat(GARRISON_STATUS.includes(next.status) && int(next.units,1) && ['crop','defInf','defCav',...Array.from({length:10},(_,i) => 'u'+(i+1))].every(k => int(next[k] ?? 0)), 'Controleer de aantallen.');
+      requireThat((next.from == null || date(next.from)) && (next.until == null || date(next.until) && next.until > (next.from || 0)), 'Kies een geldige begin- en eindtijd.');
+      // Een graanmeting van vóór dit moment kent deze eters nog niet, of telt ze nog mee.
+      if (next.status !== d?.status) { if (next.status === 'aanwezig') next.arrivedAt = Date.now(); if (next.status === 'weg') next.leftAt = Date.now(); }
+    }
+    if (c === 'handovers') {
+      next.status ??= 'gepland'; next.checks ??= []; brief('note','fromWho'); position();
+      requireThat(HANDOVER_STATUS.includes(next.status) && Array.isArray(next.checks) && new Set(next.checks).size === next.checks.length && next.checks.every(k => HANDOVER_CHECKS.includes(k)) && date(next.landing), 'Ongeldige invoer.');
+      if (['gepland','klaar'].includes(next.status)) unique(r => r.artefactId === next.artefactId && ['gepland','klaar'].includes(r.status), 'Voor dit artefact staat al een overdracht open.');
+    }
+    if (c === 'jobs') {
+      text('title',80); brief('note','who','backup');
+      requireThat(JOB_AREAS.includes(next.area), 'Kies een onderdeel.');
+    }
+    if (c === 'reviews') {
+      const list = col => all(col).map(([k,r]) => ({...r.data,id:k})), facts = d?.facts || opFacts(next.key,list('ops'),list('ops_part'));
+      requireThat(facts && (!d || d.key === next.key), 'Deze operatie bestaat niet meer.');
+      requireThat(facts.landing <= Date.now(), 'Evalueer een operatie na de landing.');
+      unique(r => r.key === next.key, 'Deze operatie heeft al een evaluatie.');
+      requireThat((next.result == null || RESULTS.includes(next.result)) && ['good','better'].every(k => String(next[k] ?? '').length <= 1000) && ['lossOwn','lossFoe'].every(k => next[k] == null || int(next[k])), 'Ongeldige invoer.');
+      // De aanvalsleider kan een geheime operatie na afloop vrijgeven voor de hele alliantie.
+      next.facts = 'secret' in patch ? {...facts,secret:!!next.secret} : facts;
+      delete next.secret;
+    }
+    if (c === 'alarms') {
+      const now = Date.now();
+      if (!d) {
+        text('text',300);
+        conflict(!related(c, r => r.by === me.id && (r.status === 'open' || r.at > now-15*60000)).length, 'Je noodoproep staat al open. Wacht even voor je een nieuwe stuurt.');
+        next.status = 'open';
+      } else {
+        requireThat(Object.keys(patch).every(k => k === 'status') && ['opgepakt','gesloten'].includes(next.status), 'Ongeldige invoer.');
+        if (next.status === 'opgepakt') { conflict(d.status === 'open', 'Iemand anders pakt deze noodoproep al op.'); next.takenBy = me.id; next.takenAt = now; }
+      }
+    }
+    if (c === 'archives') {
+      permit(!d, 'Een archief ligt vast. Maak een nieuw archief als er iets veranderde.');
+      text('name',60); brief('note','world');
+      requireThat(all(c).length < 5, 'Er zijn al vijf archieven. Verwijder er eerst een.', 409);
+      const pops = next.pops ?? {};
+      requireThat(typeof pops === 'object' && !Array.isArray(pops) && Object.entries(pops).every(([k,v]) => validId(k) && Array.isArray(v) && v.length === 2 && v.every(n => int(n))), 'Ongeldige invoer.');
+      next.data = archiveOf(col => all(col).map(([k,r]) => ({...r.data,id:k})),pops);
+      delete next.pops;
     }
     if (c === 'watch') {
       requireThat(next.kind === 'player' ? int(next.uid, 1) && next.aid == null : next.kind === 'ally' && int(next.aid, 1) && next.uid == null, 'Kies een speler of alliantie om te volgen.');
@@ -571,6 +706,10 @@ export function applyOps(db, me, ops) {
       if (c === 'respledge' && d.received) permit(me.role === 'leider');
       cascade(c,id);
       erase(c,id);
+      if (c === 'ops_part') {
+        if (d.memberId === me.id && d.by !== me.id && !d.sent) handBack(d);
+        crew(d.opId);
+      }
       results.push({id,deleted:true});
     } else {
       if (!d) requireThat(all(c).length < (c === 'responses' ? 30000 : 3000), 'Deze lijst is vol.',413);
@@ -584,6 +723,7 @@ export function applyOps(db, me, ops) {
       validate(c,id,d,next,patch);
       const v = (table(c)[id]?.v || 0) + 1;
       table(c)[id] = { v, rev: ++draft.rev, data: next };
+      if (c === 'ops_part') crew(next.opId);
       results.push({id,v});
     }
     if (c === 'members') {
@@ -597,7 +737,7 @@ export function applyOps(db, me, ops) {
     }
     const row = next || d;
     const action = del ? 'verwijderd' : !d ? 'toegevoegd' : c === 'members' && d.approved !== row.approved ? (row.approved ? 'toegelaten' : 'gepauzeerd') : c === 'members' && d.role !== row.role ? 'rol → ' + ROLES[row.role] : 'bijgewerkt';
-    if (!row.personal) log(draft,me.name,c,action,row.title || row.name || row.tag || row.vName || (c === 'messages' ? row.channel : c === 'sitters' ? get('members',row.memberId)?.data.name : c === 'claims' ? row.x+'|'+row.y : ''));
+    if (!row.personal) log(draft,me.name,c,action,row.secret ? '' : row.title || row.name || row.tag || row.vName || (c === 'messages' ? row.channel : c === 'sitters' ? get('members',row.memberId)?.data.name : c === 'claims' ? row.x+'|'+row.y : ''));
   }
   Object.assign(db,draft);
   return { rev: db.rev, results };
@@ -628,7 +768,7 @@ export function renewTasks(db,now=Date.now()) {
 // zodat een actieve alliantie de werkruimte niet volschrijft. Oude verwijdermarkeringen
 // gaan ook weg; een apparaat dat langer stillag, laadt daarna alles opnieuw.
 // Herhaaltaken, aankondigingen, troepen, diplomatie, doelen en bijdragen blijven staan.
-export const KEEP = { defense: 7, ops: 14, resreq: 14, tasks: 30, events: 30, polls: 30, intel: 45, supply: 14, sitters: 14, claims: 14, chat: 500, tombstones: 30 };
+export const KEEP = { defense: 7, ops: 14, resreq: 14, tasks: 30, events: 30, polls: 30, intel: 45, supply: 14, sitters: 14, claims: 14, shifts: 7, alarms: 7, chat: 500, tombstones: 30 };
 const DAY = 86400000;
 export function housekeep(db, now = Date.now()) {
   if (now - (db.housekeptAt || 0) < 3600000) return false;
@@ -648,6 +788,26 @@ export function housekeep(db, now = Date.now()) {
     if (topics.includes(c)) for (const [k, r] of live('responses')) if (r.data.topic === c && r.data.targetId === id) erase('responses', k);
     erase(c, id);
   };
+  // Het seizoen telt door: wat hieronder verdwijnt, blijft als stand per lid en als korte aanvalsgeschiedenis per vijand.
+  const keep = (c, id, change) => {
+    const table = docs[c] ||= {}, old = table[id], data = structuredClone(old?.data || { by: '', at: now });
+    change(data);
+    table[id] = { v: (old?.v || 0) + 1, rev: ++db.rev, data };
+  };
+  const flat = c => live(c).map(([id, r]) => ({ ...r.data, id })), oldCalls = flat('defense').filter(d => before(d.arrival, KEEP.defense)), oldOps = flat('ops').filter(o => before(o.landing, KEEP.ops));
+  const oldReqs = flat('resreq').filter(r => r.status === 'klaar' && before(r.upd || r.at, KEEP.resreq)), oldShifts = flat('shifts').filter(s => before(s.end, KEEP.shifts));
+  if (oldCalls.length || oldOps.length || oldReqs.length || oldShifts.length) keep('season', 'stats', s => {
+    s.since ??= now; s.members ??= {}; s.calls = (s.calls || 0) + oldCalls.length; s.attacked = (s.attacked || 0) + oldCalls.reduce((n, d) => n + (d.waves || 1), 0);
+    for (const [col, key, gone] of [['defense_resp', 'callId', oldCalls], ['ops_part', 'opId', oldOps], ['respledge', 'reqId', oldReqs]]) { const ids = new Set(gone.map(r => r.id)); for (const r of flat(col)) if (ids.has(r[key])) tally(s.members, col, r); }
+    for (const r of flat('shift_in')) { const shift = oldShifts.find(x => x.id === r.shiftId); if (shift) tally(s.members, 'shift_in', { ...r, hours: (shift.end - shift.start) / 3600000 }); }
+    for (const id of Object.keys(s.members)) if (!docs.members?.[id]?.data) delete s.members[id];
+  });
+  for (const d of oldCalls) if (d.attacker?.trim()) keep('foes', foeId({ player: d.attacker }), f => { f.player = d.attacker.trim().slice(0, 40); f.hits = [...(f.hits || []), hitOf(d)].sort((a, b) => b.t - a.t).slice(0, 80); });
+  // Een operatie zonder evaluatie laat haar feiten achter.
+  const parts = flat('ops_part'), reviewed = new Set(flat('reviews').map(r => r.key));
+  for (const key of new Set(oldOps.map(strikeKey))) if (!reviewed.has(key)) { const facts = opFacts(key, flat('ops'), parts); if (facts?.waves) keep('reviews', newId(), r => Object.assign(r, { key, facts })); }
+  for (const s of oldShifts) drop('shifts', s.id, 'shift_in', 'shiftId');
+  for (const [id, r] of live('alarms')) if (before(r.data.at, KEEP.alarms)) erase('alarms', id);
   for (const [id, r] of live('orders')) if (before(r.data.eta, KEEP.defense)) erase('orders', id);
   for (const [id, r] of live('defense')) if (before(r.data.arrival, KEEP.defense)) drop('defense', id, 'defense_resp', 'callId');
   for (const [id, r] of live('ops')) if (before(r.data.landing, KEEP.ops)) drop('ops', id, 'ops_part', 'opId');
@@ -656,7 +816,12 @@ export function housekeep(db, now = Date.now()) {
   for (const [id, r] of live('tasks')) if (!r.data.repeat && r.data.due && before(Date.parse(r.data.due), KEEP.tasks)) drop('tasks', id);
   // Rapporten verouderen: na anderhalve maand zegt een verkenning weinig meer.
   for (const c of ['intel', 'heroes']) for (const [id, r] of live(c)) if (before(r.data.seen, KEEP.intel)) drop(c, id);
-  for (const [id, r] of live('supply')) if (r.data.status === 'gestopt' && before(r.data.upd || r.data.at, KEEP.supply)) drop('supply', id, 'supply_route', 'supplyId');
+  for (const [id, r] of live('supply')) if (r.data.status === 'gestopt' && before(r.data.upd || r.data.at, KEEP.supply)) {
+    for (const [k, g] of live('garrison')) if (g.data.supplyId === id) erase('garrison', k);
+    drop('supply', id, 'supply_route', 'supplyId');
+  }
+  for (const [id, r] of live('handovers')) if (['gedaan', 'gestopt'].includes(r.data.status) && before(r.data.landing, KEEP.ops)) erase('handovers', id);
+  for (const [id] of live('reviews').sort((a, b) => (b[1].data.facts?.landing || 0) - (a[1].data.facts?.landing || 0)).slice(60)) erase('reviews', id);
   for (const [id, r] of live('sitters')) if (before(r.data.status === 'gesloten' ? r.data.upd || r.data.at : r.data.end, KEEP.sitters)) drop('sitters', id);
   // Vrije tips blijven staan. Een claim verdwijnt een tijd na de aankomst of nadat hij verliep.
   for (const [id, r] of live('claims')) if (r.data.for && before(r.data.sent ? r.data.eta : r.data.until, KEEP.claims)) drop('claims', id);

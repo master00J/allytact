@@ -20,7 +20,7 @@ function sampleUnits(tribe, i) {
 const TEXT = {
   nl: {spotNote:'Twee graanoases van 50% ernaast.',natar:'Natarenvesting',sitNote:'Bouw eerst de graanschuur in Noordwal.',artBoots:'Laarzen van de titanen',artEyes:'Ogen van de havik',artNote:'Schatkamer niveau 10 staat klaar in Vindobona.',watchNote:'Viel Luna twee keer aan deze week.',sup:'Artefact in Lugdunum',supNote:'Elke dag graan voor de verdedigers rond het artefact.',intelNote:'Muur hersteld na onze laatste aanval.',
     village:'Dorp',player:'Speler',field:'Veldzicht',north:'Noordwal',fort:'Het Fort',valley:'Vallei',tower:'Zwarte Toren',source:'Lokale oefenwereld',
-    note:'Graag hulp tot na de derde golf.',help:'450 Druideruiters',op:'Operatie Dageraad',reason:'Uitbouw ambassade',
+    note:'Graag hulp tot na de derde golf.',help:'450 Druideruiters',op:'Operatie Dageraad',op2:'Operatie Nachtval',op2Note:'Muur is niveau 14 tot 18. Neem katapulten pas vanaf de tweede golf mee.',reason:'Uitbouw ambassade',
     annTitle:'Nachtwacht in het westen',annBody:'Geef vóór vanavond door wie de wacht kan overnemen. Zet ook je sitter in je profiel.',
     task:'Werk je troepenaantallen bij',taskNote:'Eén opgave per dorp.',goal:'Samen naar 25 dorpen',bonus:'Handel · niveau 1',
     event:'Alliantieraad',place:'Alliantiechat',eventNote:'Bespreking van het westfront en nieuwe dorpen.',
@@ -28,7 +28,7 @@ const TEXT = {
     q:'Wie kan er vanavond bij de raad zijn?',a:'Ik ben erbij. Ik zet de laatste aantallen klaar.',lead:'Laten we de verdeling van de nachtwacht afstemmen.'},
   en: {spotNote:'Two 50% crop oases next to it.',natar:'Natar stronghold',sitNote:'Build the granary in Northwall first.',artBoots:'Boots of the titans',artEyes:'Eyes of the hawk',artNote:'Treasury level 10 is ready in Vindobona.',watchNote:'Attacked Luna twice this week.',sup:'Artifact in Lugdunum',supNote:'Crop every day for the defenders around the artifact.',intelNote:'Wall rebuilt after our last attack.',
     village:'Village',player:'Player',field:'Fieldview',north:'Northwall',fort:'The Fort',valley:'Valley',tower:'Black Tower',source:'Local practice world',
-    note:'Please help until after the third wave.',help:'450 Druidriders',op:'Operation Dawn',reason:'Embassy upgrade',
+    note:'Please help until after the third wave.',help:'450 Druidriders',op:'Operation Dawn',op2:'Operation Nightfall',op2Note:'The wall is level 14 to 18. Only bring catapults from the second wave on.',reason:'Embassy upgrade',
     annTitle:'Night watch in the west',annBody:'Before tonight, tell us who can take over the watch. Also add your sitter to your profile.',
     task:'Update your troop counts',taskNote:'One report per village.',goal:'Together to 25 villages',bonus:'Trade · level 1',
     event:'Alliance council',place:'Alliance chat',eventNote:'Discussing the western front and new villages.',
@@ -36,7 +36,7 @@ const TEXT = {
     q:'Who can make the council tonight?',a:'I’ll be there. I’ll have the latest numbers ready.',lead:'Let’s agree on how we split the night watch.'},
   de: {spotNote:'Zwei Getreideoasen mit 50 % daneben.',natar:'Natarenfeste',sitNote:'Baue zuerst den Kornspeicher in Nordwall aus.',artBoots:'Stiefel der Titanen',artEyes:'Augen des Falken',artNote:'Schatzkammer Stufe 10 steht in Vindobona bereit.',watchNote:'Hat Luna diese Woche zweimal angegriffen.',sup:'Artefakt in Lugdunum',supNote:'Jeden Tag Getreide für die Verteidiger am Artefakt.',intelNote:'Mauer nach unserem letzten Angriff wieder aufgebaut.',
     village:'Dorf',player:'Spieler',field:'Feldblick',north:'Nordwall',fort:'Die Feste',valley:'Tal',tower:'Schwarzer Turm',source:'Lokale Übungswelt',
-    note:'Bitte helft bis nach der dritten Welle.',help:'450 Druidenreiter',op:'Operation Morgenrot',reason:'Ausbau der Botschaft',
+    note:'Bitte helft bis nach der dritten Welle.',help:'450 Druidenreiter',op:'Operation Morgenrot',op2:'Operation Nachtfall',op2Note:'Der Wall hat Stufe 14 bis 18. Nimm Katapulte erst ab der zweiten Welle mit.',reason:'Ausbau der Botschaft',
     annTitle:'Nachtwache im Westen',annBody:'Sagt bis heute Abend, wer die Wache übernehmen kann. Tragt auch euren Sitter im Profil ein.',
     task:'Aktualisiere deine Truppenzahlen',taskNote:'Eine Meldung pro Dorf.',goal:'Gemeinsam zu 25 Dörfern',bonus:'Handel · Stufe 1',
     event:'Allianzrat',place:'Allianzchat',eventNote:'Besprechung der Westfront und neuer Dörfer.',
@@ -44,7 +44,7 @@ const TEXT = {
     q:'Wer kann heute Abend beim Rat sein?',a:'Ich bin dabei. Ich bereite die neuesten Zahlen vor.',lead:'Lasst uns die Einteilung der Nachtwache abstimmen.'},
   it: {spotNote:'Accanto ci sono due oasi di grano al 50%.',natar:'Roccaforte Natar',sitNote:'Costruisci prima il granaio a Muronord.',artBoots:'Stivali dei titani',artEyes:'Occhi del falco',artNote:'Camera del tesoro livello 10 pronta a Vindobona.',watchNote:'Ha attaccato Luna due volte questa settimana.',sup:'Artefatto a Lugdunum',supNote:'Grano ogni giorno per i difensori intorno all’artefatto.',intelNote:'Mura ricostruite dopo il nostro ultimo attacco.',
     village:'Villaggio',player:'Giocatore',field:'Vistacampo',north:'Muronord',fort:'Il Forte',valley:'Valle',tower:'Torre Nera',source:'Mondo di prova locale',
-    note:'Aiutateci fino a dopo la terza ondata.',help:'450 Cavalieri druidi',op:'Operazione Aurora',reason:'Potenziamento ambasciata',
+    note:'Aiutateci fino a dopo la terza ondata.',help:'450 Cavalieri druidi',op:'Operazione Aurora',op2:'Operazione Crepuscolo',op2Note:'Il muro è al livello 14-18. Porta le catapulte solo dalla seconda ondata.',reason:'Potenziamento ambasciata',
     annTitle:'Guardia notturna a ovest',annBody:'Entro stasera dite chi può prendere il turno di guardia. Inserite anche il vostro sitter nel profilo.',
     task:'Aggiorna il numero delle tue truppe',taskNote:'Un rapporto per villaggio.',goal:'Insieme a 25 villaggi',bonus:'Commercio · livello 1',
     event:'Consiglio dell’alleanza',place:'Chat dell’alleanza',eventNote:'Discussione sul fronte ovest e sui nuovi villaggi.',
@@ -52,15 +52,23 @@ const TEXT = {
     q:'Chi può esserci stasera al consiglio?',a:'Ci sono. Preparo gli ultimi numeri.',lead:'Mettiamoci d’accordo sui turni della guardia notturna.'},
   es: {spotNote:'Al lado hay dos oasis de cereal del 50 %.',natar:'Fortaleza natar',sitNote:'Construye primero el granero de Muronorte.',artBoots:'Botas de los titanes',artEyes:'Ojos del halcón',artNote:'El tesoro de nivel 10 está listo en Vindobona.',watchNote:'Atacó a Luna dos veces esta semana.',sup:'Artefacto en Lugdunum',supNote:'Cereal cada día para los defensores del artefacto.',intelNote:'Muralla reconstruida tras nuestro último ataque.',
     village:'Aldea',player:'Jugador',field:'Vistacampo',north:'Muronorte',fort:'El Fuerte',valley:'Valle',tower:'Torre Negra',source:'Mundo de práctica local',
-    note:'Ayudad hasta después de la tercera oleada, por favor.',help:'450 Jinetes druidas',op:'Operación Alba',reason:'Ampliación de la embajada',
+    note:'Ayudad hasta después de la tercera oleada, por favor.',help:'450 Jinetes druidas',op:'Operación Alba',op2:'Operación Ocaso',op2Note:'La muralla está en nivel 14 a 18. Lleva catapultas solo a partir de la segunda oleada.',reason:'Ampliación de la embajada',
     annTitle:'Guardia nocturna en el oeste',annBody:'Antes de esta noche, decid quién puede relevar la guardia. Poned también a vuestro sitter en el perfil.',
     task:'Actualiza tus cifras de tropas',taskNote:'Un parte por aldea.',goal:'Juntos a 25 aldeas',bonus:'Comercio · nivel 1',
     event:'Consejo de la alianza',place:'Chat de la alianza',eventNote:'Repaso del frente oeste y de las aldeas nuevas.',
     poll:'¿Dónde fundamos las próximas aldeas?',options:['Noroeste','Suroeste','Alrededor de la capital'],
     q:'¿Quién puede estar esta noche en el consejo?',a:'Yo estaré. Preparo las últimas cifras.',lead:'Pongámonos de acuerdo en el reparto de la guardia nocturna.'}
 };
+// Het eindspel in de oefenwereld: een wereldwonderdorp, wie wat doet, een overdracht en een afgeronde operatie.
+const END = {
+  nl: {ww:'Ons Wereldwonder',wwNote:'Bouwrollen eerst naar Aurelia.',guard:'Blijft tot het einde.',shift:'Let ook op het wonder.',art:'Sikkel van overvloed',hand:'Torin breekt zaterdag de schatkamer af.',jobs:['Bouwvolgorde en bouwrollen','Verdediging van het wonder','Graanrooster bijhouden','Diensten vullen'],op:'Avondstorm',good:'Alle katapulten landden binnen vier seconden.',better:'Volgende keer de nepaanvallen tien minuten eerder.',coal:['Graan voor het wonder','Verdediging ’s nachts','Contact met RAV']},
+  en: {ww:'Our World Wonder',wwNote:'Send building plans to Aurelia first.',guard:'Stays until the end.',shift:'Keep an eye on the Wonder too.',art:'Sickle of plenty',hand:'Torin demolishes the treasury on Saturday.',jobs:['Build order and building plans','Defence of the Wonder','Keep the crop schedule','Fill the shifts'],op:'Evening storm',good:'All catapults landed within four seconds.',better:'Send the fakes ten minutes earlier next time.',coal:['Crop for the Wonder','Defence at night','Contact with RAV']},
+  de: {ww:'Unser Weltwunder',wwNote:'Baupläne zuerst an Aurelia.',guard:'Bleibt bis zum Ende.',shift:'Achte auch auf das Wunder.',art:'Sichel des Überflusses',hand:'Torin reißt die Schatzkammer am Samstag ab.',jobs:['Baureihenfolge und Baupläne','Verteidigung des Wunders','Getreideplan pflegen','Schichten besetzen'],op:'Abendsturm',good:'Alle Katapulte trafen innerhalb von vier Sekunden ein.',better:'Die Fakes nächstes Mal zehn Minuten früher.',coal:['Getreide für das Wunder','Verteidigung nachts','Kontakt zu RAV']},
+  it: {ww:'La nostra meraviglia',wwNote:'I progetti prima ad Aurelia.',guard:'Resta fino alla fine.',shift:'Controlla anche la meraviglia.',art:'Falce dell’abbondanza',hand:'Torin demolisce la camera del tesoro sabato.',jobs:['Ordine di costruzione e progetti','Difesa della meraviglia','Gestire il calendario del grano','Coprire i turni'],op:'Tempesta serale',good:'Tutte le catapulte sono arrivate entro quattro secondi.',better:'La prossima volta i finti dieci minuti prima.',coal:['Grano per la meraviglia','Difesa notturna','Contatto con RAV']},
+  es: {ww:'Nuestra maravilla',wwNote:'Los planos primero a Aurelia.',guard:'Se queda hasta el final.',shift:'Vigila también la maravilla.',art:'Hoz de la abundancia',hand:'Torin derriba la cámara del tesoro el sábado.',jobs:['Orden de construcción y planos','Defensa de la maravilla','Llevar el horario de cereal','Cubrir los turnos'],op:'Tormenta nocturna',good:'Todas las catapultas llegaron en cuatro segundos.',better:'La próxima vez, los falsos diez minutos antes.',coal:['Cereal para la maravilla','Defensa nocturna','Contacto con RAV']}
+};
 export function seedDemo(put, lang = 'nl') {
-  const T = TEXT[lang] || TEXT.nl;
+  const T = TEXT[lang] || TEXT.nl, E = END[lang] || END.nl;
   const now = Date.now(), min = 60000, hour = 60*min, day = 24*hour;
   const date = delta => new Date(now + day*delta).toISOString().slice(0,10);
   const add = (col,id,data,by='lea',age=hour) => put(col,id,{by,at:now-age,...data});
@@ -113,6 +121,17 @@ export function seedDemo(put, lang = 'nl') {
   add('orders','vraag',{callId:'dal',memberId:'finn',to:'finn',fromName:'Thebe',fx:18,fy:-5,unit,speed,ts:0,units:300,...defensePoints(6,guard),...Object.fromEntries(guard.map((n,i) => ['u'+(i+1),n])),sendAt:now+165*min-trip-min,eta:now+164*min,note:'',status:'open'},'ida',4*min);
   add('ops','zon',{name:T.op,tx:18,ty:-6,target:T.tower,landing:now+4*hour,kind:'mix',status:'gepland'},'max');
   add('ops_part','golf',{opId:'zon',memberId:'lea',fromName:'Castrum',fx:12,fy:-7,unit:'Vuurkatapult',speed:3,wave:'kata',offset:2,sent:false});
+  // Een geheime operatie met twee echte doelen en twee nepdoelen in de dorpen van Raven. Lea moet haar golf nog bevestigen.
+  const foes = villages.filter(v => v[8]==='RAV' && !(v[0]===18 && v[1]===-6)).sort((a,b) => dist({x:14,y:-6},{x:a[0],y:a[1]})-dist({x:14,y:-6},{x:b[0],y:b[1]})).slice(0,4);
+  const strike = Date.parse(date(1)+'T20:30:00Z');
+  const waves = [
+    ['nw1',0,'max',7,'opruimen',0,true],['nw2',0,'lea',7,'kata',2,false],['nw3',0,'lea',7,'kata',3,false],
+    ['nw4',1,'zev',6,'opruimen',0,true],['nw5',1,'cor',7,'kata',4,false],
+    ['nw6',2,'finn',6,'nep',0,true],['nw7',3,'luna',7,'nep',0,false]
+  ].map(([id,target,who,slow,wave,offset,ready]) => { const m = roster.find(r => r[0]===who), [unit,speed] = units(m[3])[slow]; return {id,target,who,data:{opId:'nacht'+target,memberId:who,fromName:m[6],fx:m[4],fy:m[5],unit,speed,ts:0,wave,offset,troops:'',sent:false,secret:true,...(ready?{ready:true,readyAt:now-20*min}:{})}}; });
+  for (const [i,v] of foes.entries()) add('ops','nacht'+i,{name:T.op2,tx:v[0],ty:v[1],target:v[6]+' – '+v[4],landing:strike,kind:i<2?'echt':'nep',note:T.op2Note,status:'gepland',group:'nachtval',secret:true,
+    crew:[...new Set(waves.filter(w => w.target===i).map(w => w.who))].sort(),...(i===1?{out:[{who:'tor',wave:'kata',fx:6,fy:-14,fromName:T.fort,at:now-50*min}]}:{})},'max',2*hour);
+  for (const w of waves) add('ops_part',w.id,w.data,'max',90*min);
   add('plans','noord',{name:T.north,x:25,y:-3,landing:now+5*hour,players:['lea','luna'],
     departures:[{who:'max',fx:14,fy:-4,exact:4750,sent:false}]},'max');
   const farms = villages.filter(v => !v[7] && growth[v[5]]?.still >= 3).slice(0,3);
@@ -144,6 +163,26 @@ export function seedDemo(put, lang = 'nl') {
       {arrival:now+24*min,player:'Maximus',crop:6000},{arrival:now+3*hour,player:'Fenna',crop:4000}]}},'ida',2*day);
   add('supply_route','route1',{supplyId:'artefact',memberId:'max',fromName:'Vindobona',fx:14,fy:-4,wood:0,clay:0,iron:0,crop:6000,hour:6,minute:0,times:2,every:4,mode:'deliver',active:true},'max',day);
   add('supply_route','route2',{supplyId:'artefact',memberId:'finn',fromName:'Thebe',fx:18,fy:-5,wood:0,clay:0,iron:0,crop:4000,hour:8,minute:30,times:1,every:6,mode:'send',active:false},'finn',5*hour);
+  // Het Wereldwonder: een krappe graanvoorraad, zodat de simulatie en het rooster iets te zeggen hebben.
+  const ww = empty(2,-3), crop = {wood:0,clay:0,iron:0};
+  add('supply','wonder',{name:E.ww,...ww,vName:'WW',kind:'ww',status:'actief',...crop,crop:480000,level:34,levelGoal:100,levelAt:now-3*hour,note:E.wwNote,
+    provisionBy:'ida',provision:{at:now-25*min,stock:148000,max:400000,net:-17500,buffer:40000,incoming:[{arrival:now+50*min,player:'Seren',crop:15000}]}},'ida',6*day);
+  for (const [id,who,from,fx,fy,amount,hour_,minute,every,active] of [['wwroute1','mira','Memphis',4,-9,45000,2,0,8,true],['wwroute2','luna',T.field,8,-2,40000,5,30,12,true],
+    ['wwroute3','cor','Ardea',11,0,60000,14,15,24,true],['wwroute4','lea','Castrum',12,-7,50000,21,45,24,false]])
+    add('supply_route',id,{supplyId:'wonder',memberId:who,fromName:from,fx,fy,...crop,crop:amount,hour:hour_,minute,times:1,every,mode:'deliver',active},who,2*day);
+  add('garrison','wwida',{supplyId:'wonder',memberId:'ida',fromName:'Lugdunum',fx:10,fy:-10,units:4200,u1:4200,crop:4200,defInf:168000,defCav:210000,status:'aanwezig',arrivedAt:now-2*day,note:E.guard},'ida',3*day);
+  add('garrison','wwtor',{supplyId:'wonder',memberId:'tor',fromName:T.fort,fx:6,fy:-14,units:1800,crop:1800,defInf:63000,defCav:108000,status:'aanwezig',arrivedAt:now-day},'tor',2*day);
+  add('garrison','wwluna',{supplyId:'wonder',memberId:'luna',fromName:T.field,fx:8,fy:-2,units:1500,u1:1500,crop:1500,defInf:60000,defCav:75000,status:'gepland',from:now+5*hour},'luna',4*hour);
+  // Nachtwacht: wie nu waakt, de komende nachten en een dienst waar nog niemand voor staat.
+  const whole = Math.floor(now/hour)*hour;
+  for (const [id,start,length,seats,who] of [['wacht0',whole-hour,3,2,['cor']],['wacht1',whole+2*hour,3,2,['max','luna']],['wacht2',whole+5*hour,3,2,['mira']],['wacht3',whole+8*hour,3,2,[]],['wacht4',whole+26*hour,3,2,['ida']],['wacht5',whole+29*hour,3,2,[]]]) {
+    add('shifts',id,{start,end:start+length*hour,seats,...(id==='wacht1'?{note:E.shift}:{})},'ida',2*day);
+    for (const m of who) add('shift_in',id+m,{shiftId:id,memberId:m},m,day);
+  }
+  E.jobs.forEach((title,i) => add('jobs','taak'+i,{title,area:['bouw','verdediging','graan','nachtwacht'][i],memberId:['lea','ida','finn',null][i],backup:['Maximus','Torin','',''][i],note:''},'lea',(5-i)*day));
+  add('artefacts','sikkel',{name:E.art,size:'klein',effect:'graan',x:6,y:-14,vName:T.fort,player:'Torin',status:'veroverd',assignee:'tor',note:''},'max',9*day);
+  add('handovers','sikkel',{artefactId:'sikkel',memberId:'luna',fromWho:'Torin',x:8,y:-2,landing:now+38*hour,status:'gepland',checks:['treasury','space'],note:E.hand},'max',7*hour);
+  add('reviews','storm',{key:'storm',result:'gelukt',good:E.good,better:E.better,lossOwn:1840,lossFoe:5210,facts:{name:E.op,landing:now-6*day,secret:false,kinds:['echt','nep'],targets:[[18,-6,'Raven'],[21,-4,'']],waves:14,sent:13,ready:12,back:1,drilled:8,sharp:7,people:{max:[6,6],zev:[4,4],lea:[4,3]}}},'max',5*day);
   add('announcements','nieuws',{title:T.annTitle,body:T.annBody,pinned:true},'ida',28*min);
   add('tasks','taak',{title:T.task,assignee:'iedereen',due:date(1),note:T.taskNote});
   add('goals','doel',{title:T.goal,metric:'villages',target:25,deadline:date(5)});
@@ -164,6 +203,9 @@ export function seedDemo(put, lang = 'nl') {
   const changes = [change('new',at(305)),change('new',at(317)),change('owner',at(324),at(900)),change('alliance',at(330),at(331))];
   for (let x=-30;x<=30;x++) if (!villages.some(v => v[0]===x && v[1]===-20)) { changes.push({type:'gone',x,y:-20,village:T.village+' 999',uid:1999,name:T.player+' 999',aid:0,tag:''}); break; }
   // Volglijst en artefactplanner.
+  // Eerdere aanvallen van Raven, meestal in de late avond. De server bewaart ze nadat een oproep is opgeruimd.
+  add('foes','raven',{player:'Raven',hits:[[3,22,8,-2],[4,23,8,-2],[6,21,15,-13],[8,22,12,-7],[9,14,8,-2],[11,23,14,-4],[13,0,8,-2],[16,22,15,-13],[18,9,10,-10],[20,21,8,-2]].map(([d,h,x,y],i) => ({t:Date.parse(date(-d)+'T'+String(h).padStart(2,'0')+':'+(10+i*4)+':00Z'),ax:18,ay:-6,x,y,m:'luna',w:1+i%4,k:'echt'}))});
+  add('intel','muur',{x:foes[0][0],y:foes[0][1],vName:foes[0][4],player:foes[0][6],uid:foes[0][5],tribe:2,kind:'scout',side:'home',seen:now-6*day,u1:0,u2:2600,u3:120,u4:0,u5:850,u6:0,u7:0,u8:0,u9:0,u10:0,extra:1150,wall:11},'zev',6*day);
   add('watch','wRaven',{kind:'player',uid:900,label:'Raven',note:T.watchNote},'finn',2*day);
   add('watch','wRav',{kind:'ally',aid:11,label:'[RAV]'},'max',day);
   add('artefacts','laarzen',{name:T.artBoots,size:'klein',effect:'snelheid',x:25,y:-3,vName:T.natar,player:'Natars',status:'gepland',assignee:'max',note:T.artNote},'max',5*hour);
@@ -236,6 +278,10 @@ export function seedCoalition(state, world, lang = 'nl') {
   act(c, as(nova, 'felix'), { action: 'post', channel: 'leads', body: T.m4 }, now - 19 * min);
   const call = act(c, as(leg, 'ida'), { action: 'share', kind: 'defense', ref: 'alarm' }, now - 16 * min).id;
   act(c, as(leg, 'lea'), { action: 'post', channel: 'all', body: T.m2 }, now - 15 * min);
+  const E = (END[lang] || END.nl).coal;
+  act(c, as(leg, 'lea'), { action: 'job', area: 'graan', title: E[0], who: 'Fenna', backup: 'Felix', team: 'demo-leg' }, now - 4 * day);
+  act(c, as(nova, 'felix'), { action: 'job', area: 'verdediging', title: E[1], who: 'Cassia', team: 'demo-nova' }, now - 3 * day);
+  act(c, as(leg, 'finn'), { action: 'job', area: 'diplomatie', title: E[2], team: 'demo-leg' }, now - 2 * day);
   // Cassia stuurt verdediging naar Veldzicht; ze komt ruim op tijd aan.
   const target = state.docs.defense.alarm.data, from = { x: hill[0], y: hill[1] };
   const counts = [0, 900, 0, 0, 0, 120, 0, 0, 0, 0];

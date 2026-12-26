@@ -55,12 +55,13 @@ export function growth(hist, villages, worldDay) {
   const days = Object.keys(hist.days || {}).sort();
   const today = worldDay();
   const back = n => worldDay(Date.now()-n*86400000);
-  const d1 = back(1), d3 = back(3);
+  const d1 = back(1), d3 = back(3), d7 = back(7);
   const out = {};
   for (const uid of Object.keys(now)) {
     const g = { pop: now[uid] };
     if (hist.days[d1]?.[uid] != null) g.d1 = now[uid] - hist.days[d1][uid];
     if (hist.days[d3]?.[uid] != null) g.d3 = now[uid] - hist.days[d3][uid];
+    if (hist.days[d7]?.[uid] != null) g.d7 = now[uid] - hist.days[d7][uid];
     let still = 0;
     for (let i = 1; i <= 21 && hist.days[back(i)]?.[uid] === now[uid]; i++) still++;
     g.still = still;
@@ -90,7 +91,7 @@ export function worldTotals(villages) {
 // changes zijn de wijzigingen ten opzichte van de vorige dagkaart; alleen bij een nieuwe dag tellen ze mee.
 export const HISTORY_DAYS = { totals: 90, allies: 21, conquests: 30 };
 export function recordHistory(hist, villages, day, changes = [], newDay = true) {
-  hist.totals ||= {}; hist.allies ||= {}; hist.conquests ||= [];
+  hist.totals ||= {}; hist.allies ||= {}; hist.conquests ||= []; hist.moves ||= [];
   const tot = worldTotals(villages);
   hist.totals[day] = [tot.villages, tot.players, tot.alliances, tot.pop];
   hist.allies[day] = tot.allies;
@@ -98,6 +99,8 @@ export function recordHistory(hist, villages, day, changes = [], newDay = true) 
     hist.conquests = hist.conquests.filter(c => c[0] !== day);
     for (const c of changes) if (c.type === 'owner') hist.conquests.push([day, c.x, c.y, c.village, c.uid, c.name, c.aid || 0, c.tag || '', c.otherUid || 0, c.otherName || '', c.otherAid || 0, c.otherTag || '']);
   }
+  // Wie van alliantie wisselde: [dag, speler-id, van, naar].
+  if (newDay) hist.moves = [...hist.moves.filter(m => m[0] !== day), ...changes.filter(c => c.type === 'alliance').map(c => [day, c.uid, c.otherTag || '', c.tag || ''])].slice(-4000);
   for (const k of ['totals', 'allies']) for (const d of Object.keys(hist[k]).sort().slice(0, -HISTORY_DAYS[k])) delete hist[k][d];
   const days = [...new Set(hist.conquests.map(c => c[0]))].sort().slice(-HISTORY_DAYS.conquests);
   hist.conquests = hist.conquests.filter(c => days.includes(c[0])).slice(-5000);
@@ -120,7 +123,7 @@ export function worldHistory(hist = {}, day, back) {
     }
   }
   const since = back(14);
-  return { trend, allyHist, weekFrom: d7, conquests: (hist.conquests || []).filter(c => c[0] >= since) };
+  return { trend, allyHist, weekFrom: d7, conquests: (hist.conquests || []).filter(c => c[0] >= since), moves: (hist.moves || []).filter(m => m[0] >= back(30)) };
 }
 
 export async function retrieveMap(base) {

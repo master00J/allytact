@@ -240,6 +240,35 @@ Een lid klikt op **Dorp claimen** in het kanaal Nieuwe dorpen of Start hier, of 
 
 Een claim is een afspraak binnen de alliantie: hij houdt geen andere spelers tegen, en de dagkaart loopt hoogstens een dag achter. Privéberichten gaan alleen naar leden die ze aanzetten. Afgelopen claims verdwijnen na 14 dagen, vrije tips blijven staan. De regels staan in `domain.mjs`, `public/settle.js` en `discord/settle.mjs`, de teksten in `public/locales-settle.js` en `discord/text-settle.mjs`. Een server die de bot al had, krijgt het kanaal via **Discord → Kanalen toevoegen**; tot dan werken de knop in Start hier en de website.
 
+### Het commando /oorlog
+
+Discord staat 25 subcommando’s per commando toe en `/alliantie` zit vol. Alles voor een drukke avond staat daarom in een tweede commando, dat net als het eerste de taal van de bot volgt.
+
+| Commando | Wat je ziet |
+| --- | --- |
+| `/oorlog nu` | Inkomende aanvallen, operaties, wie waakt en open noodoproepen |
+| `/oorlog planning` | Jouw vertrekken, opdrachten en diensten op volgorde van tijd |
+| `/oorlog versterkingen` | Beschikbare verdediging per regio; aanvoerders zien ook wie |
+| `/oorlog nachtwacht` | De diensten, met knoppen om je op te geven of af te melden |
+| `/oorlog vijand` | Het profiel van een speler, met suggesties tijdens het typen |
+| `/oorlog gereed` | Je aanvalsgolven, met knoppen **Gereed** en **Kan niet** |
+| `/oorlog tekorten` | Oproepen, graan en diensten waar nog iets ontbreekt |
+| `/oorlog nood` | Een noodoproep versturen |
+
+Een noodoproep gaat als privébericht naar wie op dat moment waakt en naar de aanvoerders die er volgens hun actieve uren zijn. Pakt niemand hem binnen vijf minuten op, dan volgt de rest van de leiding. Alleen leden die privéberichten aanzetten krijgen zo’n bericht; de oproep staat ook op de website. Geheime operaties verschijnen alleen voor wie ze op de website ook ziet. De regels staan in `discord/warroom.mjs`, de teksten in `discord/text-war.mjs`.
+
+### Pushmeldingen
+
+Voor alleen pushmeldingen volstaan `SUPABASE_URL` en `SUPABASE_SERVICE_ROLE_KEY` op de worker. Start `node bot.js` ook als jullie Discord en Slack niet gebruiken. Als één dienst niet kan starten, blijven de andere diensten draaien.
+
+Het botproces (`node bot.js`) verstuurt ook de pushmeldingen. Er is geen extra sleutel, omgevingsvariabele of migratie nodig: elke alliantie krijgt bij de eerste aanmelding een eigen sleutelpaar in het afgeschermde deel van de werkruimte. Back-ups en andere leden zien dat deel niet. Draait de bot niet, dan komen er geen pushmeldingen.
+
+- De inhoud is versleuteld volgens RFC 8291. Alleen adressen van de pushdiensten van Google, Mozilla, Apple en Microsoft worden aanvaard.
+- Een lid heeft hoogstens zes apparaten. Een apparaat verdwijnt zodra het lid geen toegang meer heeft of de pushdienst het adres intrekt.
+- `data/push.json` onthoudt wat al verstuurd is, zodat een herstart niets dubbel meldt. Houd `data/` daarom schrijfbaar en persistent.
+- Van een geheime operatie staat de naam niet in de melding.
+- Werk bij een update de bot en de website kort na elkaar bij. De regels staan in `push/alerts.mjs`, de verzending in `push/sender.mjs`.
+
 ### Invullen onder een oproep
 
 Onder een open oproep, een verzoek om grondstoffen en een donatiedoel staan knoppen. Ze openen in Discord een venster waarin een lid invult wat het stuurt: vanuit welk eigen dorp, welke troepen of grondstoffen, hoeveel en eventueel de aankomsttijd. Zonder aankomsttijd schat de bot de looptijd uit afstand, eenheid, toernooiveld en wereldsnelheid. Bij **Ik ga sturen** berekent hij het laatste vertrek. De kaart in het kanaal telt de hulp daarna mee, en het lid kan de invoer meteen ongedaan maken. De vensters en de regels staan in `discord/forms.mjs`, de teksten in `discord/text-forms.mjs`.
@@ -266,7 +295,7 @@ De import weigert een reeds gewijzigde doelalliantie. De eigenaar behoudt de toe
 ## Techniek en grenzen
 
 - Het online dashboard hergebruikt de spelregels en rechten van de lokale tool. De online API gebruikt per alliantie een JSONB-document met een versienummer. Gelijktijdige wijzigingen kunnen een 409 geven. Het dashboard haalt dan opnieuw de gegevens op. Stripe gebruikt een aparte revisie.
-- De werkruimte heeft een technische limiet van 3 MB aan seriële JSON. Afgelopen oproepen, operaties, verzoeken, taken, afspraken, stemmingen en oude chat worden automatisch opgeruimd volgens de termijnen in de README. Controleer de groei van chat, logboek en opgaven voor intensief gebruik. Splits bij grotere volumes de veelgebruikte collecties op in afzonderlijke tabellen.
+- De werkruimte heeft een technische limiet van 3 MB aan seriële JSON. Afgelopen oproepen, operaties, verzoeken, taken, afspraken, stemmingen en oude chat worden automatisch opgeruimd volgens de termijnen in de README. Controleer de groei van chat, logboek en opgaven voor intensief gebruik. Splits bij grotere volumes de veelgebruikte collecties op in afzonderlijke tabellen. Van oude aanvallen blijft per vijand een korte samenvatting over, de laatste 60 evaluaties blijven bewaard en seizoensarchieven blijven staan tot de leider ze verwijdert.
 - De server actualiseert de openbare dagkaart op aanvraag. Met een actief dashboard controleert de browser de kaart ieder halfuur en gewone wijzigingen om de 15 seconden. Herhaaltaken worden bijgewerkt bij synchronisatie. De Discord-bot draait als apart proces buiten Vercel; zie stap 6.
 - `npm test` voert de lokale tests, de SaaS-tests en de SQL-migratie in tijdelijk PostgreSQL uit. `npm run test:site` en `npm run test:browser` gebruiken Playwright. Installeer zo nodig Chromium met `npx playwright install chromium` of wijs `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` naar een bestaande Chromium-installatie.
 

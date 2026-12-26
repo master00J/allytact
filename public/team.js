@@ -147,7 +147,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     if (unreadPosts.length) feed.push({ic:'prikbord',href:'#prikbord',title:unreadPosts[0].title,sub:t('dash.newAnn'),small:t('dash.toRead')});
     for (const d of list('defense_resp').filter(d => [d.memberId || d.by, d.via].includes(S.me) && !d.sent && openDefense().some(o => o.id === d.callId))) feed.push({ic:'verdediging',href:'#verdediging/'+d.callId,t:d.sendAt,title:t('dash.sendHelp'),sub:troopText(d) || storedUnit(d.unit, d.memberId || d.by),small:when(d.sendAt)});
     for (const p of list('respledge').filter(p => (p.memberId || p.by) === S.me && !p.sent && !p.received && openReqs().some(r => r.id === p.reqId))) feed.push({ic:'grondstoffen',href:'#grondstoffen',title:t('dash.sendRes'),sub:t('dash.openPledge'),small:t('game.market')});
-    feed.push(...shared.sitters?.feed() || [], ...shared.settle?.feed() || []);
+    feed.push(...shared.sitters?.feed() || [], ...shared.settle?.feed() || [], ...shared.endgame?.feed() || []);
     feed.sort((a,b) => Number(!!b.cls)-Number(!!a.cls) || (a.t || Infinity)-(b.t || Infinity));
     const metric = (key,ic,label,value,small='') => `<a href="#${key}"><span class="symbol">${icon(ic)}</span><span><small>${label}</small><b>${value}</b> ${small}</span></a>`;
     const cap = C.embassyCapacity(s.embassy);
@@ -157,7 +157,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     const face = shared.roles.face();
     // De leider en de verdedigingsleider zien oude opgaven al in hun eigen paneel.
     const staleN = face === 'aanvalsleider' ? list('troops').filter(r => serverNow() - (r.upd || r.at) > 48 * 3600000).length : 0;
-    return `<section class="band home"><div class="wrap">
+    return `<section class="band home"><div class="wrap">${shared.endgame?.alarms() || ''}
       <div class="panorama">
         <div class="eyebrow">${esc(s.tag || t('common.alliance'))} <span>◆</span> ${esc(S.world?.source || S.gameHost || t('dash.local'))}</div>
         <h1>${esc(s.name)}</h1>
@@ -165,7 +165,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
         <div class="row">${button('def-new',icon('verdediging')+t('dash.reportAttack'),'alarm')}${button('quick',icon('plus')+t('dash.quickAdd'),'glass')}${shared.roles.picker()}</div>
       </div>
         <div class="scoreline">${metric('leden','leden',t('dash.scoreMembers'),ms.length,cap?'/ '+cap:'')}${metric('kaart','dorpen',t('dash.scoreVillages'),vills)}${metric('doelen','doelen',t('dash.scorePop'),pop?N(pop):'–')}${metric('verdediging','verdediging',t('dash.scoreCalls'),openDefense().length)}${metric('aanvallen','aanvallen',t('dash.scoreOps'),openOps().length)}</div>
-      ${shared.orders?.mine() || ''}
+      ${shared.orders?.mine() || ''}${shared.strike?.mine() || ''}
       ${shared.link?.card() || shared.start?.card() || ''}
       ${!meInfo().vills.length && !shared.link?.missing() || lead && ms.length === 1 ? `<div class="panel first-steps"><div><b>${t('dash.firstTitle')}</b><p class="muted small">${!meInfo().vills.length && !shared.link?.missing() ? t('dash.firstVillages') : t('dash.firstMembers')}</p></div><div class="row">${button('profile',t('dash.profile'),'small')}${lead ? (S.idx ? button('import-roster',t('mem.import'),'small') : '') + button('invite',t('invite.title'),'small primary') + (CLOUD && !CLOUD.discord ? '' : '<a href="#discord" class="btn small">Discord</a>') : ''}</div></div>` : ''}
       ${staleN ? `<div class="panel first-steps"><div><b>${t('troops.stale')}</b><p class="muted small">${t('dash.staleLine', { n: staleN })}</p></div><div class="row">${link('troepen', t('nav.troops'))}${link('kaart', t('dash.openMap'))}</div></div>` : ''}

@@ -22,7 +22,7 @@ export function rank(items, query, max = 12) {
 }
 
 export function installSearch(x) {
-  const { S, A, $, $$, store, esc, icon, N, list, members, mname, xy, openForm, fld, openDefense, openOps, pages, renderNav } = x;
+  const { S, A, $, $$, store, esc, icon, N, list, members, mname, xy, openForm, fld, openDefense, openOps, pages, renderNav, foes } = x;
   const pinKey = () => 'fav.' + S.me;
   const pins = () => { try { return JSON.parse(store.get(pinKey()) || '[]').filter(p => p?.key && p.title); } catch { return []; } };
   const village = (v, owner, own) => ({ key: 'village:' + v.x + '|' + v.y, ic: 'dorpen', title: `${v.name || t('common.village')} ${xy(v.x, v.y)}`, sub: owner, weight: own ? 1.5 : 0 });
@@ -36,6 +36,7 @@ export function installSearch(x) {
       items.push({ key: 'member:' + m.id, ic: 'leden', title: m.name, sub: roleLabel(m.role), weight: 2 });
       for (const v of m.vills) items.push(village(v, m.name, true));
     }
+    for (const f of query.trim() ? foes() : []) items.push({ key: 'foe:' + f.link, ic: 'verdediging', title: f.player, sub: t('foe.title') + (f.tag ? ' · [' + f.tag + ']' : ''), weight: 1.5 });
     if (spot) {
       const v = S.idx?.byXY.get(spot.x + '|' + spot.y);
       return [v ? village(v, v.player) : { key: 'village:' + spot.x + '|' + spot.y, ic: 'kaart', title: xy(spot.x, spot.y), sub: t('dash.openMap') }];
@@ -63,6 +64,7 @@ export function installSearch(x) {
     if (kind === 'page') location.hash = id;
     else if (kind === 'call') location.hash = 'verdediging/' + id;
     else if (kind === 'op') location.hash = 'aanvallen';
+    else if (kind === 'foe') location.hash = id;
     else if (kind === 'member') return members().some(m => m.id === id) ? A.member({ dataset: { id } }) : void (location.hash = 'leden');
     else if (kind === 'ally') A['w-ally']({ dataset: { aid: id } });
     else {

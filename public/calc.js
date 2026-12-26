@@ -294,6 +294,47 @@ export function parseIncoming(text, now, offset=0) {
   return rows;
 }
 
+// Een verse opgave bevat nog steeds alle troepen die pas later vertrekken. Alleen een
+// bevestigd vertrek van vóór de meting is al in de gemelde voorraad verwerkt.
+export function takenFrom(r, bookings) {
+  const at = r.upd || r.at, counts = Array(10).fill(0);
+  let units = 0;
+  for (const p of bookings) {
+    if ((p.memberId || p.by) !== r.memberId || p.fx !== r.x || p.fy !== r.y) continue;
+    const pending = p.status === 'gepland' || p.status === 'open' || !p.sent && (p.callId || p.opId || p.sent === false);
+    const departed = p.arrivedAt || p.sentAt || (p.sent && p.sendAt) || p.upd || p.at;
+    if (!pending && departed < at) continue;
+    const u = plannedUnits(p);
+    if (u) u.forEach((n, i) => { counts[i] += n; });
+    else units += Number(p.units) || 0;
+  }
+  return { counts, units };
+}
+
+// Trek eerst bekende eenheden af. Verdeel toezeggingen zonder specificatie over de
+// overgebleven verdedigers, zodat afronding nooit een extra troep vrijmaakt.
+export function freeTroops(r, tribe, bookings, keep = 0) {
+  const taken = takenFrom(r, bookings), buckets = reportBuckets(r, tribe);
+  const total = buckets.infantry + buckets.cavalry;
+  if (!hasTroopDetail(r) || !units(tribe).length) {
+    const amount = Math.max(0, total - taken.units - taken.counts.reduce((a,b) => a+b, 0) - Math.ceil(total * keep / 100));
+    return { total, amount, available: null, free: null };
+  }
+  const defending = i => ['inf','cav'].includes(unitKind(tribe, i));
+  const available = troopUnits(r).map((n, i) => Math.max(0, n - taken.counts[i] - (defending(i) ? Math.ceil(n * keep / 100) : 0)));
+  let remaining = available.reduce((sum, n, i) => sum + (defending(i) ? n : 0), 0);
+  let loose = Math.min(remaining, taken.units);
+  const free = available.map((n, i) => {
+    if (!defending(i)) return 0;
+    const used = remaining ? Math.round(n * loose / remaining) : 0;
+    remaining -= n;
+    loose -= used;
+    available[i] -= used;
+    return available[i];
+  });
+  return { total, amount: free.reduce((a,b) => a+b, 0), available, free };
+}
+
 export function helpOptions(d, reports, replies, people, now, multiplier) {
   const byId = new Map(people.map(m=>[m.id,m]));
   const options = [];
@@ -302,22 +343,13 @@ export function helpOptions(d, reports, replies, people, now, multiplier) {
     if (!m || m.id===d.memberId || !r.available || m.status!=='actief' || now-(r.upd||r.at)>48*3600000) continue;
     if (r.x===d.x && r.y===d.y) continue; // Versterking komt nooit uit het aangevallen dorp zelf.
     const tribe = Number(m.tribe) || 0;
-    const booked = replies.filter(p => (p.memberId || p.by)===m.id && p.fx===r.x && p.fy===r.y && p.callId && (p.upd || p.at) >= (r.upd || r.at));
-    const b = reportBuckets(r, tribe), total = b.infantry + b.cavalry;
-    const units = Math.max(0,total-booked.reduce((n,p)=>n+(p.units || 0),0));
+    const { amount: units, free } = freeTroops(r, tribe, replies);
     if (!units) continue;
-    const speed = reportSpeed(r, tribe);
+    const speed = free ? manualSpeed(r, tribe) || troopSpeed(tribe, free) : reportSpeed(r, tribe);
     const seconds = travelSec(dist(r,d),speed,r.ts || 0,multiplier);
     const latest = d.arrival-seconds*1000;
-    // Punten van de verdedigers die nog vrij zijn, naar verhouding van de opgave.
-    let points = null;
-    if (hasTroopDetail(r) && UNIT_COMBAT[tribe]) {
-      const cls = UNIT_CLASS[tribe];
-      const counts = troopUnits(r).map((n,i) => ['inf','cav'].includes(cls[i]) ? n : 0);
-      const p = defensePoints(tribe, counts), share = total ? units/total : 0;
-      points = { defInf: Math.round(p.defInf*share), defCav: Math.round(p.defCav*share) };
-    }
-    options.push({r,m,tribe,units,speed,seconds,latest,onTime:latest>=now,points});
+    const points = free ? defensePoints(tribe, free) : null;
+    options.push({r,m,tribe,units,free,speed,seconds,latest,onTime:latest>=now,points});
   }
   return options.sort((a,b)=>a.seconds-b.seconds || b.units-a.units);
 }

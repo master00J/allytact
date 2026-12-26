@@ -154,7 +154,7 @@ export function installWar(x) {
     const stat = (label, value, small = '', cls = '') => `<div class="${cls}"><small>${label}</small><b>${value}</b><span>${small}</span></div>`;
     const waves = b.targets.reduce((n, g) => n + g.waves, 0);
     return `<section class="band war"><div class="wrap">
-      <div class="head"><h1>${t('nav.war')}</h1>${focusButton()}${button('paste-incoming', icon('kopie') + t('troops.paste'))}${button('def-new', icon('verdediging') + t('dash.reportAttack'), 'alarm')}
+      ${x.EG.alarms()}<div class="head"><h1>${t('nav.war')}</h1>${focusButton()}${x.EG.alarmButton()}${button('paste-incoming', icon('kopie') + t('troops.paste'))}${button('def-new', icon('verdediging') + t('dash.reportAttack'), 'alarm')}
         <p class="war-live${S.online ? '' : ' off'}"><i></i>${S.online ? t('war.live', { n: pace() / 1000 }) : t('server.offline')}</p></div>
       <div class="war-stats">
         ${stat(t('war.sAttacks'), N(b.calls.filter(d => d.arrival > now).length), t('war.sOn', { v: tn(b.targets.length, 'find.village', 'find.villages'), w: tn(waves, 'count.wave', 'count.waves') }), b.targets.length ? 'hot' : '')}

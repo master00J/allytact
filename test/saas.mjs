@@ -688,6 +688,33 @@ test('Leaving hands the coalition to the oldest partner and an empty coalition d
   assert.equal(db.tables.coalitions.length,0);
 });
 
+test('Coalition jobs: leaders divide the work, only the sides involved change it', async()=>{
+  const { coalitionApi } = await import('../cloud/coalitions.mjs');
+  const db = memory();
+  const A = alliance('LEG'), B = alliance('NOVA');
+  const call = (side,who,body,params) => coalitionApi(db,side.team,side.users[who],body,params);
+  const {coalition:{id}} = await call(A,'lead',{action:'create',name:'Noordfront'});
+  const {code} = await call(A,'lead',{id,action:'invite'});
+  await call(B,'lead',{action:'join',code});
+  delete db.tables.coalitions[0].state.docs.jobs;
+  const [mine,theirs] = (await call(A,'lead')).coalitions[0].members.sort((a,b)=>a.tag==='LEG'?-1:1).map(a=>a.id);
+  const job = more => ({id,action:'job',area:'graan',title:' Graan voor het wonder ',who:'Tarik',team:theirs,...more});
+  await assert.rejects(call(B,'lid',job()),{status:403});
+  await assert.rejects(call(A,'lead',job({area:'iets'})),{status:400});
+  await assert.rejects(call(A,'lead',job({title:'  '})),{status:400});
+  await assert.rejects(call(A,'lead',job({team:'00000000-0000-4000-8000-000000000000'})),{status:400},'only an alliance in the coalition');
+  const made = await call(A,'diplomaat',job());
+  await call(A,'lead',job({area:'leiding',title:'Coördinatie',who:'Lead',team:mine}));
+  const seen = (await call(B,'lid')).coalitions[0].jobs;
+  assert.deepEqual(seen.map(j=>[j.area,j.title,j.who,j.team===theirs]),[['leiding','Coördinatie','Lead',false],['graan','Graan voor het wonder','Tarik',true]],'members see every job, in a fixed order');
+  await call(B,'verdedigingsleider',job({target:made.id,who:'Vera',backup:'Bram'}));
+  const now = (await call(A,'lid')).coalitions[0].jobs.find(j=>j.id===made.id);
+  assert.deepEqual([now.who,now.backup,now.from===mine],['Vera','Bram',true],'the side that does the job may adjust it');
+  await assert.rejects(call(B,'lead',{id,action:'unjob',target:seen[0].id}),{status:403},'not a job between others');
+  await assert.rejects(call(A,'lid',{id,action:'unjob',target:made.id}),{status:403});
+  await call(B,'diplomaat',{id,action:'leave'});
+  assert.deepEqual((await call(A,'lid')).coalitions[0].jobs.map(j=>j.area),['leiding'],'jobs leave with their alliance');
+});
 test('Shared map marks: leaders mark targets, anyone reserves a spot, one mark per tile', async()=>{
   const { coalitionApi } = await import('../cloud/coalitions.mjs');
   const db = memory();

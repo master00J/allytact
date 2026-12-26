@@ -4,7 +4,9 @@ import { message,signature,stamp,clean,gameButton,button } from './cards.mjs';
 import { callouts,callCard,callKey } from './callout.mjs';
 import { sitterNews } from './sitter.mjs';
 import { orderNews } from './orders.mjs';
+import { waveNews } from './strikes.mjs';
 import { claimNews } from './settle.mjs';
+import { alarmCard,warNews } from './warroom.mjs';
 import { ATTACK,CLAIM,DO,SITTER } from './window.mjs';
 
 // Het onderwerp van een bewijs: hulpvragen van partners volgen het verdedigingskanaal.
@@ -23,6 +25,7 @@ export const RANK='ah:rol:',CHOICE=['defense','offense'];
 
 export const shareable=(topic,d)=>!!d && topic!=='report' && Object.hasOwn(TOPICS,topic)
   && (topic!=='tasks' || d.assignee==='iedereen') && (topic!=='goals' || d.metric==='donation')
+  && (topic!=='ops' || !d.secret)
   && (topic!=='members' || !d.approved && !d.managed && !d.admitted);
 
 // Vaste kaarten: de uitleg in Start hier en de knop om een aanval te melden bij Verdediging.
@@ -118,6 +121,14 @@ export function* deliveries(base,c) {
       if (!shared || old.hash!==hash) yield {key,channel:defense.channel,payload,hash,id:shared || undefined,expires:live?null:now+7*86400000};
     }
   }
+  // Een noodoproep komt ook in het kanaal van de leiding, als de bot dat maakte. De kaart volgt wie hem oppakt.
+  const leaders=channelOf(c,'leaders');
+  if (leaders && c.reach?.has(leaders)) for (const a of v.list('alarms')) {
+    const key='alarm:'+a.id,old=receipts[key],shared=old?.channel===leaders && old.messageId;
+    if (!shared && (a.status==='gesloten' || a.at<now-3600000)) continue;
+    const payload=alarmCard(v,a),hash=signature(payload);
+    if (!shared || old.hash!==hash) yield {key,channel:leaders,payload,hash,id:shared || undefined,expires:a.at+7*86400000};
+  }
   const calls=callouts(v,c);
   for (const [uid,link] of Object.entries(links)) {
     const self=v.get('members',link.memberId);
@@ -125,7 +136,7 @@ export function* deliveries(base,c) {
     const dest={uid,memberId:link.memberId},base='dm:'+uid+':';
     const me=v.as(link.speaks || v.lang),L=me.L;
     // Een opdracht of oproep gaat voor: daar telt elke minuut.
-    for (const [key,payload,expires] of orderNews(me,link.memberId,link.dm)) if (!receipts[base+key]) yield sendOnce(base+key,dest,payload,expires);
+    for (const [key,payload,expires] of [...warNews(me,link.memberId,link.dm,links),...orderNews(me,link.memberId,link.dm),...waveNews(me,link.memberId,link.dm)]) if (!receipts[base+key]) yield sendOnce(base+key,dest,payload,expires);
     for (const {d,hit} of calls.get(uid) || []) yield sendOnce(callKey(uid,d.id),dest,callCard(me,d,hit),d.arrival+7200000);
     if (self.role==='leider') for (const m of v.open('members')) {
       const key=base+'join:'+m.id;

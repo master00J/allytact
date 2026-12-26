@@ -11,7 +11,7 @@ import { execute } from '../discord/commands.mjs';
 import { coverage, analyzeIncoming } from '../public/threats.js';
 import { helpOptions, helpWorth, troopFields } from '../public/calc.js';
 import { cropStates } from '../public/provision.js';
-import { warTargets, defenceSources, awayInOps, travelling, dayLanes, leaveBy, distribute } from '../public/war.js';
+import { warTargets, defenceSources, troopBookings, awayInOps, travelling, dayLanes, leaveBy, distribute } from '../public/war.js';
 import { serverNow, syncClock, clockOffset, resetClock } from '../public/clock.js';
 
 const MIN = 60000, HOUR = 60 * MIN;
@@ -240,6 +240,28 @@ test('beloofde troepen en troepen in een aanval zijn niet nog eens vrij', () => 
   assert.equal(away(op, part, at + 4 * HOUR), 0, 'weer thuis');
   assert.equal(away(op, { ...part, sent: false }, at), 0, 'vertrek gemist: de troepen staan nog thuis');
   assert.equal(away({ ...op, status: 'afgerond' }, part, at), 0);
+});
+
+test('een nieuwe opgave maakt geplande hulp en open opdrachten niet opnieuw vrij', () => {
+  const people = [person('a')], reports = [troops('a', 0, 0, 1000, { upd: at - MIN })];
+  const call = attack('d', 1, 0, 3);
+  const row = { memberId: 'a', callId: 'd', fx: 0, fy: 0, at: at - HOUR, sendAt: at + HOUR, eta: at + 2 * HOUR, units: 800, u2: 800 };
+  function check(expected, data, pledges = []) {
+    const bookings = troopBookings(col => data[col] || [], { now: at, pledges });
+    const [source] = defenceSources(reports, { people, now: at, bookings });
+    const [option] = helpOptions(call, reports, bookings, people, at, 1);
+    assert.equal(source.amount, expected);
+    assert.equal(option.units, expected);
+    assert.equal(option.points.defInf, 65 * expected);
+  }
+  const defense = [call], response = { ...row, sent: false };
+  check(200, { defense, orders: [{ ...row, status: 'open' }] });
+  check(200, { defense, orders: [{ ...row, status: 'accepted' }], defense_resp: [response] });
+  check(200, {}, [{ ...response, arrival: call.arrival }]);
+  check(1000, { defense, defense_resp: [{ ...response, sendAt: at - MIN }] });
+  check(1000, { defense, defense_resp: [{ ...row, sent: true, sendAt: at - 5 * MIN }] });
+  check(200, { defense, defense_resp: [{ ...row, sent: true, sendAt: at }] });
+  check(1000, { defense, orders: [{ ...row, status: 'declined' }] });
 });
 
 test('het laatste vertrekmoment past bij de uren waarop iemand online is', () => {

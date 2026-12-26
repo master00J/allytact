@@ -183,6 +183,9 @@ function concurrent(plans, check) {
   if (live.length) check(live);
 }
 
+// Golven met exacte aantallen die samen in een recente opgave passen, zitten elkaar niet in de weg.
+const covered = (plans, report, now) => !!report && recent(report, now) && C.hasTroopDetail(report) &&
+  plans.every(p => p.counts?.some(n => n > 0) && p.counts.every((n, i) => !n || Number.isInteger(report['u' + (i + 1)])));
 function shortages(plans, report, now) {
   if (!report || !recent(report, now) || !C.hasTroopDetail(report)) return [];
   const over = [], needed = Array(10).fill(0);
@@ -241,9 +244,10 @@ export function operationConflicts(data, ctx) {
     if (!plans.some(p => p.opId)) return;
     const member = plans[0].member;
     const same = plans.every(p => p.member === member);
-    const over = same ? shortages(plans, reports.get(member)?.get(origin), now) : [];
+    const report = same ? reports.get(member)?.get(origin) : null;
+    const over = same ? shortages(plans, report, now) : [];
     if (over.length) warn('shortage', plans, over);
-    else if (plans.length > 1 && !(same && plans.every(p => p.hero))) warn('overlap', plans);
+    else if (plans.length > 1 && !(same && (plans.every(p => p.hero) || covered(plans, report, now)))) warn('overlap', plans);
   });
   return result;
 }

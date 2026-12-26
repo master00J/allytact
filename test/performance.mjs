@@ -161,10 +161,12 @@ test('exacte reistijd, offset en terugweg; twee operaties, aansluitende interval
 });
 
 test('drie gelijktijdige golven tellen samen, maar geen fictieve som van keten A-B-C', () => {
-  const check = delay => operationConflicts({ ...data, defense_resp: [],
+  const check = (delay, more) => operationConflicts({ ...data, defense_resp: [], ...more,
     ops_part: [0, 1, 2].map(n => ({ ...wave, offset: delay * n, u1: 4 })) }, ctx).get('o');
   assert.deepEqual(check(99)[0].over, [{ slot: 0, need: 12, have: 10 }]);
-  assert.deepEqual(check(100).map(w => w.kind), ['overlap', 'overlap']);
+  // Twee golven van 4 passen in een opgave van 10: geen melding. Zonder die opgave blijft het een mogelijk conflict.
+  assert.equal(check(100), undefined);
+  assert.deepEqual(check(100, { troops: [] }).map(w => w.kind), ['overlap', 'overlap']);
 });
 
 test('zonder exacte tijd gelden kaartomloop en wereldsnelheid', () => {

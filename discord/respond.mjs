@@ -129,5 +129,5 @@ export function respond(e,ctx) {
     return {...all[0],all};
   };
   if (isForm(e.key)) return submit(v,me,e.key,e.fields,write,{...c,receipts:ctx.receipts || c.receipts});
-  return execute({v,me,chat:c.chat,cmd:e.cmd,args:e.args,key:e.key,write});
+  return execute({v,me,chat:c.chat,links:c.links,cmd:e.cmd,args:e.args,key:e.key,write});
 }

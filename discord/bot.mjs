@@ -64,7 +64,12 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     } catch { coalitions.set(team.id,{...hit,at:now(),shared}); }
     return shared;
   }
-  const viewFor=(team,world)=>viewOf(team.state,world,now(),team.world,team.state.discord.lang || 'nl',new Map(),allied(team).help);
+  const viewFor=(team,world)=>{
+    const {help,calls}=allied(team);
+    const pledges=calls.flatMap(({alert,pledges})=>pledges.filter(p=>p.from===team.id && p.eta)
+      .map(p=>({...p,memberId:p.mid,callId:p.alertId,arrival:alert.arrival})));
+    return viewOf(team.state,world,now(),team.world,team.state.discord.lang || 'nl',new Map(),help,pledges);
+  };
   async function sync(force=false) {
     if (force || !linksAt || now()-linksAt>30000) {
       const rows=await store.links(),seen=new Set();

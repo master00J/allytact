@@ -1,4 +1,4 @@
-import { TOPICS, LAYOUT, ROOMS, OPTIONAL, RANKS, RIGHTS, BOT_LANGUAGES, TRANSLATE_NAMES, CLOUD_PERMISSIONS, botInvite, permissionsFor, commandList, topicLabel, slash } from './discord-options.js';
+import { COMMANDS, WAR_COMMANDS, TOPICS, LAYOUT, ROOMS, OPTIONAL, RANKS, RIGHTS, BOT_LANGUAGES, TRANSLATE_NAMES, CLOUD_PERMISSIONS, botInvite, permissionsFor, commandList, topicLabel, slash } from './discord-options.js';
 import { t, getLang, serverText } from './i18n.js';
 
 // Statusmeldingen komen van de server in het Nederlands.
@@ -49,10 +49,13 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
       <li><b>${t('dc.channelsH')}</b><p>${t('dc.channelsP')}</p></li>
       <li><b>${t('dc.linkH')}</b><p>${t('dc.cloud.linkP',{cmd:code('koppel')})}</p></li>
     </ol></div>`;
-  const commands=()=>`<div class="panel">${section(t('dc.cmds'),`<span class="tag dim">${commandList().length}</span>`)}
+  const listing=list=>`<div class="dc-cmds">${commandList(own(),list).map(([k,d])=>`<div><code>${esc(k)}</code><span>${esc(d)}</span></div>`).join('')}</div>`;
+  const commands=()=>`<div class="panel">${section(t('dc.cmds'),`<span class="tag dim">${COMMANDS.length+WAR_COMMANDS.length}</span>`)}
     <p class="muted small">${t('dc.cmdsP',{cmd:code()})}</p>
     ${state.translate?`<p class="note small">${howTo()}</p>`:''}
-    <div class="dc-cmds">${commandList(own()).map(([k,d])=>`<div><code>${esc(k)}</code><span>${esc(d)}</span></div>`).join('')}</div></div>`;
+    ${listing(COMMANDS)}
+    <p class="muted small dc-second">${t('dc.cmdsWar',{cmd:code('oorlog')})}</p>
+    ${listing(WAR_COMMANDS)}</div>`;
   function account() {
     const l=state.self;
     return `<div class="panel">${section(t('dc.mine'),l?`<span class="tag ally">${t('dc.linked')}</span>`:'')}

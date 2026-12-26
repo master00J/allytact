@@ -17,7 +17,9 @@ export const RULES = {
   troops: rule('all', COMMAND),
   intel: rule('all', COMMAND), heroes: rule('all', COMMAND), supply: rule(defense, defense), supply_route: rule('all', defense),
   farms: rule('all', []),
-  watch: rule('all', LEADS), artefacts: rule(attack, attack), sitters: rule()
+  watch: rule('all', LEADS), artefacts: rule(attack, attack), sitters: rule(),
+  shifts: rule(COMMAND, COMMAND), shift_in: rule('all', COMMAND), garrison: rule('all', defense), handovers: rule(attack, attack),
+  jobs: rule(LEADS, LEADS), reviews: rule(attack, attack), archives: rule(['leider']), alarms: rule('all', LEADS)
 };
 export const LABELS = {
   members: 'Lid', settings: 'Instellingen', announcements: 'Aankondiging', tasks: 'Taak',
@@ -27,8 +29,16 @@ export const LABELS = {
   claims: 'Nieuw dorp', marks: 'Markering', recruits: 'Kandidaat', events: 'Afspraak',
   donations: 'Bijdrage', polls: 'Stemming', messages: 'Bericht', responses: 'Reactie', troops: 'Troepenopgave',
   farms: 'Farmlijst',
-  intel: 'Inlichting', heroes: 'Heldwaarneming', supply: 'Bevoorrading', supply_route: 'Handelsroute', watch: 'Volglijst', artefacts: 'Artefact', sitters: 'Sitteraanvraag'
+  intel: 'Inlichting', heroes: 'Heldwaarneming', supply: 'Bevoorrading', supply_route: 'Handelsroute', watch: 'Volglijst', artefacts: 'Artefact', sitters: 'Sitteraanvraag',
+  shifts: 'Wachtdienst', shift_in: 'Wachtdienst', garrison: 'Vaste verdediging', handovers: 'Artefactoverdracht', jobs: 'Verantwoordelijkheid',
+  reviews: 'Evaluatie', archives: 'Seizoensarchief', alarms: 'Noodoproep'
 };
+// Eindspel: wie doet wat, en de stappen van een artefactoverdracht.
+export const JOB_AREAS = ['leiding', 'bouw', 'verdediging', 'graan', 'artefacten', 'nachtwacht', 'diplomatie'];
+export const GARRISON_STATUS = ['gepland', 'aanwezig', 'weg'];
+export const HANDOVER_STATUS = ['gepland', 'klaar', 'gedaan', 'gestopt'];
+export const HANDOVER_CHECKS = ['treasury', 'space', 'home', 'hero', 'time'];
+export const SHIFT_HOURS = 24;
 // Artefacten: klein (één dorp), groot (alle dorpen) of uniek; de werking zoals in de schatkamer.
 export const ARTEFACT_SIZES = ['klein', 'groot', 'uniek'];
 export const ARTEFACT_EFFECTS = ['bouw', 'snelheid', 'oog', 'graan', 'training', 'opslag', 'verwarring', 'dwaas', 'plan'];
@@ -55,7 +65,7 @@ export function editable(col, role, me, d) {
   const r = RULES[col];
   if (!r || !d) return false;
   if (r.manage.includes(role)) return true;
-  if (['troops','ops_part','defense_resp','resreq','respledge','donations','supply_route','sitters'].includes(col)) return (d.memberId || d.by) === me;
+  if (['troops','ops_part','defense_resp','resreq','respledge','donations','supply_route','sitters','garrison','shift_in'].includes(col)) return (d.memberId || d.by) === me;
   if (col === 'claims' && d.for) return d.for === me;
   return allowed(col,role) && d.by === me;
 }
@@ -67,6 +77,9 @@ export function visible(me, col, id, d) {
   if (col === 'members' && !d.approved && me.role !== 'leider') return false;
   if (col === 'troops') return d.memberId === me.id || COMMAND.includes(me.role);
   if (col === 'orders') return [d.memberId, d.to].includes(me.id) || COMMAND.includes(me.role);
+  // Een geheime operatie: de aanvoerders zien alles, een lid alleen de doelen waar het zelf naartoe stuurt.
+  if ((col === 'ops' || col === 'ops_part') && d.secret) return COMMAND.includes(me.role) || (col === 'ops' ? !!d.crew?.includes(me.id) : d.memberId === me.id);
+  if (col === 'reviews' && d.facts?.secret) return COMMAND.includes(me.role);
   if (col === 'messages' && d.channel === 'leiding') return LEADS.includes(me.role);
   return true;
 }

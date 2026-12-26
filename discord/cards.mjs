@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { troopBookings } from '../public/war.js';
 import { villageIndex } from '../public/paste.js';
 import { dist, estimateTrip, fmtXY, parseXY, toLocalInput, helpWorth, sendLink, plannedUnits, PLAYABLE } from '../public/calc.js';
 import { coverage } from '../public/threats.js';
@@ -71,7 +72,7 @@ function bookOf(world) {
 }
 // Eén weergave per taal. as(taal) geeft dezelfde gegevens in een andere taal.
 // allied: hulp van coalitiepartners op de eigen oproepen, per oproep (partnerHelp in cloud/coalition.mjs).
-export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map(),allied={}) => {
+export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map(),allied={},pledges=[]) => {
   lang=botLang(lang) || 'nl';
   if (views.has(lang)) return views.get(lang);
   const L=(k,vars)=>say(lang,k,vars), N=n=>sayNum(lang,n);
@@ -129,7 +130,8 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     // Wie nog nooit is toegelaten. Een gepauzeerd lid is geen nieuwe aanmelding.
     members:()=>!d.approved && !d.managed && !d.admitted
   })[col]?.();
-  const open=col=>list(col).filter(r=>current(col,r));
+  // Een geheime operatie komt in geen enkele lijst of telling. Wie een golf heeft, krijgt een privébericht.
+  const open=col=>list(col).filter(r=>current(col,r) && !r.secret);
   const report=()=>{
     const all=people.flatMap(villages);
     const growth=people.map(m=>world?.growth?.[m.uid]?.d1).filter(Number.isFinite);
@@ -250,8 +252,16 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     }
     return items.sort((a,b)=>a.time-b.time);
   };
-  const view={lang,L,N,run,list,get,people,name,s,villages,tribe,player,villageAt,claim,index:book.index,missing,foe,helpLink,tasks,current,open,card,partnerCard,report,has,departures,day,time,now,
-    as:l=>viewOf(db,world,now,host,l,views,allied)};
+  // Alles wat de dagkaart over een speler weet, voor een vijandprofiel. Een regio bestaat alleen op speciale werelden.
+  const known=({uid,player})=>{
+    const rows=book.of(uid || book.named(player)?.[5]),[r]=rows;
+    return r && r[2]!==5?{uid:r[5],player:r[6],tid:r[2],aid:r[7],tag:r[8] || '',villages:rows.map(x=>({x:x[0],y:x[1],name:x[4],pop:x[9]}))}:null;
+  };
+  const regionAt=p=>book.at(p)?.[11] || '';
+  let reserved;
+  const bookings=()=>reserved ??= troopBookings(list,{now,worldSpeed:s.worldSpeed || 1,pledges});
+  const view={lang,L,N,run,known,regionAt,growth:world?.growth || {},hist:world?.hist || {},list,get,people,name,s,villages,tribe,player,villageAt,claim,index:book.index,missing,foe,helpLink,tasks,current,open,card,partnerCard,report,has,departures,day,time,now,bookings,
+    as:l=>viewOf(db,world,now,host,l,views,allied,pledges)};
   views.set(lang,view);
   return view;
 };
