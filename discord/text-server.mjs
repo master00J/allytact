@@ -1,6 +1,7 @@
 // Turkse en Griekse vertaling van de servermeldingen die iemand via de Discord-bot kan zien. De andere
 // talen staan in public/server-text.js. Ontbreekt een melding hier, dan toont de bot haar in het Engels.
 export const SERVER_MORE = {
+  'Je stuurt veel berichten achter elkaar. Wacht even.': ['Art arda çok fazla mesaj gönderiyorsun. Biraz bekle.', 'Στέλνεις πολλά μηνύματα στη σειρά. Περίμενε λίγο.'],
   'Gebruik een niveau van 0 tot 100.': ['0 ile 100 arasında bir seviye kullan.', 'Χρησιμοποίησε επίπεδο από 0 έως 100.'],
   'Een dienst duurt hoogstens 24 uur.': ['Bir nöbet en fazla 24 saat sürer.', 'Μια βάρδια διαρκεί έως 24 ώρες.'],
   'Kies één tot tien plaatsen.': ['Bir ile on arasında yer seç.', 'Διάλεξε από μία έως δέκα θέσεις.'],

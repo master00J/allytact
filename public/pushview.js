@@ -51,7 +51,7 @@ export function installPush(x) {
     return `<h3 class="form-part">${t('push.closed')}</h3><p class="muted small">${t('push.closedP')}</p>
       ${no ? `<p class="note">${no}</p>` : ''}
       <label class="check"><input type="checkbox" name="push" ${here ? 'checked' : ''} ${no ? 'disabled' : ''}>${t('push.on')}</label>
-      <fieldset class="push-kinds"><legend>${t('push.for')}</legend>${PUSH_KINDS.map(k => `<label class="check"><input type="checkbox" name="push-${k}" ${on.includes(k) ? 'checked' : ''}>${t('push.k.' + k)}</label>`).join('')}</fieldset>
+      <fieldset class="push-kinds"><legend>${t('push.for')}</legend>${PUSH_KINDS.filter(k => k !== 'dm' || !S.dual).map(k => `<label class="check"><input type="checkbox" name="push-${k}" ${on.includes(k) ? 'checked' : ''}>${t('push.k.' + k)}</label>`).join('')}</fieldset>
       ${here ? `<button type="button" class="btn small" data-act="push-test">${t('push.test')}</button>` : ''}
       ${others.length ? `<h4>${t('push.others')}</h4>${others.map(d => `<div class="report-row"><span><b>${esc(d.name || 'Browser')}</b><small>${t('push.since', { date: esc(dateLabel(new Date(d.at).toISOString().slice(0, 10))) })}</small></span><button type="button" class="btn small quiet" data-act="push-off" data-id="${esc(d.id)}">${t('action.remove')}</button></div>`).join('')}` : ''}
       <h3 class="form-part">${t('push.open')}</h3>`;

@@ -5,6 +5,7 @@ import { LEAD_TIMES } from '../public/push-options.js';
 import { orderState } from '../public/planview.js';
 import { waveTimes } from '../public/strike.js';
 import { watchRows } from '../public/nightwatch.js';
+import { threads } from '../public/dm.js';
 import { NUMBERS } from '../discord/text.mjs';
 import { responders } from '../discord/warroom.mjs';
 
@@ -34,6 +35,12 @@ export function* alerts(v, id, on, since) {
     }
     for (const r of watchRows(v.list('shifts'), v.list('shift_in'), now)) if (r.state === 'next' && r.start <= now + 30 * MIN && r.who.some(w => w.memberId === id))
       yield { key: `shift:${r.id}:${r.start}`, title: L('push.watch', { time: clock(r.start) }), body: L('push.watchP', { time: clock(r.end) }), url: '#leden/nachtwacht', until: r.end, urgent: true };
+  }
+  // Alleen van wie, nooit wat: een melding staat ook op een vergrendeld scherm. Twintig seconden geduld, want wie het gesprek
+  // open heeft, leest het intussen al.
+  if (has.has('dm')) for (const c of threads(v.list('dms').filter(m => m.by === id || m.to === id), v.list('dm_seen'), id)) {
+    const last = c.unread && c.rows.filter(m => m.by === c.peer).at(-1);
+    if (last && recent(last.at) && last.at <= now - 20000) yield { key: 'dm:' + last.id, tag: 'dm:' + c.peer, title: L('push.dm', { name: v.name(c.peer) }), body: c.unread > 1 ? L('push.dmN', { n: N(c.unread) }) : L('push.dmP'), url: '#berichten/' + c.peer, until: now + 12 * HOUR };
   }
   const leads = Object.entries(LEAD_TIMES).filter(([k]) => has.has(k)).map(([, n]) => n).sort((a, b) => a - b), going = v.departures(id);
   for (const p of going) {

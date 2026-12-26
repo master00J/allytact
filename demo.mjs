@@ -60,6 +60,14 @@ const TEXT = {
     q:'¿Quién puede estar esta noche en el consejo?',a:'Yo estaré. Preparo las últimas cifras.',lead:'Pongámonos de acuerdo en el reparto de la guardia nocturna.'}
 };
 // Het eindspel in de oefenwereld: een wereldwonderdorp, wie wat doet, een overdracht en een afgeronde operatie.
+// Privéberichten in de demo: vraag, antwoord, nieuwe vraag, melding over graan en een bedankje.
+const DMS = {
+  nl: ['Kan ik morgen een dorp stichten op (9|-5)? Of wil jij die plek?', 'Neem hem maar, ik ga naar het zuiden.', 'Top! Kan iemand tot zondag op mijn verdediging letten?', 'Bij (10|-10) is het graan bijna op. Kun jij iets sturen?', 'Dank je, 5.000 is onderweg.'],
+  en: ['Can I settle at (9|-5) tomorrow? Or do you want that spot?', 'Go ahead, I’m heading south.', 'Great! Can someone watch my defence until Sunday?', 'The crop at (10|-10) is almost gone. Can you send some?', 'Thanks, 5,000 is on its way.'],
+  de: ['Kann ich morgen bei (9|-5) siedeln? Oder willst du den Platz?', 'Nimm ihn ruhig, ich gehe nach Süden.', 'Super! Kann jemand bis Sonntag auf meine Verteidigung achten?', 'Bei (10|-10) ist das Getreide fast leer. Kannst du etwas schicken?', 'Danke, 5.000 sind unterwegs.'],
+  it: ['Posso fondare domani a (9|-5)? O vuoi tu quel posto?', 'Prendilo pure, io vado a sud.', 'Ottimo! Qualcuno può controllare la mia difesa fino a domenica?', 'A (10|-10) il grano è quasi finito. Puoi mandarne un po’?', 'Grazie, 5.000 sono in arrivo.'],
+  es: ['¿Puedo fundar mañana en (9|-5)? ¿O quieres tú ese sitio?', 'Quédatelo, yo voy hacia el sur.', '¡Genial! ¿Puede alguien vigilar mi defensa hasta el domingo?', 'En (10|-10) casi no queda cereal. ¿Puedes enviar algo?', 'Gracias, 5.000 van en camino.']
+};
 const END = {
   nl: {ww:'Ons Wereldwonder',wwNote:'Bouwrollen eerst naar Aurelia.',guard:'Blijft tot het einde.',shift:'Let ook op het wonder.',art:'Sikkel van overvloed',hand:'Torin breekt zaterdag de schatkamer af.',jobs:['Bouwvolgorde en bouwrollen','Verdediging van het wonder','Graanrooster bijhouden','Diensten vullen'],op:'Avondstorm',good:'Alle katapulten landden binnen vier seconden.',better:'Volgende keer de nepaanvallen tien minuten eerder.',coal:['Graan voor het wonder','Verdediging ’s nachts','Contact met RAV']},
   en: {ww:'Our World Wonder',wwNote:'Send building plans to Aurelia first.',guard:'Stays until the end.',shift:'Keep an eye on the Wonder too.',art:'Sickle of plenty',hand:'Torin demolishes the treasury on Saturday.',jobs:['Build order and building plans','Defence of the Wonder','Keep the crop schedule','Fill the shifts'],op:'Evening storm',good:'All catapults landed within four seconds.',better:'Send the fakes ten minutes earlier next time.',coal:['Crop for the Wonder','Defence at night','Contact with RAV']},
@@ -198,6 +206,18 @@ export function seedDemo(put, lang = 'nl') {
   add('messages','vraag',{body:T.q,channel:'alliantie'},'finn',23*min);
   add('messages','antwoord',{body:T.a,channel:'alliantie'},'max',12*min);
   add('messages','leiding',{body:T.lead,channel:'leiding'},'ida',7*min);
+  // Privégesprekken: elke demorol heeft er een, en de leider heeft iets ongelezen.
+  const say = DMS[lang] || DMS.nl;
+  add('dms','dm1',{to:'lea',body:say[0]},'luna',26*hour);
+  add('dms','dm2',{to:'luna',body:say[1]},'lea',25.6*hour);
+  add('dms','dm3',{to:'lea',body:say[2]},'luna',9*min);
+  add('dms','dm4',{to:'lea',body:say[3]},'max',3*hour);
+  add('dms','dm5',{to:'max',body:say[4]},'lea',2.8*hour);
+  add('dms','dm6',{to:'finn',body:say[4]},'ida',5*hour);
+  add('dm_seen','see1',{peer:'luna',upto:now-25*hour},'lea');
+  add('dm_seen','see2',{peer:'max',upto:now-2*hour},'lea');
+  add('dm_seen','see3',{peer:'lea',upto:now-2*hour},'max');
+  add('dm_seen','see4',{peer:'lea',upto:now-9*min},'luna');
   const at = id => villages.find(v => v[3] === id);
   const change = (type,v,old) => ({type,x:v[0],y:v[1],village:v[4],uid:v[5],name:v[6],aid:v[7],tag:v[8],...(old?{otherUid:old[5],otherName:old[6],otherAid:old[7],otherTag:old[8]}:{})});
   const changes = [change('new',at(305)),change('new',at(317)),change('owner',at(324),at(900)),change('alliance',at(330),at(331))];

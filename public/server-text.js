@@ -8,6 +8,7 @@ export const SERVER_TEXT = [
   ['Kies maximaal 60 andere toegelaten leden.', 'Choose up to 60 other approved members.', 'Wähle bis zu 60 andere zugelassene Mitglieder.', 'Scegli fino a 60 altri membri approvati.', 'Elige hasta 60 miembros más ya admitidos.'],
   ['Er is al een vertrek gepland. Maak een nieuw plan.', 'A departure is already scheduled. Create a new plan.', 'Ein Abmarsch ist bereits geplant. Erstelle einen neuen Plan.', 'Una partenza è già prevista. Crea un nuovo piano.', 'Ya hay una salida prevista. Crea otro plan.'],
   // domain.mjs
+  ['Je stuurt veel berichten achter elkaar. Wacht even.', 'You are sending a lot of messages in a row. Wait a moment.', 'Du sendest viele Nachrichten hintereinander. Warte kurz.', 'Stai inviando molti messaggi di seguito. Aspetta un momento.', 'Estás enviando muchos mensajes seguidos. Espera un momento.'],
   ['Gebruik een niveau van 0 tot 100.', 'Use a level from 0 to 100.', 'Nutze eine Stufe von 0 bis 100.', 'Usa un livello da 0 a 100.', 'Usa un nivel de 0 a 100.'],
   ['Een dienst duurt hoogstens 24 uur.', 'A shift lasts at most 24 hours.', 'Eine Schicht dauert höchstens 24 Stunden.', 'Un turno dura al massimo 24 ore.', 'Un turno dura como máximo 24 horas.'],
   ['Kies één tot tien plaatsen.', 'Choose one to ten places.', 'Wähle einen bis zehn Plätze.', 'Scegli da uno a dieci posti.', 'Elige de una a diez plazas.'],

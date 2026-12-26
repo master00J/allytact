@@ -33,6 +33,16 @@ Open [de verkoopsite](http://localhost:3000), [de interactieve demo](http://loca
 
 Kies je profiel → **Meldingen** en zet **Pushmeldingen op dit apparaat** aan. Je krijgt dan ook bericht als Allytact dicht is, bijvoorbeeld bij een aanval op je dorpen, een noodoproep, vlak voor je vertrek of als het graan bijna op is. Je kiest per apparaat waarvoor, op hoogstens zes apparaten. Op een iPhone of iPad werkt het pas als je de site aan je beginscherm toevoegt en vandaar opent. Meldingen komen van het botproces en kunnen door je telefoon of browser vertraagd worden; vertrouw bij een vertrek op de seconde op de klok in het dashboard.
 
+### Privéberichten
+
+De tekstballon in de kopbalk opent je privéberichten. Kies een lid en het gesprek opent onderaan het scherm. Je kunt drie gesprekken naast elkaar openhouden terwijl je verder werkt. Op een telefoon vult een gesprek het scherm. Je begint ook een gesprek vanuit het ledenprofiel. Enter verstuurt, Shift+Enter begint een nieuwe regel. Coördinaten zoals (12|-7) openen de kaart.
+
+- Alleen de afzender en de ontvanger zien een bericht. De leider, andere leden, duals, het logboek, het seizoensarchief, de cloudback-up en Discord krijgen het niet.
+- De berichten zijn niet end-to-end versleuteld. Wie de database of de server-pc beheert, kan er technisch bij. Deel dus geen wachtwoorden.
+- Een bericht heeft hoogstens 1.000 tekens en blijft 90 dagen bewaard. Per gesprek blijven de laatste 200 berichten staan. De afzender kan een eigen bericht voor allebei verwijderen, maar niet aanpassen.
+- Je kunt niet schrijven naar een beheerprofiel, want daar leest niemand mee. Verwijdert de leider een lid, dan verdwijnen de gesprekken met dat lid.
+- Een pushmelding noemt alleen wie je iets stuurde, nooit de tekst.
+
 ### Toegang en koppelingen
 
 Via je profiel → **Medespelers (duals)** kun je online vijf medespelers uitnodigen. De ontvanger logt met een eigen e-mailadres in en kiest **Lid worden** met de eenmalige code (15 minuten). Per alliantie kan een account maar één profiel hebben. Een dual kan plannen als lid van dat profiel, maar krijgt geen leidersrechten, profielbeheer, eigen Discord-koppeling op dat profiel, privérapporten of farmlijsten. De speler en de leider kunnen een koppeling intrekken. Pauzeren of verwijderen van de speler trekt ook de dualtoegang in.

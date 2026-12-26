@@ -19,8 +19,13 @@ export const RULES = {
   farms: rule('all', []),
   watch: rule('all', LEADS), artefacts: rule(attack, attack), sitters: rule(),
   shifts: rule(COMMAND, COMMAND), shift_in: rule('all', COMMAND), garrison: rule('all', defense), handovers: rule(attack, attack),
-  jobs: rule(LEADS, LEADS), reviews: rule(attack, attack), archives: rule(['leider']), alarms: rule('all', LEADS)
+  jobs: rule(LEADS, LEADS), reviews: rule(attack, attack), archives: rule(['leider']), alarms: rule('all', LEADS),
+  dms: rule('all', []), dm_seen: rule('all', [])
 };
+// Hoort bij één persoon en niet bij het spelaccount: een dual ziet dit niet en het logboek zwijgt erover.
+export const PRIVATE = ['farms', 'dms', 'dm_seen'];
+// Privéberichten staan in de werkruimte. Per gesprek, per afzender en samen blijft er een vast aantal bewaard.
+export const DM = { length: 1000, thread: 200, sent: 600, total: 6000, days: 90, perMinute: 20 };
 export const LABELS = {
   members: 'Lid', settings: 'Instellingen', announcements: 'Aankondiging', tasks: 'Taak',
   defense: 'Oproep', defense_resp: 'Hulp', orders: 'Opdracht', ops: 'Operatie', ops_part: 'Golf',
@@ -31,7 +36,7 @@ export const LABELS = {
   farms: 'Farmlijst',
   intel: 'Inlichting', heroes: 'Heldwaarneming', supply: 'Bevoorrading', supply_route: 'Handelsroute', watch: 'Volglijst', artefacts: 'Artefact', sitters: 'Sitteraanvraag',
   shifts: 'Wachtdienst', shift_in: 'Wachtdienst', garrison: 'Vaste verdediging', handovers: 'Artefactoverdracht', jobs: 'Verantwoordelijkheid',
-  reviews: 'Evaluatie', archives: 'Seizoensarchief', alarms: 'Noodoproep'
+  reviews: 'Evaluatie', archives: 'Seizoensarchief', alarms: 'Noodoproep', dms: 'Privébericht', dm_seen: 'Privébericht'
 };
 // Eindspel: wie doet wat, en de stappen van een artefactoverdracht.
 export const JOB_AREAS = ['leiding', 'bouw', 'verdediging', 'graan', 'artefacten', 'nachtwacht', 'diplomatie'];
@@ -74,6 +79,9 @@ export function visible(me, col, id, d) {
   if (col === 'plans') return d.by === me.id || d.players.includes(me.id);
   if (col === 'intel' && d.personal) return d.by === me.id && !me.dualId;
   if (col === 'farms') return d.by === me.id && !me.dualId;
+  // Een privébericht bestaat alleen voor de afzender en de ontvanger, ook niet voor de leider of in een back-up.
+  if (col === 'dms') return !me.dualId && (d.by === me.id || d.to === me.id);
+  if (col === 'dm_seen') return !me.dualId && (d.by === me.id || d.peer === me.id);
   if (col === 'members' && !d.approved && me.role !== 'leider') return false;
   if (col === 'troops') return d.memberId === me.id || COMMAND.includes(me.role);
   if (col === 'orders') return [d.memberId, d.to].includes(me.id) || COMMAND.includes(me.role);

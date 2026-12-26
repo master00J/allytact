@@ -270,6 +270,13 @@ try {
   await tour.waitForSelector('main tbody tr');
   assert.equal(await tour.locator('#start-team').count(),0);
 
+  // De Discord-pagina toont beide commandolijsten.
+  await page.evaluate(()=>{location.hash='discord';});
+  await page.waitForFunction(()=>document.querySelectorAll('#main .dc-cmds').length===2);
+  assert.match(await page.locator('#main .dc-cmds').last().innerText(),/nachtwacht/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  if (shots) await page.screenshot({path:shots+'/discord-pagina.png',fullPage:true});
+
   // De uitnodigingslink: de leider kopieert hem met een bericht voor Travian.
   const code = team.invite_code, link = base+'/j/'+code;
   await page.goto(base+'/app/?id=local#leden');

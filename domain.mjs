@@ -2,7 +2,7 @@ import { isThreatText, samePlayer } from './public/threats.js';
 import { ROLES, RULES, LABELS, LEADS, BALLOT, TROOPS, ROUTE_EVERY, SUPPLY_KINDS, ARTEFACT_SIZES, ARTEFACT_EFFECTS, ARTEFACT_STATUS, SITTER_DUTIES, SITTER_DAYS, CLAIM_TYPES, CLAIM_DAYS, CLAIM_MAX, claimOver, allowed, editable, visible } from './public/policy.js';
 import { FARM_LIMITS, validFarmName, validFarmRows } from './public/farms.js';
 import { provisionError } from './public/provision.js';
-import { JOB_AREAS, GARRISON_STATUS, HANDOVER_STATUS, HANDOVER_CHECKS, SHIFT_HOURS } from './public/policy.js';
+import { JOB_AREAS, GARRISON_STATUS, HANDOVER_STATUS, HANDOVER_CHECKS, SHIFT_HOURS, PRIVATE, DM } from './public/policy.js';
 import { RESULTS, opFacts, strikeKey, tally, hitOf, foeId } from './public/season.js';
 import { archiveOf } from './public/archive.js';
 
@@ -64,9 +64,11 @@ const fields = {
   reviews: 'key result good better lossOwn lossFoe secret',
   archives: 'name note world pops',
   // Een noodoproep van een lid aan de leiding.
-  alarms: 'text status'
+  alarms: 'text status',
+  // Privéberichten tussen twee leden, en tot waar iemand een gesprek gelezen heeft.
+  dms: 'to body', dm_seen: 'peer upto'
 };
-const numbers = new Set(('until amount intro uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every drill drillSend drillEta seats from levelGoal lossOwn lossFoe').split(' '));
+const numbers = new Set(('upto until amount intro uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every drill drillSend drillEta seats from levelGoal lossOwn lossFoe').split(' '));
 const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active', 'personal', 'placed', 'secret', 'ready']);
 const structures = new Set(['villages', 'checklist', 'options', 'rows', 'provision', 'players', 'commitment', 'duties', 'checks', 'pops']);
 const parents = { shift_in: ['shifts', 'shiftId', ''], garrison: ['supply', 'supplyId', 'gestopt'], handovers: ['artefacts', 'artefactId', ''], defense_resp: ['defense', 'callId', 'gesloten'], orders: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
@@ -93,7 +95,7 @@ const clean = (col, obj) => {
 };
 
 export function log(db, who, col, action, label) {
-  if (col === 'farms' || col === 'plans') return; // Ook de naam en wijzigingen zijn privé.
+  if (col === 'plans' || PRIVATE.includes(col)) return; // Ook de naam en wijzigingen zijn privé.
   db.activity ||= [];
   db.activity.unshift({ at: Date.now(), who, col, action, label: String(label || LABELS[col]).slice(0,100) });
   db.activity.length = Math.min(250, db.activity.length);
@@ -145,6 +147,8 @@ export function applyOps(db, me, ops) {
       for (const [k] of related('orders', r => [r.memberId,r.to].includes(id))) erase('orders',k);
       for (const [k] of related('claims', r => r.for === id)) erase('claims',k);
       for (const [k] of related('farms', r => r.by === id)) erase('farms',k);
+      for (const [k] of related('dms', r => [r.by,r.to].includes(id))) erase('dms',k);
+      for (const [k] of related('dm_seen', r => [r.by,r.peer].includes(id))) erase('dm_seen',k);
       for (const col of ['garrison','shift_in','handovers']) for (const [k] of related(col, r => r.memberId === id)) erase(col,k);
       for (const [k,row] of related('jobs', r => r.memberId === id)) {
         const {memberId,...rest} = row.data;
@@ -204,7 +208,7 @@ export function applyOps(db, me, ops) {
   }
   function authorize(c,id,d,del,patch) {
     const keys = Object.keys(patch);
-    if (me.dualId) permit(c !== 'members' && c !== 'farms' && !(c === 'intel' && patch.personal));
+    if (me.dualId) permit(c !== 'members' && !PRIVATE.includes(c) && !(c === 'intel' && patch.personal));
     if (c === 'members') {
       if (!d) return permit(me.approved && me.role === 'leider' && keys.every(k => self.split(' ').includes(k)), 'Alleen de leider mag een beheerprofiel maken.');
       permit(me.approved && me.role === 'leider' || (id === me.id && (del || keys.every(k => self.split(' ').includes(k)))), 'Alleen de leider mag deze ledengegevens wijzigen.');
@@ -302,6 +306,25 @@ export function applyOps(db, me, ops) {
       text('body',1600);
       permit(next.channel === 'alliantie' || (next.channel === 'leiding' && LEADS.includes(me.role)));
       permit(!d, 'Verwijder dit bericht om het te corrigeren.');
+    }
+    if (c === 'dms') {
+      text('body',DM.length);
+      permit(!d, 'Verwijder dit bericht om het te corrigeren.');
+      requireThat(next.to !== me.id && person(next.to) && !get('members',next.to).data.managed, 'Kies een toegelaten lid.');
+      const mine = related('dms', r => r.by === me.id);
+      requireThat(mine.filter(([,r]) => r.data.at > Date.now()-60000).length < DM.perMinute, 'Je stuurt veel berichten achter elkaar. Wacht even.', 429);
+      // Maak plaats voor het nieuwe bericht: de oudste gaan eerst weg.
+      const trim = (rows,max) => { for (const [k] of rows.sort((a,b) => b[1].data.at - a[1].data.at).slice(max-1)) erase('dms',k); };
+      trim(related('dms', r => r.by === me.id && r.to === next.to || r.by === next.to && r.to === me.id),DM.thread);
+      trim(mine,DM.sent);
+      trim(all('dms'),DM.total);
+    }
+    if (c === 'dm_seen') {
+      permit(!d || d.peer === next.peer);
+      requireThat(next.peer !== me.id && get('members',next.peer), 'Kies een toegelaten lid.');
+      requireThat(date(next.upto), 'Ongeldige invoer.');
+      unique(r => r.by === me.id && r.peer === next.peer, 'Dit bestaat al.');
+      next.upto = Math.max(d?.upto || 0, Math.min(next.upto, Date.now()));
     }
     if (c === 'events') requireThat(date(next.start) && (!next.end || date(next.end) && next.end > next.start), 'Kies een geldige begin- en eindtijd.');
     if (c === 'polls') {
@@ -712,7 +735,7 @@ export function applyOps(db, me, ops) {
       }
       results.push({id,deleted:true});
     } else {
-      if (!d) requireThat(all(c).length < (c === 'responses' ? 30000 : 3000), 'Deze lijst is vol.',413);
+      if (!d) requireThat(all(c).length < (['responses','dms','dm_seen'].includes(c) ? 30000 : 3000), 'Deze lijst is vol.',413);
       next = d ? { ...d, upd: Date.now() } : { by: me.id, at: Date.now() };
       for (const [k,v] of Object.entries(patch)) {
         if (v === null && d) delete next[k]; else next[k] = v;
@@ -830,6 +853,9 @@ export function housekeep(db, now = Date.now()) {
   const channels = {};
   for (const [id, r] of live('messages')) (channels[r.data.channel] ||= []).push([id, r.data.at || 0]);
   for (const list of Object.values(channels)) for (const [id] of list.sort((a, b) => b[1] - a[1]).slice(KEEP.chat)) erase('messages', id);
+  const pairs = new Set();
+  for (const [id, r] of live('dms')) if (before(r.data.at, DM.days)) erase('dms', id); else pairs.add(r.data.by + ' ' + r.data.to).add(r.data.to + ' ' + r.data.by);
+  for (const [id, r] of live('dm_seen')) if (!pairs.has(r.data.by + ' ' + r.data.peer)) erase('dm_seen', id);
   for (const rows of Object.values(docs)) {
     for (const [id, r] of Object.entries(rows || {})) {
       if (!r?.del) continue;

@@ -267,7 +267,12 @@ Het botproces (`node bot.js`) verstuurt ook de pushmeldingen. Er is geen extra s
 - Een lid heeft hoogstens zes apparaten. Een apparaat verdwijnt zodra het lid geen toegang meer heeft of de pushdienst het adres intrekt.
 - `data/push.json` onthoudt wat al verstuurd is, zodat een herstart niets dubbel meldt. Houd `data/` daarom schrijfbaar en persistent.
 - Van een geheime operatie staat de naam niet in de melding.
+- Een privébericht geeft alleen een melding met de naam van de afzender, na twintig seconden en alleen als het nog ongelezen is. Een apparaat dat al meldingen kreeg, zet dit soort zelf aan bij **Meldingen**.
 - Werk bij een update de bot en de website kort na elkaar bij. De regels staan in `push/alerts.mjs`, de verzending in `push/sender.mjs`.
+
+### Privéberichten
+
+Er is geen migratie nodig. De berichten staan in de werkruimte van de alliantie, in `dms`, en de leesmarkeringen in `dm_seen`. `visible` in `public/policy.js` bepaalt wie ze krijgt en geldt zowel voor de synchronisatie als voor de back-up. De grenzen staan in `DM` in hetzelfde bestand: 1.000 tekens, 200 berichten per gesprek, 600 per afzender, 6.000 per alliantie, 90 dagen en 20 berichten per minuut. De bot leest de berichten alleen om te bepalen wie een pushmelding krijgt.
 
 ### Invullen onder een oproep
 

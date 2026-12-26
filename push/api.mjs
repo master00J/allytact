@@ -21,7 +21,8 @@ export async function pushApi(db, team, userId, body, { save = saveTeam, send = 
   // De sleutel hoort bij de alliantie en ontstaat bij de eerste vraag; daarna moet hij gelijk blijven.
   const store = async () => { box.devices = devicesOf(state); await save(db, team); team.revision++; };
   if (!body) { if (!box.saved) { box.saved = true; await store(); } return show(); }
-  const { action } = body, kinds = list => Array.isArray(list) ? PUSH_KINDS.filter(k => list.includes(k)) : PUSH_DEFAULT;
+  // Een dual ziet de privéberichten van de speler niet, en krijgt er dus ook geen melding van.
+  const { action } = body, kinds = list => (Array.isArray(list) ? PUSH_KINDS.filter(k => list.includes(k)) : PUSH_DEFAULT).filter(k => k !== 'dm' || !me.dualId);
   box.saved = true;
   if (action === 'on') {
     requireThat(validSubscription(body.sub), 'Deze browser wordt niet ondersteund voor pushmeldingen.');

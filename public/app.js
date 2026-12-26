@@ -1,6 +1,6 @@
 import { serverNow, syncClock, clockOffset } from './clock.js';
 import * as C from './calc.js';
-import { ROLES, LEADS, COMMAND, ROUTE_EVERY, allowed, editable } from './policy.js';
+import { ROLES, LEADS, COMMAND, PRIVATE, ROUTE_EVERY, allowed, editable } from './policy.js';
 import { parseReport } from './reports.js';
 import { installTeam } from './team.js';
 import { installCoalition } from './coalition.js';
@@ -26,6 +26,7 @@ import { installWar } from './warview.js';
 import { troopBookings } from './war.js';
 import { installStrike } from './strikeview.js';
 import { installPush } from './pushview.js';
+import { installDm } from './dmview.js';
 import { installFoes } from './foeview.js';
 import { installEndgame } from './endview.js';
 import { strikes } from './strike.js';
@@ -147,7 +148,7 @@ const tz = () => Number(settings().tzOffset) || 0;
 const me = () => doc('members', S.me) || {};
 const role = () => S.dual ? 'lid' : me().role || 'lid';
 const isLead = () => LEADS.includes(role());
-const canCreate = c => !(S.dual && c === 'farms') && allowed(c, role());
+const canCreate = c => !(S.dual && PRIVATE.includes(c)) && allowed(c, role());
 const canEdit = (c,d) => editable(c,role(),S.me,d);
 const when = ms => C.fmtWhen(ms, tz());
 const cd = (ms, past) => `<span class="num" data-cd="${Number(ms)}"${past ? ` data-past="${esc(past)}"` : ''}>${esc(C.fmtDuration((ms - serverNow()) / 1000))}</span>`;
@@ -253,6 +254,8 @@ function pace() {
   if (!S.online) return 15000;
   // Wie op toelating wacht, zit naar het scherm te kijken.
   if (!S.booted || !me().approved) return 5000;
+  // Een open gesprek hoort vlot heen en weer te gaan.
+  if (DMS.live()) return 4000;
   const now = serverNow(), calls = openDefense(), ops = openOps();
   const watching = S.view === 'oorlog' || S.view === 'verdediging' && calls.length || S.view === 'aanvallen' && ops.length;
   return watching || calls.some(d => d.arrival - now < 1800000) || ops.some(o => o.landing > now && o.landing - now < 1800000) ? 5000 : 15000;
@@ -298,7 +301,7 @@ function sync() {
       S.online = true;
       if (changed) {
         S.booted = true;
-        if (r.reset) render(); else rerender();
+        if (r.reset) render(); else { DMS.update(); rerender(); }
         if (CLOUD && r.reset && me().approved && !S.world) loadWorld(false);
         if (CLOUD && r.reset && me().approved) CO.load(true);
         T.notify(serverNow(),true);
@@ -476,7 +479,7 @@ function renderHeader() {
   const s = settings(), m = me();
   $('#b-tag').textContent = s.tag || t('common.alliance');
   $('#b-name').textContent = s.name || t('common.hq');
-  document.title = (s.tag ? s.tag + ' · ' : '') + (CLOUD ? 'Allytact' : t('app.title'));
+  document.title = (DMS.unread() ? `(${DMS.unread()}) ` : '') + (s.tag ? s.tag + ' · ' : '') + (CLOUD ? 'Allytact' : t('app.title'));
   const btn = $('#me-btn');
   btn.hidden = !S.token || !m.name;
   const find = $('#find-btn');
@@ -541,6 +544,7 @@ function renderClock() {
 }
 
 function render() {
+  DMS.update();
   // Wie nog moet beginnen, komt bij het openen van de website eerst bij Aan de slag. Een link naar een pagina gaat voor.
   if (CLOUD && S.token && S.booted && !location.hash && START.due()) { history.replaceState(null,'','#start'); S.view = 'start'; }
   renderHeader();
@@ -2511,7 +2515,7 @@ function memberDialog(id) {
     body: `<dl class="kv"><dt>${t('form.role')}</dt><dd>${esc(roleLabel(m.role) || t('roles.lid'))}</dd><dt>${t('form.tribe')}</dt><dd>${tribeBadge(m.tribe)}</dd><dt>${t('form.pop')}</dt><dd>${m.pop ? N(m.pop) : '–'}</dd><dt>${t('form.status')}</dt><dd>${esc(STATUS[m.status] || t('status.actief'))}${m.activeHours ? ' · ' + esc(m.activeHours) : ''}</dd><dt>${t('form.sitter')}</dt><dd>${esc(m.sitter || '–')}</dd><dt>${t('form.inTool')}</dt><dd>${esc(ago(m.lastSeen))}</dd>${m.note ? `<dt>${t('note.label')}</dt><dd>${esc(m.note)}</dd>` : ''}</dl>
       ${m.vills.length ? `<div class="tbl"><table><thead><tr><th>${t('common.village')}</th><th>${t('mem.spot')}</th><th class="r">${t('form.pop')}</th></tr></thead><tbody>${m.vills.map(v => `<tr><td>${esc(v.name || t('common.village'))}${v.cap ? ` <span class="tag">${t('common.capital')}</span>` : ''}${v.manual ? ` <span class="tag dim">${t('common.manualFill')}</span>` : ''}</td><td><a href="#kaart" data-act="goto" data-x="${v.x}" data-y="${v.y}">${xy(v.x, v.y)}</a></td><td class="r num">${v.pop ? N(v.pop) : '–'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${t('mem.noVillages')}</p>`}
       ${PERF.profile(m.id)}
-      <div class="row">${m.approved && !m.managed ? DUALS.button(m.id) : ''}${canCreate('ops') || role()==='verdedigingsleider' ? `<button type="button" class="btn small" data-act="member-troops" data-id="${m.id}">${t('quick.troops')}</button>` : ''}
+      <div class="row">${DMS.button(m.id, 'small primary')}${m.approved && !m.managed ? DUALS.button(m.id) : ''}${canCreate('ops') || role()==='verdedigingsleider' ? `<button type="button" class="btn small" data-act="member-troops" data-id="${m.id}">${t('quick.troops')}</button>` : ''}
         ${lead ? `<button type="button" class="btn small" data-act="member-res" data-member="${m.id}">${t('res.askFor')}</button>` : ''}</div>
       ${lead ? `<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">${fld('f-role', t('form.roleAlly'), `<select id="f-role" name="role">${Object.keys(ROLES).map(k => opt(k, roleLabel(k), m.role)).join('')}</select>`)}
         <div class="row"><button class="btn" type="button" data-act="member-edit" data-id="${m.id}">${t('action.editProfile')}</button>
@@ -2814,6 +2818,8 @@ function route() {
   const old = location.hash.replace('#', '');
   if (Object.hasOwn(MOVED, old)) history.replaceState(null, '', '#' + MOVED[old]);
   const [h, tab = '', sub = ''] = location.hash.replace('#', '').split('/');
+  // Privéberichten hebben geen eigen pagina: het gesprek opent boven de pagina waar je bent.
+  if (h === 'berichten') { history.replaceState(null, '', '#' + (S.view || 'overzicht') + (S.tab ? '/' + S.tab : '')); DMS.route(tab); if (S.view) return; return route(); }
   const fromTab = !!document.activeElement?.closest?.('.wtabs');
   S.view = VIEW_KEYS.some(([k]) => k === h) ? h : 'overzicht';
   S.tab = tab; S.sub = sub;
@@ -2841,6 +2847,8 @@ const DUALS = installDuals({...dashboard,api,enabled:!!CLOUD && !DEMO});
 // Pushmeldingen horen bij de online versie. Het venster toont ze samen met de meldingen in een open dashboard.
 const PUSH = installPush({...dashboard,api,store,demo:DEMO,cloud:!!CLOUD});
 if (PUSH.enabled) A.reminders = async () => { try { await PUSH.load(); T.reminderForm(PUSH); } catch (e) { toast(e.message,'err'); } };
+const DMS = installDm({...dashboard,avatar,todayStr,dateLabel});
+T.dms = DMS;
 const COORD = installCoordination({...dashboard,partTimes,todayStr});
 const PLANS = installPlans({...dashboard,opForm,villageSelect,pickVillage,unitSelect,unitOf,timingFields,tsInput});
 const FARMS = installFarms({...dashboard,exportsButton:COORD.exportsButton});

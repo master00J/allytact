@@ -368,7 +368,7 @@ export function installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc
     </article>`;
   }
   const pollsHTML = () => list('polls').sort(recent).map(poll).join('') || empty(t('chat.noPolls'));
-  V.overleg = () => `<section class="band"><div class="wrap">${head(t('chat.title'),t('chat.lead'))}
+  V.overleg = () => `<section class="band"><div class="wrap">${head(t('chat.title'),t('chat.lead'),S.dual?'':button('dm-panel',icon('bericht')+t('dm.title')))}
     <div class="grid2"><div class="panel">${section(t('chat.chat'),isLead()?optionBar('channel',{alliantie:t('chat.ally'),leiding:t('chat.leaders')},channel()):'')}
       ${channel()==='leiding'?`<p class="note small">${t('chat.leadOnly')}</p>`:S.discordChat?`<p class="note small">${t('chat.discordNote',{cmd:slash(S.discordLang || getLang(),'overleg')})}</p>`:''}
       ${messages().length > (S.chatCount || 60) ? button('chat-more',t('chat.earlier'),'small quiet') : ''}

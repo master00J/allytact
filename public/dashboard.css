@@ -100,6 +100,9 @@ body.inside .workspace{margin-left:var(--rail)}
   .commandbar:has(#demo-role) #paste-btn{margin-right:auto}
   #demo-tools #demo-role{max-width:130px}
 }
+@media(min-width:761px) and (max-width:830px){
+  .commandbar:has(#demo-role) .clock{display:none}
+}
 .paste-guide{margin:6px 0 0;padding-left:20px;line-height:1.7}
 @media(min-width:761px) and (max-width:1080px){
   :root{--rail:184px}
@@ -565,9 +568,11 @@ tr.late td{color:var(--alarm)}
 /* Coördinaten op de rode kop van een oproep: goudgeel op rood is te zwak */
 .call-head:not(.calm):not(.op) a{color:#fff}
 /* Kleine telefoon: de knop houdt alleen zijn pictogram, zodat logo, taal, klok en profiel passen. */
-@media(max-width:430px){
+@media(max-width:560px){
   #paste-btn{padding-inline:9px}
   #paste-btn .short{display:none}
+}
+@media(max-width:430px){
   /* Zoeken staat hier bovenaan in het menu Meer. */
   .commandbar #find-btn{display:none}
 }
@@ -832,6 +837,7 @@ body.focus .war-list{max-height:calc(100dvh - 300px);overflow-y:auto;scrollbar-w
 .check>span>small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top:2px}
 .check:has(>span>small){align-items:flex-start}
 .order-wave{display:block;font-size:14px}
+.order-what .order-wave b{display:inline;font-size:inherit}
 .push-kinds{border:0;padding:0;margin:12px 0}
 .push-kinds legend{font-weight:700;padding:0;margin-bottom:4px}
 .push-kinds .check{margin:6px 0;font-weight:400}
@@ -966,6 +972,88 @@ body.focus .war-list{max-height:calc(100dvh - 300px);overflow-y:auto;scrollbar-w
   .eg-alarm>.ico{display:none}
   .eg-night li{grid-template-columns:minmax(0,1fr)}
   .eg-night .row{justify-content:flex-start}
+  .eg-night li{position:relative}
+  .eg-night [data-act=eg-shift-del]{position:absolute;top:4px;right:0}
   .eg-controls>label:not(.check){flex:1 1 140px}
   .eg-controls :is(select,input[type=number]){width:100%}
+}
+
+/* Privéberichten: de lijst onder de kopbalk en chatvensters onderaan. Op een telefoon vult een gesprek het scherm. */
+#dm-btn{flex:none;position:relative;padding-inline:11px}
+#dm-btn .badge{position:absolute;top:-7px;right:-7px;min-width:19px;height:19px;padding:0 5px;font-size:11px;background:#c54a37;color:#fff}
+.dms{position:fixed;z-index:30;right:var(--pad);bottom:0;display:flex;flex-direction:row-reverse;align-items:flex-end;gap:14px;pointer-events:none}
+.dms[hidden]{display:none}
+.dms>*{pointer-events:auto}
+.dm-panel{position:fixed;top:74px;right:var(--pad);display:flex;flex-direction:column;width:360px;max-height:min(620px,calc(100dvh - 96px));background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px #0007}
+.dm-panel>header{display:flex;align-items:center;gap:8px;padding:14px 10px 6px 18px}
+.dm-panel h2{font-size:21px;margin:0 auto 0 0}
+.dm-panel h3{font-size:13px;color:var(--muted);margin:12px 10px 4px}
+.dm-find{margin:4px 14px 8px;width:auto}
+.dm-list{overflow-y:auto;padding:0 8px 12px;overscroll-behavior:contain}
+.dm-item,.dm-who{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:11px;align-items:center;width:100%;padding:9px 10px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.dm-item:hover,.dm-item:focus-visible,.dm-tool:hover{background:var(--panel2)}
+.dm-text{min-width:0}
+.dm-text b,.dm-text small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-text small,.dm-side small{color:var(--muted);font-size:13px}
+.dm-side{display:grid;justify-items:end;gap:3px}
+.dm-side .badge{background:#c54a37;color:#fff}
+.dm-av{position:relative;display:inline-flex}
+.dm-av.on::after{content:"";position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:var(--ally);border:2px solid var(--panel)}
+.dm-win{display:flex;flex-direction:column;width:330px;height:min(440px,calc(100dvh - 90px));background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;box-shadow:0 14px 44px #0007}
+.dm-win.folded{height:auto}
+.dm-win.folded>:not(header){display:none}
+.dm-win>header{display:flex;align-items:center;gap:2px;padding:5px 6px;border-bottom:1px solid var(--line)}
+.dm-win.folded>header{border-bottom:0}
+.dm-who{flex:1;min-width:0;grid-template-columns:auto minmax(0,1fr);padding:4px 6px}
+.dm-tool{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.dm-fold i{width:14px;height:2px;border-radius:1px;background:currentColor}
+.dm-win.folded .dm-fold i{width:9px;height:9px;border:solid currentColor;border-width:2px 0 0 2px;background:none;border-radius:0;transform:translateY(2px) rotate(45deg)}
+.dm-back{display:none}
+.dm-log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:9px}
+.dm-log>:first-child{margin-top:auto}
+.dm-day{align-self:center;font-size:12.5px;color:var(--muted)}
+.dm-block{display:flex;flex-direction:column;gap:3px;align-items:flex-start;max-width:88%}
+.dm-block.mine{align-self:flex-end;align-items:flex-end}
+.dm-block>small{color:var(--muted);font-size:12px;padding:0 4px}
+.dm-row{display:flex;align-items:center;gap:2px;max-width:100%}
+.dm-block.mine .dm-row{flex-direction:row-reverse}
+.dm-msg{margin:0;padding:8px 12px;border-radius:14px;background:var(--panel2);font-size:14.5px;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.dm-block.mine .dm-msg{background:color-mix(in srgb,var(--lapis) 24%,var(--panel))}
+.dm-x{flex:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
+.dm-x .ico{width:14px;height:14px}
+.dm-form{display:flex;align-items:flex-end;gap:8px;padding:9px;border-top:1px solid var(--line)}
+.dm-form[hidden]{display:none}
+.dm-form textarea{flex:1;min-width:0;min-height:41px;max-height:132px;field-sizing:content;resize:none;padding:9px 12px;font-size:15px;line-height:1.4}
+.dm-form .btn{flex:none;width:44px;padding:0;justify-content:center}
+.dm-hint{margin:0;padding:14px 12px;color:var(--muted);font-size:14px}
+.dm-gone{border-top:1px solid var(--line)}
+@media(hover:hover){
+  .dm-x{opacity:0}
+  .dm-row:hover .dm-x,.dm-x:focus-visible{opacity:1}
+}
+@media(max-width:760px){
+  #dm-btn{padding-inline:9px}
+  .dms{inset:var(--dm-y,0) 0 auto 0;height:var(--dm-h,100dvh);z-index:45;display:block;background:var(--panel)}
+  .dm-panel,.dm-win{position:static;width:auto;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none}
+  .dm-panel>header{padding-top:12px}
+  .dm-back{display:grid}
+  .dm-fold{display:none}
+  .dm-tool{width:44px;height:44px}
+  .dm-form{padding-bottom:max(9px,env(safe-area-inset-bottom,0px))}
+  .dm-form textarea{font-size:16px}
+  body.dm-full{overflow:hidden}
+}
+@media(max-width:404px){
+  /* Overzicht staat al in de onderste balk; het schildje maakt plaats voor de berichtenknop. */
+  .commandbar .mobile-brand{display:none}
+  .commandbar #me-btn{margin-left:auto}
+}
+.scoreline b{white-space:nowrap}
+@media(min-width:761px) and (max-width:900px){
+  .scoreline b{font-size:20px}
+}
+.bottom .badge{white-space:nowrap}
+.bottom a,.bottom button{overflow-wrap:normal}
+@media(max-width:340px){
+  .bottom a,.bottom button{font-size:9px}
 }
