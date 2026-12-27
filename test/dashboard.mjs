@@ -6,6 +6,7 @@ import { addPlayer, emptyState, put } from '../cloud/workspace.mjs';
 import { dashboard } from '../cloud/teams.mjs';
 import { discordApi } from '../cloud/discord.mjs';
 import { fresh } from '../discord/respond.mjs';
+import { troopFields } from '../public/calc.js';
 
 const server = serve(createApi({env:{}}));
 await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
@@ -203,11 +204,60 @@ try {
   await visit('troepen');
   assert.match(await page.locator('.unit-chip .unit-art').first().evaluate(el=>getComputedStyle(el).backgroundImage),/^url\("data:image\/svg\+xml/);
   assert.equal(await page.locator('main .unit-art use').count(),0);
+  // Oasehulp: dieren plakken, eigen troepen staan al ingevuld, en een klein groepje krijgt een duidelijk nee.
+  await visit('farmlijsten');
+  await page.click('main a[href="#rekenhulp/oasis"]');
+  await page.waitForSelector('form[data-tool=oasis]');
+  const oasis = page.locator('#tool-out'), troops = () => page.locator('.oa-units input').evaluateAll(a=>a.map(i=>Number(i.value)));
+  assert.match(await oasis.innerText(),/welke dieren er zitten/);
+  assert.ok((await troops()).some(n=>n>0),'de eigen troepenopgave staat klaar');
+  await page.fill('[name=paste]','8 Ratten\n6 Spinnen\n5 Vleermuizen');
+  assert.match(await page.innerText('#oa-read'),/19 dieren/);
+  assert.equal(await page.inputValue('[name=a3]'),'5');
+  assert.match(await oasis.innerText(),/Goed: dit loont[^]*Stuur \d+× [^]*Advies[^]*Alles · gewone aanval[^]*Voor je farmlijst/);
+  await snap('oasis');
+  await page.selectOption('form[data-tool] [name=tribe]','3');
+  assert.deepEqual(await troops(),[0,0,0,0,0],'een ander volk begint leeg');
+  assert.equal(await page.inputValue('form[data-tool] [name=from]'),'');
+  await page.fill('.oa-units [name=u3]','2');
+  assert.match(await oasis.innerText(),/Niet sturen[^]*Winst vanaf/);
+  assert.equal(await oasis.locator('.oa-verdict .game-link').count(),0);
+  await page.fill('[name=paste]','geen dieren');
+  assert.match(await page.innerText('#oa-read'),/Geen dieren gevonden/);
+  assert.equal(await page.inputValue('[name=a3]'),'5','wat er stond blijft staan');
+  // Een echt rapport van een oase plakken: dieren en plek staan klaar, en een gemengd paar komt heel terug.
+  await page.fill('.oa-units [name=u3]','40');
+  await page.fill('.oa-units [name=u5]','12');
+  await page.fill('[name=paste]','Nature from village Unoccupied oasis (\u221283|40)\n0\t0\t0\t3\t0\t0\t0\t0\t0\t0\n0\t0\t0\t1\t0\t0\t0\t0\t0\t0');
+  assert.match(await page.innerText('#oa-read'),/3 dieren, waarvan 1 gedood/);
+  assert.equal(await page.inputValue('form[data-tool] [name=to]'),'-83|40');
+  assert.match(await oasis.innerText(),/Goed: niemand sterft[^]*1× Toetatis donder \+ 1× Haeduaan[^]*nog 1 dier over/);
+  await page.fill('.oa-units [name=u5]','0');
+  await page.fill('.oa-units [name=u3]','2');
+  assert.match(await oasis.innerText(),/Zonder verlies kan het met 1× Toetatis donder \+ 1× Haeduaan/);
+  // Rainbow: elk volk begint met zijn eigen groep, en het gemeten ritme telt mee.
+  await page.click('[data-act=tool-tab][data-tab=rainbow]');
+  assert.match(page.url(),/#rekenhulp\/rainbow$/);
+  await page.selectOption('form[data-tool] [name=tribe]','3');
+  assert.deepEqual(await troops(),[0,0,1,0,1]);
+  assert.match(await oasis.innerText(),/Niemand sterft tot 230 verdediging[^]*eerst leegmaken[^]*40 groepen/);
+  await page.fill('form[data-tool] [name=seen]','8 ratten 6 spinnen 5 vleermuizen');
+  assert.match(await oasis.innerText(),/hoeveel minuten geleden/);
+  await page.fill('form[data-tool] [name=after]','120');
+  assert.match(await oasis.innerText(),/elke 25 minuten[^]*80 groepen/);
+  await snap('rainbow');
+  await page.selectOption('form[data-tool] [name=tribe]','7');
+  assert.deepEqual(await troops(),[0,0,1,1,1],'een ander volk krijgt zijn eigen groep');
+  assert.equal(await page.inputValue('form[data-tool] [name=after]'),'120');
+  await page.click('[data-act=tool-tab][data-tab=cp]');
+  assert.match(page.url(),/#rekenhulp\/cp$/);
+  await page.click('[data-act=tool-tab][data-tab=oasis]');
+  assert.equal(await page.inputValue('.oa-units [name=u3]'),'2');
   for (const width of [1280,390,320]) {
     await page.setViewportSize({width,height:850});
-    for (const view of ['farmlijsten','aanvallen','aanvallen/inlichtingen','aanvallen/doelwitten','aanvallen/artefacten','aanvallen/groepsplannen','verdediging','troepen','grondstoffen','leden','leden/sitters','leden/deelname','leden/werving','wereld','wereld/dagrapport','wereld/veroveringen','wereld/allianties','wereld/volglijst']) {
+    for (const view of ['farmlijsten','rekenhulp/oasis','rekenhulp/rainbow','aanvallen','aanvallen/inlichtingen','aanvallen/doelwitten','aanvallen/artefacten','aanvallen/groepsplannen','verdediging','troepen','grondstoffen','leden','leden/sitters','leden/deelname','leden/werving','wereld','wereld/dagrapport','wereld/veroveringen','wereld/allianties','wereld/volglijst']) {
       await visit(view);
-      assert.doesNotMatch(await page.innerText('main'),/\b(?:farm|th|prov|perf|plan|nav|labels|intel|tools|form|common|sit)\.\w+|\{[a-zA-Z]+\}|NaN|undefined/);
+      assert.doesNotMatch(await page.innerText('main'),/\b(?:farm|th|prov|perf|plan|nav|labels|intel|tools|form|common|sit|oasis|rainbow|animal)\.\w+|\{[a-zA-Z]+\}|NaN|undefined/);
       const overflow = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       assert.ok(overflow <= 1,`${view} at ${width}px: ${overflow}px overflow`);
       const cells = await page.evaluate(()=>[...document.querySelectorAll('.stack td')].filter(c=>c.offsetParent && c.scrollWidth>c.clientWidth+1).map(c=>c.dataset.l+': '+c.textContent.trim().slice(0,40)));
@@ -217,9 +267,11 @@ try {
   // De publieke demo heeft geen accounts. Test de echte cloudweergave en
   // dashboard-handler met een tijdelijke alliantie en een lokale database-adapter.
   const state = emptyState();
-  addPlayer(state,'owner','Aurelia',true);
+  const ownerId = addPlayer(state,'owner','Aurelia',true);
   put(state,'settings','alliance',{name:'Test',tag:'LEG',worldSpeed:1,tzOffset:0,checklist:{}});
-  const team = {id:'local',state,owner_id:'owner',revision:0,trial_until:new Date(Date.now()+86400000).toISOString()};
+  Object.assign(state.docs.members[ownerId].data,{tribe:3});
+  put(state,'troops','start',{memberId:ownerId,by:ownerId,at:Date.now(),x:5,y:-3,vName:'Thebe',available:true,...troopFields(3,[0,0,0,120,0,0,0,0,0,0])});
+  const team = {id:'local',world:'ts1.x1.europe.travian.com',state,owner_id:'owner',revision:0,trial_until:new Date(Date.now()+86400000).toISOString()};
   const db = {from:()=>({update(data){Object.assign(team,data);return this;},eq(){return this;},
     select(){return this;},maybeSingle:()=>({data:{id:'local'}})})};
   // Een gekoppelde Discord-server met een bot die berichten kan vertalen.
@@ -252,6 +304,14 @@ try {
   await page.click('dialog[open] [value=yes]');
   await page.waitForSelector('#dual-code',{state:'detached'});
   assert.deepEqual(state.secret.duals,{});
+  // Oasehulp in de online versie: de knop zet het advies klaar op de verzamelplaats van het spel.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#dlg',{state:'hidden'});
+  await visit('rekenhulp/oasis');
+  await page.fill('[name=paste]','3 Ratten 2 Spinnen');
+  await page.fill('form[data-tool] [name=to]','7|-9');
+  const link = await page.locator('.oa-verdict .game-link').getAttribute('href');
+  assert.match(link,/^https:\/\/ts1\.x1\.europe\.travian\.com\/build\.php\?gid=16&tt=2&x=7&y=-9&troop\[t4\]=\d+&c=3&eventType=4$/);
   // De taal van de bot en het vertalen van berichten in de online versie.
   await page.keyboard.press('Escape');
   await page.waitForSelector('#dlg',{state:'hidden'});
@@ -367,7 +427,7 @@ try {
   await submit();
   assert.equal(state.discord.handout,false);
   assert.deepEqual(errors,[]);
-  console.log('Dashboard: import, privérapport, map, held, voorraad, groepsplan, dual, ledenrechten, Discord-taal en vertalen en drie schermbreedtes geslaagd.');
+  console.log('Dashboard: import, privérapport, map, oasehulp, held, voorraad, groepsplan, dual, ledenrechten, Discord-taal en vertalen en drie schermbreedtes geslaagd.');
 } finally {
   await browser.close();
   server.close();

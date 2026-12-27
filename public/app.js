@@ -443,7 +443,8 @@ const PAGE_TABS = {
   eindspel: () => EG.tabs(),
   leden: () => [['lijst', t('tab.roster'), role() === 'leider' ? pending().length : 0], ['sitters', t('sit.title'), SIT.open().length], ['nachtwacht', t('eg.watch'), EG.freeShifts()], ['deelname', t('tab.part')], ['werving', t('mem.recruit')]],
   kaart: () => [['kaart', t('nav.map')], ['dorpen', t('nv.title'), SET.live().filter(r => r.state === 'free').length]],
-  wereld: () => WV.tabs()
+  wereld: () => WV.tabs(),
+  rekenhulp: () => TV.tabs()
 };
 // Pagina's die een tabblad zijn geworden. Oude links en bladwijzers blijven werken.
 const MOVED = { groepen: 'aanvallen/groepsplannen', rapport: 'wereld/dagrapport' };
@@ -2839,7 +2840,7 @@ const T = installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,
 const CO = installCoalition({S,V,A,CHG,$,esc,icon,N,avatar,api,store,toast,render,rerender,openForm,fld,opt,confirmBox,copyText,
   when,cd,xy,mapGo,game,sendBtn,tz,role,me,isLead,dateLabel,ago,list,helpForm,joinForm,partTimes,helpValue,replyTag,enabled:!!CLOUD});
 const WV = installWorld({S,V,A,CHG,$,esc,icon,N,list,add,remove,canCreate,canEdit,settings,relations,mapGo,xy,dateLabel,toast,render,meInfo,activityTag,when,tabNav,pageTab,reportHTML:T.reportHTML});
-const TV = installTools({S,V,A,$,esc,N,settings,me,meInfo,tz,when,cd,xy,mapGo,unitArt,openDefense,opForm,canCreate,render});
+const TV = installTools({S,V,A,$,esc,N,settings,me,meInfo,tz,when,cd,xy,mapGo,unitArt,openDefense,opForm,canCreate,render,list,booked,sendBtn});
 const ART = installArtefacts({S,A,CHG,esc,N,list,doc,add,patch,write,remove,canCreate,canEdit,members,mname,settings,relations,mapGo,xy,openForm,fld,opt,toast,opForm,game,avatar,render});
 const dashboard = {S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,write,add,patch,remove,canCreate,canEdit,settings,relations,mapGo,xy,when,tz,
   openForm,fld,opt,confirmBox,toast,render,meInfo,members,mname,activityTag,game,copyText,role,me,cd,CO,helpValue,openDefense,openOps};

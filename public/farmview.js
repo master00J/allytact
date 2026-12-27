@@ -305,6 +305,7 @@ export function installFarms(x) {
       <div class="head"><h1>${t('nav.farms')}</h1>${enabled() ? `${button('find', tr('find'), '', 'quiet')}
         <button type="button" class="btn ${lists.length ? '' : 'primary'}" data-act="farm-new">${icon('plus')}${tr('new')}</button>
         ${lists.length ? button('append', tr('append'), attrs, 'primary') + x.exportsButton() : ''}` : ''}<p>${tr('lead')}</p></div>
+      <p class="small"><a href="#rekenhulp/oasis">${t('oasis.farmLink')}</a></p>
       ${!enabled() ? `<p class="note">${tr('private')}</p>` : !lists.length ?
         `<div class="panel stack-sm"><h2>${tr('start')}</h2>${sample()}<p class="muted small">${tr('syntax')}</p></div>` :
         `<div class="row" style="align-items:end">
