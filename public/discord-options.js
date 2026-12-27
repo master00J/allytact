@@ -33,8 +33,9 @@ export const groupOf = k => Object.keys(LAYOUT).find(g => LAYOUT[g].includes(k))
 // Rechten in de uitnodiging: kanalen bekijken, berichten versturen, links insluiten en kanalen beheren.
 // Het laatste recht gebruikt de bot alleen om op verzoek van de leider kanalen aan te maken.
 export const BOT_PERMISSIONS = '19472';
-// Online komen daar bijnamen beheren en rollen beheren bij: gekoppelde leden krijgen hun Travian-naam en een rol voor hun volk.
-export const CLOUD_PERMISSIONS = '402672656';
+// Online komen daar bijnamen beheren, rollen beheren en leden verwijderen bij: gekoppelde leden krijgen hun Travian-naam en een
+// rol voor hun volk, en wie de alliantie verlaat, gaat van de server als de leider dat aanzette.
+export const CLOUD_PERMISSIONS = '402672658';
 // Rollen die de bot op verzoek aanmaakt. Zonder extra rechten kan hij ze veilig uitdelen: member aan gekoppelde leden, lead
 // aan de leiding uit Allytact. Defense en offense kiest een lid zelf, om vermeld te worden.
 export const RANKS = {

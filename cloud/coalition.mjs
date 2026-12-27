@@ -5,7 +5,7 @@
 import { requireThat, newId, validId } from '../domain.mjs';
 import { JOB_AREAS, LEADS } from '../public/policy.js';
 
-export const LIMITS = { alliances: 8, perAlliance: 5, chat: 300, alerts: 60, pledges: 100, log: 60, inviteHours: 24, text: 1600, marks: 200, jobs: 60 };
+export const LIMITS = { alliances: 8, perAlliance: 5, chat: 300, alerts: 60, pledges: 100, log: 60, inviteDays: 7, invites: 8, text: 1600, marks: 200, jobs: 60 };
 // Wie de coalitie beheert, en wie een eigen oproep of operatie mag delen.
 export const MANAGE = ['leider', 'diplomaat'];
 export const SHARE = { defense: ['leider', 'verdedigingsleider'], op: ['leider', 'aanvalsleider'] };
@@ -28,9 +28,22 @@ const coord = v => int(v, -200, 200);
 const date = v => int(v, 1, 8640000000000000);
 const permit = (ok, message = 'Je rol mag dit niet wijzigen.') => requireThat(ok, message, 403);
 
-export function inviteCode() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+// De uitnodigingslink /c/CODE: het ID van de coalitie zonder streepjes, daarna een geheime sleutel. Elke link is voor één
+// alliantie. Zo kan de hoofdalliantie meerdere partners tegelijk uitnodigen. state.invites: sleutel → { until, by? }.
+const inviteKey = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+export const INVALID = 'De uitnodiging is ongeldig of verlopen.';
+const linkCode = (id, key) => String(id).replaceAll('-', '') + key;
+// Leest een hele link of alleen de code.
+export function splitCode(text) {
+  const [, id, key] = /(?:^|\/)([0-9a-f]{32})([0-9a-f]{24})\/?$/.exec(String(text || '').trim().toLowerCase()) || [];
+  return id ? { id: id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5'), key } : null;
 }
+// Een gebruikte link blijft tot het einde geldig als wegwijzer voor de leden van die alliantie (by).
+export function inviteOf(c, key, now = Date.now()) {
+  const r = c && Object.hasOwn(c.state.invites || {}, key) ? c.state.invites[key] : null;
+  return r && r.until > now ? r : null;
+}
+const openInvites = (s, now) => Object.entries(s.invites || {}).filter(([, r]) => !r.by && r.until > now);
 
 // Wie handelt er: het lid binnen zijn eigen alliantie, met rol en spelwereld.
 export function viewer(team, me) {
@@ -128,19 +141,19 @@ export function createCoalition(v, name, now = Date.now()) {
   permit(v.manage, 'Alleen de leider of diplomaat beheert coalities.');
   const state = { name: cleanName(name), host: v.team, members: { [v.team]: info(v, now) }, docs: { messages: {}, alerts: {}, pledges: {}, marks: {} }, log: [] };
   note(state, v, 'created', state.name, now);
-  return { world: v.world, alliances: [v.team], state, refs: refsOf(state), invite_code: null, invite_until: null };
+  return { world: v.world, alliances: [v.team], state, refs: refsOf(state) };
 }
 
-export function joinCoalition(c, v, now = Date.now()) {
+export function joinCoalition(c, v, key, now = Date.now()) {
   permit(v.manage, 'Alleen de leider of diplomaat beheert coalities.');
   requireThat(c.world === v.world, 'Deze coalitie speelt op een andere spelwereld.', 409);
   requireThat(!c.alliances.includes(v.team), 'Je alliantie zit al in deze coalitie.', 409);
+  const invite = inviteOf(c, key, now);
+  requireThat(invite && !invite.by, INVALID);
   requireThat(c.alliances.length < LIMITS.alliances, 'Deze coalitie is vol.', 409);
   c.alliances = [...c.alliances, v.team];
   c.state.members[v.team] = info(v, now);
-  // Een code werkt één keer. De hoofdalliantie maakt voor elke partner een nieuwe.
-  c.invite_code = null;
-  c.invite_until = null;
+  invite.by = v.team;
   note(c.state, v, 'joined', v.tag || v.name, now);
 }
 
@@ -202,13 +215,16 @@ export function act(c, v, body, now = Date.now()) {
   if (action === 'invite') {
     permit(host, 'Alleen de hoofdalliantie nodigt nieuwe partners uit.');
     requireThat(c.alliances.length < LIMITS.alliances, 'Deze coalitie is vol.', 409);
-    c.invite_code = inviteCode();
-    c.invite_until = new Date(now + LIMITS.inviteHours * 3600000).toISOString();
-    return { code: c.invite_code, until: c.invite_until };
+    s.invites ||= {};
+    for (const [k, r] of Object.entries(s.invites)) if (r.until <= now) delete s.invites[k];
+    requireThat(openInvites(s, now).length < LIMITS.invites, 'Er staan al acht uitnodigingen open. Trek er eerst een in.', 409);
+    const key = inviteKey(), until = now + LIMITS.inviteDays * DAY;
+    s.invites[key] = { until };
+    return { key, code: linkCode(c.id, key), until };
   }
   if (action === 'uninvite') {
     permit(host, 'Alleen de hoofdalliantie nodigt nieuwe partners uit.');
-    c.invite_code = null; c.invite_until = null;
+    if (validId(id) && inviteOf(c, id, now) && !s.invites[id].by) delete s.invites[id];
     return {};
   }
   if (action === 'rename') {
@@ -406,6 +422,6 @@ export function viewFor(c, v, now = Date.now()) {
     marks: rows('marks'),
     jobs: rows('jobs').sort((a, b) => JOB_AREAS.indexOf(a.area) - JOB_AREAS.indexOf(b.area) || a.at - b.at),
     log: v.lead ? s.log : [],
-    invite: host && c.invite_code && Date.parse(c.invite_until) > now ? { code: c.invite_code, until: c.invite_until } : null
+    invites: host ? openInvites(s, now).map(([key, r]) => ({ key, code: linkCode(c.id, key), until: r.until })).sort((a, b) => a.until - b.until) : []
   };
 }

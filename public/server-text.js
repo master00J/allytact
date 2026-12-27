@@ -84,6 +84,8 @@ export const SERVER_TEXT = [
   ['Controleer je dorpen.', 'Check your villages.', 'Prüfe deine Dörfer.', 'Controlla i tuoi villaggi.', 'Revisa tus aldeas.'],
   ['Dit dorp staat er twee keer in.', 'This village is listed twice.', 'Dieses Dorf steht doppelt in der Liste.', 'Questo villaggio compare due volte.', 'Esta aldea aparece dos veces.'],
   ['Ongeldige wereldsnelheid of tijdzone.', 'Invalid world speed or time zone.', 'Ungültige Weltgeschwindigkeit oder Zeitzone.', 'Velocità del mondo o fuso orario non validi.', 'Velocidad del mundo o zona horaria no válidas.'],
+  ['Er staan al acht uitnodigingen open. Trek er eerst een in.', 'Eight invitations are already open. Revoke one first.', 'Es sind schon acht Einladungen offen. Ziehe zuerst eine zurück.', 'Ci sono già otto inviti aperti. Revocane prima uno.', 'Ya hay ocho invitaciones abiertas. Revoca una primero.'],
+  ['Kies hoogstens tien vleugels van de dagkaart.', 'Choose at most ten wings from the daily map.', 'Wähle höchstens zehn Wings von der Tageskarte.', 'Scegli al massimo dieci ali dalla mappa del giorno.', 'Elige como máximo diez alas del mapa del día.'],
   ['Kies eerst je alliantie op de kaart.', 'Choose your alliance on the map first.', 'Wähle zuerst deine Allianz auf der Karte.', 'Scegli prima la tua alleanza sulla mappa.', 'Elige primero tu alianza en el mapa.'],
   ['Ongeldige checklist.', 'Invalid checklist.', 'Ungültige Checkliste.', 'Checklist non valida.', 'Lista de control no válida.'],
   ['Vul een positieve streefwaarde in.', 'Enter a positive target.', 'Gib einen positiven Zielwert ein.', 'Inserisci un obiettivo positivo.', 'Escribe un objetivo positivo.'],

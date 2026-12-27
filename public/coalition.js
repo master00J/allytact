@@ -11,7 +11,7 @@ const SHARE = { defense: ['leider', 'verdedigingsleider'], op: ['leider', 'aanva
 
 export function installCoalition(x) {
   const { S, V, A, CHG, $, esc, icon, N, avatar, api, store, toast, render, rerender, openForm, fld, opt, confirmBox, copyText,
-    when, cd, xy, mapGo, game, sendBtn, tz, role, me, isLead, dateLabel, ago, list, helpForm, joinForm, partTimes, helpValue, replyTag, enabled } = x;
+    when, cd, xy, mapGo, game, sendBtn, tz, role, me, isLead, dateLabel, ago, list, helpForm, joinForm, partTimes, helpValue, replyTag, enabled, demo } = x;
   const KINDS = labeled('kind'), NEEDS = labeled('need'), WAVES = labeled('wave');
   const K = S.coal = { ids: [], byId: {}, loaded: false, canManage: false, team: null, max: 5, sel: store.get('coalition') || '', channel: 'all', drafts: {} };
   const all = () => K.ids.map(id => K.byId[id]).filter(Boolean);
@@ -261,8 +261,8 @@ export function installCoalition(x) {
         <label class="coal-access">${t('coal.access')} <select data-chg="coal-access" data-c="${c.id}">${opt('all', t('coal.accessAll'), mineRow.access)}${opt('leads', t('coal.accessLeads'), mineRow.access)}</select></label>
         ${c.isHost ? btn('coal-invite', icon('plus') + t('coal.invite'), 'small primary', `data-c="${c.id}"`) + btn('coal-rename', t('coal.rename'), 'small', `data-c="${c.id}"`) : ''}
         ${btn('coal-leave', t('coal.leave'), 'small quiet', `data-c="${c.id}"`)}</div>` : '';
-    const invite = c.invite ? `<div class="coal-invite"><div><small>${t('coal.code')}</small><code>${esc(c.invite.code)}</code><small>${t('coal.codeUntil', { when: esc(when(Date.parse(c.invite.until))) })}</small></div>
-      <div class="row">${btn('coal-copy', icon('kopie') + t('action.copy'), 'small', `data-c="${c.id}"`)}${btn('coal-uninvite', t('coal.revoke'), 'small quiet', `data-c="${c.id}"`)}</div><p class="muted small">${t('coal.codeHint')}</p></div>` : '';
+    const invite = c.invites?.length ? `<div class="coal-invite"><b>${t('coal.openInvites')}</b>${c.invites.map(r => `<div class="coal-link"><span>${t('coal.codeUntil', { when: esc(until(r)) })}</span>
+      <div class="row">${btn('coal-copy', icon('kopie') + t('coal.show'), 'small', `data-c="${c.id}" data-id="${esc(r.key)}"`)}${btn('coal-uninvite', t('coal.revoke'), 'small quiet', `data-c="${c.id}" data-id="${esc(r.key)}"`)}</div></div>`).join('')}<p class="muted small">${t('coal.codeHint')}</p></div>` : '';
     return `<div class="panel coal-top"><div class="coal-name"><span class="eyebrow">${t('nav.coalition')}</span><h2>${esc(c.name)}</h2>
       <p class="muted small">${tn(c.members.length, 'coal.allyOne', 'coal.allyMany')} · ${esc(c.world || '')}</p></div>
       <div class="coal-allies">${chips}</div>${manage}${invite}</div>`;
@@ -330,7 +330,7 @@ export function installCoalition(x) {
   });
   A['coal-code'] = () => openForm({
     title: t('coal.enterCode'), submit: t('coal.joinBtn'),
-    body: fld('f-code', t('coal.code'), `<input id="f-code" name="code" required maxlength="40" autocomplete="off" spellcheck="false" placeholder="A1B2C3…">`, t('coal.joinHint')),
+    body: fld('f-code', t('coal.code'), `<input id="f-code" name="code" required maxlength="200" autocomplete="off" spellcheck="false" placeholder="${esc(location.origin)}/c/…">`, t('coal.joinHint')),
     async onSubmit(fd) {
       const r = await post({ action: 'join', code: fd.code });
       K.sel = r.coalition.id; store.set('coalition', K.sel);
@@ -338,12 +338,23 @@ export function installCoalition(x) {
       toast(t('coal.joined', { name: r.coalition.name }));
     }
   });
+  // Een week vooruit zijn seconden ruis.
+  const until = r => when(r.until).replace(/:\d\d$/, '');
+  // De link met een kant-en-klaar bericht. Rechte haken horen bij de opmaak van Travian; in een naam zouden ze de link breken.
+  function inviteBox(c, r) {
+    const plain = s => String(s || '').replace(/[[\]]/g, ''), us = c.members.find(m => m.id === c.me) || {}, url = location.origin + '/c/' + r.code;
+    openForm({ title: t('coal.invite'), submit: '', body: `<div class="invite"><p>${t('coal.linkP')}</p>${demo ? `<p class="note small">${t('coal.linkDemo')}</p>` : ''}
+      ${fld('inv-link', t('coal.code'), `<input id="inv-link" readonly value="${esc(url)}">`, t('coal.codeUntil', { when: esc(until(r)) }))}
+      <div class="row">${btn('invite-link', icon('kopie') + t('invite.copyLink'), 'small')}</div>
+      ${fld('inv-text', t('invite.message'), `<textarea id="inv-text" rows="9">${esc(t('coal.linkText', { host: plain(us.name || us.tag), name: plain(c.name), url, when: until(r) }))}</textarea>`, t('coal.linkTip'))}
+      <div class="row">${btn('invite-text', icon('kopie') + t('invite.copyText'), 'primary')}</div></div>` });
+  }
   A['coal-invite'] = async el => {
     const r = await post({ id: el.dataset.c, action: 'invite' });
-    copyText(r.code, t('coal.codeCopied'), t('coal.code'));
+    inviteBox(K.byId[el.dataset.c], r);
   };
-  A['coal-copy'] = el => { const c = find(el); if (c?.invite) copyText(c.invite.code, t('coal.codeCopied'), t('coal.code')); };
-  A['coal-uninvite'] = el => post({ id: el.dataset.c, action: 'uninvite' });
+  A['coal-copy'] = el => { const c = find(el), r = c?.invites?.find(r => r.key === el.dataset.id); if (r) inviteBox(c, r); };
+  A['coal-uninvite'] = el => post({ id: el.dataset.c, action: 'uninvite', target: el.dataset.id });
   A['coal-rename'] = el => {
     const c = find(el);
     openForm({ title: t('coal.rename'), body: fld('f-name', t('coal.name'), `<input id="f-name" name="name" required minlength="2" maxlength="40" value="${esc(c.name)}">`),

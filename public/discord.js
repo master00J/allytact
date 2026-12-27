@@ -99,10 +99,15 @@ export function installDiscord({S,V,A,$,esc,icon,api,me,role,members,mname,list,
   function names() {
     const s=state,on=s.nicks || s.tribes,lacks=s.nicks && !s.canNick || s.tribes && !s.canRoles;
     const why=k=>s.stuck.filter(x=>x.why===k).map(x=>mname(x.memberId)).join(', ');
+    // Vertrokken leden: het recht om ze te verwijderen, en wie er nog op de server staat.
+    const kicks=k=>(s.kicks || []).filter(x=>x.why===k).map(x=>x.name).join(', ');
     return `<div class="panel" id="dc-names">${section(t('dc.names.h'),on && !lacks?`<span class="tag ally">${t('dc.names.tag')}</span>`:'')}
       <div class="stack-sm"><p class="muted small">${on?t('dc.names.on'):t('dc.names.off')}</p>
       ${on && lacks?`<p class="note small">${t('dc.names.right')}</p>${s.invite?`<div class="row"><a class="btn primary" href="${esc(s.invite)}" target="_blank" rel="noopener noreferrer">${t('dc.names.allow')}</a></div>`:''}`:''}
       ${['owner','above','gone','full'].filter(k=>why(k)).map(k=>`<p class="note small">${t('dc.names.'+k,{names:`<b>${esc(why(k))}</b>`})}</p>`).join('')}
+      <p class="muted small">${t(s.kickLeft?'dc.kick.on':'dc.kick.off')}</p>
+      ${s.kickLeft && !s.canKick?`<p class="note small">${t('dc.kick.right')}</p>${s.invite && !(on && lacks)?`<div class="row"><a class="btn primary" href="${esc(s.invite)}" target="_blank" rel="noopener noreferrer">${t('dc.names.allow')}</a></div>`:''}`:''}
+      ${[['','dc.kick.wait'],['right','dc.kick.wait'],['owner','dc.kick.owner'],['above','dc.names.above'],['mfa','dc.kick.mfa']].filter(([k])=>kicks(k)).map(([k,text])=>`<p class="note small">${t(text,{names:`<b>${esc(kicks(k))}</b>`})}</p>`).join('')}
       ${Object.entries(s.ranks || {}).map(([k,r])=>`<div class="report-row"><span><b>${esc(r.name)}</b><small>${t(r.extra?'dc.ranks.extra':'dc.rank.'+k+'.p')}</small></span></div>`).join('')}
       ${s.online && s.canRoles && !s.making?`<div class="row">${button('dc-ranks',t('dc.ranks.make'),'small')}</div>`:''}</div></div>`;
   }

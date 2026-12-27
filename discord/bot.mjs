@@ -2,7 +2,7 @@
 // de werkruimtes in Supabase, beantwoordt commando's en knoppen en verstuurt de meldingen.
 // Start met bot.js. Draai er maar één tegelijk, anders kunnen meldingen dubbel aankomen.
 import { randomBytes } from 'node:crypto';
-import { log,requireThat } from '../domain.mjs';
+import { log,markLeavers,requireThat } from '../domain.mjs';
 import { hasAccess } from '../cloud/db.mjs';
 import { hash,tidy,enqueue } from '../cloud/discord.mjs';
 import { ROOMS as KINDS,OPTIONAL,RANKS,BOT_LANGUAGES,CLOUD_PERMISSIONS,botInvite } from '../public/discord-options.js';
@@ -405,7 +405,7 @@ export function createBot({store,token,site='https://www.allytact.com',translate
   function dressLater(g,world,inv) {
     const {state}=g.team,c=state.discord;
     if (g.dressing || g.dressAt>now()) return;
-    for (const [uid,r] of g.refused) if (r.until<=now() || !c.links?.[uid]) g.refused.delete(uid);
+    for (const [uid,r] of g.refused) if (r.until<=now() || !c.links?.[uid] && !c.kicks?.[uid]) g.refused.delete(uid);
     const jobs=peoplePlan(state,world,c,g.receipts,inv).filter(j=>!g.refused.has(j.uid)).slice(0,10);
     const lang=c.lang || 'nl',old=c.tribes!==false && inv.canRoles?Object.keys(g.receipts).filter(k=>k.startsWith('tribe:') && g.receipts[k].own && g.receipts[k].lang!==lang):[];
     if (!jobs.length && !old.length) return;
@@ -427,7 +427,7 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     }
     // Een weigering geldt voor dit lid en blokkeert de anderen niet; een storing stopt de ronde en komt later terug.
     const no=e=>[10007,10011,10013,30005,50013].includes(e?.code) || e?.status>=400 && e.status<500 && ![401,429].includes(e.status);
-    const WHY={50013:'above',30005:'full',10007:'gone',10013:'gone'};
+    const WHY={50013:'above',30005:'full',10007:'gone',10013:'gone',60003:'mfa'};
     async function attempt(uid,fn) {
       try { await fn();return true; }
       catch(e) {
@@ -443,8 +443,21 @@ export function createBot({store,token,site='https://www.allytact.com',translate
         try { await api.role(g.guildId,{...tribeRole(lang,tribe),id:had.id,own:true,renameOnly:true}); } catch(e) { if (!no(e)) throw e; }
         had.lang=lang;
       }
-      for (const {uid,nick,tribe,give=[],take=[],leave,roles:last} of jobs) {
+      for (const {uid,nick,tribe,give=[],take=[],leave,kick,roles:last} of jobs) {
         if (stopped) return;
+        if (kick) {
+          // Intussen kan de leider dit lid weer hebben toegelaten.
+          if (!g.team?.state.discord?.kicks?.[uid] || !await attempt(uid,()=>api.kick(g.guildId,uid,say(lang,'left.why')))) continue;
+          await mutate(g,state=>{
+            const k=state.discord?.kicks?.[uid];
+            if (!k) return {};
+            delete state.discord.kicks[uid];
+            log(state,'Discord','members','van de Discord-server verwijderd',k.name);
+            state.rev++;
+            return {dirty:true};
+          });
+          continue;
+        }
         if (leave) {
           for (const id of last) await attempt(uid,()=>api.give(g.guildId,uid,id,false));
           delete g.receipts[who(uid)];
@@ -477,11 +490,19 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     if (!api?.ready() || !usable(g.team)) return;
     const inv=api.inventory(g.guildId);
     if (!inv) return;
-    if (tidy(g.team.state,now(),true)) await mutate(g,state=>({dirty:tidy(state,now())}));
+    // De bot vergelijkt de leden zelf ook met de laatste dagkaart, zodat een vertrek telt zonder dat iemand het dashboard opent.
+    const map=await mapFor(g.team),left=({state,owner_id},dry)=>{
+      const id=state.auth[owner_id]?.memberId,me=state.docs.members?.[id]?.data;
+      return !!me && markLeavers(state,map,{...me,id},id,dry,now());
+    };
+    if (left(g.team,true)) await mutate(g,(state,team)=>({dirty:left(team,false)}));
+    if (g.team && tidy(g.team.state,now(),true)) await mutate(g,state=>({dirty:tidy(state,now())}));
     if (g.team?.state.discord?.outbox?.length) await outbox(g,inv);
     const team=g.team,c=team?.state.discord;
     if (!usable(team)) return;
     const partners=(await partnersFor(team)).calls,world=await mapFor(team),v=viewFor(team,world);
+    // De bot kan iemand al verwijderd hebben voordat het bericht daarover vertrekt.
+    const kicks=Object.fromEntries(Object.entries(c.kicks || {}).filter(([uid])=>uid!==inv.owner));
     dressLater(g,world,inv);
     // Verlopen bewijzen en kaarten in een kanaal dat niet meer voor dit onderwerp gekozen is.
     let stale=false;
@@ -492,7 +513,7 @@ export function createBot({store,token,site='https://www.allytact.com',translate
     let count=0;
     const pending=new Set();
     const reach=new Set([...inv.channels,...(inv.voice || [])].map(ch=>ch.id));
-    for (const job of deliveries(v,{...c,receipts:g.receipts,partners,reach})) {
+    for (const job of deliveries(v,{...c,kicks,canKick:inv.canKick,receipts:g.receipts,partners,reach})) {
       pending.add(job.key);
       if (g.failed.get(job.key)?.until>now()) continue;
       if (++count>12) break;

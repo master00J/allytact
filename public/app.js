@@ -8,6 +8,7 @@ import { installWorld } from './worldview.js';
 import { installTools } from './toolsview.js';
 import { installArtefacts } from './artefacts.js';
 import { installSitters } from './sitters.js';
+import { installLeave } from './leave.js';
 import { installSettle } from './settle.js';
 import { installDuals } from './duals.js';
 import { installPlans } from './plans.js';
@@ -332,8 +333,8 @@ async function loadWorld(refresh) {
     S.worldError = warn;
     S.idx = indexWorld(w);
     fillDatalists();
-    // De server koppelt leden met precies dezelfde naam in de alliantie; haal dat meteen op.
-    if (CLOUD && !DEMO && me().approved && !me().uid) sync();
+    // De server koppelt leden met precies dezelfde naam in de alliantie en ziet wie vertrok; haal dat meteen op.
+    if (CLOUD && !DEMO && me().approved && (!me().uid || isLead())) sync();
     if (refresh) toast(warn || t('toast.worldLoaded'), warn ? 'err' : '');
   } catch (e) {
     S.worldError = await serverText(e.message);
@@ -408,7 +409,9 @@ function openOps() {
 }
 function openReqs() { return list('resreq').filter(r => r.status !== 'klaar').sort((a, b) => (a.deadline || 9e15) - (b.deadline || 9e15)); }
 function myTasks() { return list('tasks').filter(task => !T.completed(task,S.me) && (task.assignee === S.me || task.assignee === 'iedereen')); }
-function pending() { return list('members').filter(m => !m.approved); }
+// Wie de alliantie verliet, staat apart bij de vertrokken leden (leave.js) en geldt niet als nieuwe aanmelding.
+function pending() { return list('members').filter(m => !m.approved && !m.left); }
+const toAdmit = () => role() === 'leider' ? pending().length + LEAVE.waiting() : 0;
 
 function partTimes(op, p) {
   const sec = C.estimateTrip(C.dist({ x: p.fx, y: p.fy }, { x: op.tx, y: op.ty }),p,settings().worldSpeed || 1);
@@ -419,7 +422,7 @@ function badges() {
   return {
     verdediging: openDefense().length,
     aanvallen: strikes(openOps()).length,
-    leden: (role() === 'leider' ? pending().length : 0) + SIT.open().length,
+    leden: toAdmit() + SIT.open().length,
     discord:role()==='leider'?S.discordPending || 0:0,
     grondstoffen: openReqs().length,
     prikbord: myTasks().length + T.unread().length, overleg: T.newMessages(),
@@ -441,7 +444,7 @@ const VIEW_KEYS = [
 const PAGE_TABS = {
   aanvallen: () => [['operaties', t('tab.ops'), strikes(openOps()).length], ['groepsplannen', t('nav.plans')], ['inlichtingen', t('intel.title')], ['vijanden', t('foe.title')], ['doelwitten', t('tab.targets')], ...(ART.shown() ? [['artefacten', t('art.title')]] : [])],
   eindspel: () => EG.tabs(),
-  leden: () => [['lijst', t('tab.roster'), role() === 'leider' ? pending().length : 0], ['sitters', t('sit.title'), SIT.open().length], ['nachtwacht', t('eg.watch'), EG.freeShifts()], ['deelname', t('tab.part')], ['werving', t('mem.recruit')]],
+  leden: () => [['lijst', t('tab.roster'), toAdmit()], ['sitters', t('sit.title'), SIT.open().length], ['nachtwacht', t('eg.watch'), EG.freeShifts()], ['deelname', t('tab.part')], ['werving', t('mem.recruit')]],
   kaart: () => [['kaart', t('nav.map')], ['dorpen', t('nv.title'), SET.live().filter(r => r.state === 'free').length]],
   wereld: () => WV.tabs(),
   rekenhulp: () => TV.tabs()
@@ -622,6 +625,7 @@ function feedItems() {
   if (mineStale.length && me().status === 'actief') out.push({ ic: 'troepen', href: '#troepen', t: null, title: t('feed.updateTroops'), sub: mineStale.length === 1 ? t('feed.staleOne', { name: mineStale[0].vName || t('feed.oneVillage') }) : t('feed.staleMany', { n: mineStale.length }), small: t('nav.troops') });
   for (const task of myTasks()) out.push({ ic: 'taak', href: '#prikbord', t: null, title: task.title, sub: task.assignee === 'iedereen' ? t('task.everyone') : t('task.yours'), small: task.due ? t('form.before') + dateLabel(task.due) : '' });
   if (role() === 'leider' && pending().length) out.push({ ic: 'leden', href: '#leden', t: null, title: tn(pending().length, 'feed.waitOne', 'feed.waitMany'), sub: t('feed.seeMembers'), small: '' });
+  out.push(...LEAVE.feed());
   out.push(...CO.feed());
   out.push(...WV.feed());
   out.push(...PLANS.feed());
@@ -1632,6 +1636,7 @@ function rosterHTML() {
   const missing = inGame ? [...inGame.players].filter(uid => !list('members').some(m => Number(m.uid) === uid)).map(uid => S.idx.byUid.get(uid)) : [];
   return `${LINK.card()}${START.team()}${T.memberTools()}
     ${waiting.length ? `<div class="panel" style="margin-bottom:18px"><h3>${t('mem.waitAdmit')}</h3>${waiting.map(m => `<div class="task"><span>${avatar(m.name)}</span><span><b>${esc(m.name)}</b><small>${asks(m)}</small></span><span class="row"><button class="btn primary small" type="button" data-act="approve" data-id="${m.id}">${t('action.admit')}</button><button class="btn small quiet" type="button" data-act="reject" data-id="${m.id}">${t('action.refuse')}</button></span></div>`).join('')}</div>` : ''}
+    ${LEAVE.panel()}
     <div class="panel"><div class="tbl"><table class="stack"><thead><tr><th>${t('mem.csvPlayer')}</th><th>${t('form.role')}</th><th>${t('form.tribe')}</th><th class="r">${t('mem.csvVillages')}</th><th class="r">${t('form.pop')}</th><th>${t('mem.inGame')}</th><th>${t('form.inTool')}</th><th>${t('form.status')}</th></tr></thead>
     <tbody>${ms.map(m => `<tr class="click${m.id === S.me ? ' mine' : ''}" data-act="member" data-id="${m.id}" tabindex="0"><td><div class="who">${avatar(m.name)}<span>${esc(m.name)}${m.managed ? `<br><span class="tag dim">${t('common.managed')}</span>` : m.uid ? '' : `<br>${LINK.cell(m)}`}</span></div></td>
       <td><span class="tag ${m.role === 'leider' ? 'role-leider' : ''}">${esc(roleLabel(m.role) || t('roles.lid'))}</span></td><td>${tribeBadge(m.tribe)}</td>
@@ -1941,10 +1946,10 @@ async function renderGate() {
 }
 
 function renderWaiting() {
-  const m = me();
-  $('#main').innerHTML = `<section class="band gate"><div class="gate-in"><h1>${t('gate.waitingH')}</h1>
-    <p class="lead">${t('gate.waitingP', { name: esc(m.name) })}</p>
-    <div class="panel"><p>${t('gate.waitingTip')}</p><div class="row" style="margin-top:12px"><button class="btn" type="button" data-act="logout">${t('dash.logout')}</button></div></div></div></section>`;
+  const m = me(), [head, text, tip] = m.left ? ['left.youH', 'left.youP', 'left.youTip'] : ['gate.waitingH', 'gate.waitingP', 'gate.waitingTip'];
+  $('#main').innerHTML = `<section class="band gate"><div class="gate-in"><h1>${t(head)}</h1>
+    <p class="lead">${t(text, { name: esc(m.name) })}</p>
+    <div class="panel"><p>${t(tip)}</p><div class="row" style="margin-top:12px"><button class="btn" type="button" data-act="logout">${t('dash.logout')}</button></div></div></div></section>`;
 }
 
 function playerByName(n) { return S.idx ? S.idx.byName.get(String(n || '').trim().toLowerCase()) : null; }
@@ -2838,7 +2843,7 @@ window.addEventListener('hashchange', route);
 const T = installTeam({S,V,A,CHG,$,$$,store,api,esc,icon,N,avatar,list,doc,role,me,isLead,canEdit,canCreate,settings,members,meInfo,mname,tz,cd,when,xy,todayStr,dateLabel,ago,unitName,troopText,
   firstRows,add,write,patch,remove,openForm,fld,opt,toast,render,rerender,feedItems,openDefense,openOps,openReqs,partTimes,myTasks,pending,goalsHTML,stepsHTML,mapBox,villageSelect,pickVillage,annForm,taskForm,copyText,helpFor,targetLabel,booked});
 const CO = installCoalition({S,V,A,CHG,$,esc,icon,N,avatar,api,store,toast,render,rerender,openForm,fld,opt,confirmBox,copyText,
-  when,cd,xy,mapGo,game,sendBtn,tz,role,me,isLead,dateLabel,ago,list,helpForm,joinForm,partTimes,helpValue,replyTag,enabled:!!CLOUD});
+  when,cd,xy,mapGo,game,sendBtn,tz,role,me,isLead,dateLabel,ago,list,helpForm,joinForm,partTimes,helpValue,replyTag,enabled:!!CLOUD,demo:DEMO});
 const WV = installWorld({S,V,A,CHG,$,esc,icon,N,list,add,remove,canCreate,canEdit,settings,relations,mapGo,xy,dateLabel,toast,render,meInfo,activityTag,when,tabNav,pageTab,reportHTML:T.reportHTML});
 const TV = installTools({S,V,A,$,esc,N,settings,me,meInfo,tz,when,cd,xy,mapGo,unitArt,openDefense,opForm,canCreate,render,list,booked,sendBtn});
 const ART = installArtefacts({S,A,CHG,esc,N,list,doc,add,patch,write,remove,canCreate,canEdit,members,mname,settings,relations,mapGo,xy,openForm,fld,opt,toast,opForm,game,avatar,render});
@@ -2861,6 +2866,7 @@ const LINK = installAccountLink(dashboard);
 T.link = LINK;
 const SIT = installSitters(dashboard);
 T.sitters = SIT;
+const LEAVE = installLeave({...dashboard,avatar,cloud:!!CLOUD,refresh:() => loadWorld(false).then(sync)});
 const SET = installSettle(dashboard);
 T.settle = SET;
 const PLAN = installPlanner({...dashboard,...T.kit,helpFor,targetLabel,troopText,unitName,booked});

@@ -5,7 +5,7 @@ import { createTeam, inviteInfo, joinTeam, listTeams, dashboard } from '../cloud
 import { billingReady, stripeClient, billing, webhook, checkCheckout } from '../cloud/billing.mjs';
 import { getWorld } from '../cloud/maps.mjs';
 import { discordApi } from '../cloud/discord.mjs';
-import { coalitionApi } from '../cloud/coalitions.mjs';
+import { coalitionApi, coalitionInvite, coalitionTeams } from '../cloud/coalitions.mjs';
 import { pushApi } from '../push/api.mjs';
 
 const gets = ['config','invite','teams','sync','world','joincode','discord','coalition','push'];
@@ -85,13 +85,18 @@ export function createApi({env=process.env,connect=database,payments=stripeClien
       // Stripe must receive the original bytes. Do not access req.body.
       return webhook(db,billingReady(env)?payments(env):null,env,await rawBody(req,1000000),req.headers['stripe-signature']);
     }
-    if (action==='invite') return inviteInfo(db,searchParams.get('code') || '');
+    // Uitnodigingslinks: /j/CODE voor een alliantie, /c/CODE voor een coalitie.
+    const partner = searchParams.get('coalition');
+    if (action==='invite') return partner ? coalitionInvite(db,partner) : inviteInfo(db,searchParams.get('code') || '');
     const bearer = /^Bearer (\S+)$/.exec(req.headers.authorization || '');
     requireThat(bearer,'Log opnieuw in.',401);
     const {data:{user},error} = await db.auth.getUser(bearer[1]);
     requireThat(!error && uuid(user?.id) && user.email_confirmed_at && !user.is_anonymous,'Log opnieuw in.',401);
     const body = req.method==='POST' ? await parseBody(req) : {};
-    if (action==='teams') return listTeams(db,user.id);
+    if (action==='teams') {
+      const teams = await listTeams(db,user.id), can = partner && await coalitionTeams(db,user.id,partner);
+      return can ? teams.map(t=>({...t,coalition:can[t.id]})) : teams;
+    }
     if (action==='create') return createTeam(db,user.id,body);
     if (action==='join') return joinTeam(db,user.id,body);
 

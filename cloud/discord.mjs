@@ -22,15 +22,23 @@ const DETAIL={
   online:'De bot is verbonden.'
 };
 
-// Ruim koppelingen van vertrokken leden, verlopen aanvragen en verlopen codes op.
+const KICK_DAYS=30;
+// Ruim koppelingen van vertrokken leden, verlopen aanvragen en verlopen codes op. Verliet iemand de alliantie (left, zie
+// markLeavers) en zette de leider dat aan, dan onthoudt kicks welk Discord-account de bot van de server verwijdert.
 // Met dry=true alleen nagaan of er iets op te ruimen valt.
 export function tidy(state,now,dry=false) {
   const c=state.discord;
   if (!c) return false;
   let dirty=false;
   const drop=(obj,key)=>{dirty=true;if (!dry) delete obj[key];};
-  const valid=id=>!!state.docs.members?.[id]?.data?.approved;
-  for (const [uid,l] of Object.entries(c.links || {})) if (!valid(l.memberId)) drop(c.links,uid);
+  const person=id=>state.docs.members?.[id]?.data,valid=id=>!!person(id)?.approved;
+  const kicks=!!state.docs.settings?.alliance?.data?.kickLeft;
+  for (const [uid,l] of Object.entries(c.links || {})) if (!valid(l.memberId)) {
+    if (kicks && !dry && person(l.memberId)?.left) (c.kicks ||= {})[uid]={memberId:l.memberId,name:person(l.memberId).name,at:now};
+    drop(c.links,uid);
+  }
+  // Weer toegelaten, opnieuw gekoppeld of niet meer gewenst: dan blijft diegene op de server.
+  for (const [uid,k] of Object.entries(c.kicks || {})) if (!kicks || c.links?.[uid] || valid(k.memberId) || k.at<now-KICK_DAYS*86400000) drop(c.kicks,uid);
   for (const [uid,r] of Object.entries(c.pending || {})) if (r.until<=now || c.links[uid]) drop(c.pending,uid);
   const codes=state.secret?.discordCodes || {},joins=state.secret?.discordJoin || {};
   for (const [k,r] of Object.entries(codes)) if (r.until<=now || !valid(r.memberId)) drop(codes,k);
@@ -69,6 +77,8 @@ function summary(state,me,c,row,env,now) {
   return {...base,guildName:inv.guildName || '',channels:inv.channels || [],roles:inv.roles || [],detail:DETAIL[name],
     botName:st.botName || '',appId:env.DISCORD_APP_ID,invite:botInvite(env.DISCORD_APP_ID,linked?row.guild_id:'',CLOUD_PERMISSIONS),
     nicks:c.nicks!==false,tribes:c.tribes!==false,canNick:!!inv.canNick,canRoles:!!inv.canRoles,stuck:stuck(c,inv,st,valid),
+    kickLeft:!!state.docs.settings?.alliance?.data?.kickLeft,canKick:!!inv.canKick,
+    kicks:Object.entries(c.kicks || {}).map(([uid,k])=>({name:k.name,why:uid===inv.owner?'owner':inv.canKick?st.names?.[uid] || '':'right'})),
     canCreate:!!inv.canCreate,making:making(c),canTranslate:!!st.translate,
     guildId:linked?row.guild_id:'',roleId:c.roleId,pingRole:c.pingRole,digest:c.digest,reminders:!!c.reminders,
     channelsByTopic:Object.fromEntries(Object.entries(c.routes || {}).map(([k,r])=>[k,r.channel])),

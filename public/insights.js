@@ -32,7 +32,7 @@ export function mapChanges(previous, current) {
 }
 
 // Alleen toevoegen of een bestaand toegelaten profiel koppelen op een exacte naam.
-// Geen automatische verwijdering, rolwijziging of goedkeuring van aanmeldingen.
+// Geen rolwijziging of goedkeuring van aanmeldingen. Wie vertrok, bepaalt leavers hieronder.
 export function rosterPlan(villages, aid, people) {
   if (!aid) return [];
   const lower = s => String(s || '').trim().toLowerCase();
@@ -66,6 +66,42 @@ export function nameLinks(villages, s, people) {
     plan.push({ uid, name, op: { op: 'merge', col: 'members', id: m.id, ifV: m._v, data: { uid } } });
   }
   return plan;
+}
+
+// Speler-ID → alliantie, één keer per dagkaart opgebouwd.
+const standings = new WeakMap();
+const standing = villages => {
+  if (!standings.has(villages)) standings.set(villages, new Map(villages.map(v => [v[5], { aid: v[7], tag: v[8] || '' }])));
+  return standings.get(villages);
+};
+// Wie stond op een eerdere dagkaart in de eigen alliantie of een vleugel, en staat er nu buiten? Alleen dat telt als
+// vertrokken. Wie al in een andere alliantie zat toen de leider hem toeliet, of nog moet worden uitgenodigd, valt er dus buiten,
+// net als wie helemaal van de kaart verdween. seen is wat er van de vorige keer bewaard is: { of, uids }.
+// hold: niets vanzelf doen. 'ally': de alliantie staat niet op de kaart, 'owner': de eigenaar is zelf weg, 'many': te veel leden
+// tegelijk. Dan klopt waarschijnlijk de gekozen alliantie niet meer.
+export function leavers(world, s, people, seen, owner) {
+  const at = standing(world.villages), ours = new Set([s.aid, ...(s.wings || [])]), of = [...ours].join();
+  const was = new Set(seen?.of === of ? seen.uids : []), tags = new Set();
+  let found = false;
+  for (const p of at.values()) if (ours.has(p.aid)) { found ||= p.aid === s.aid; tags.add(p.tag); }
+  // De eerste keer is er nog niets bewaard. Dan telt wie de afgelopen 30 dagen vertrok, als hij toen al lid was.
+  if (!seen) for (const [day, uid, from] of world.hist?.moves || []) {
+    const m = tags.has(from) && people.find(m => Number(m.uid) === uid);
+    if (m && day >= gameDay(m.admitted || m.joined || 0, s.tzOffset)) was.add(uid);
+  }
+  const uids = [], out = [], back = [];
+  let gone = false;
+  for (const m of people) {
+    const uid = Number(m.uid), p = uid ? at.get(uid) : null;
+    if (!uid || !m.approved) continue;
+    if (p && ours.has(p.aid)) { uids.push(uid); if (m.left) back.push(m.id); continue; }
+    if (!was.has(uid)) continue;
+    if (p && m.id !== owner) { if (!m.left) out.push({ id: m.id, uid, aid: p.aid || 0, tag: p.tag }); continue; }
+    uids.push(uid);
+    if (p) gone = true;
+  }
+  const many = out.length > Math.max(3, Math.floor((uids.length + out.length) * 0.2));
+  return { of, uids: uids.sort((a, b) => a - b), out, back, hold: !found ? 'ally' : gone ? 'owner' : many ? 'many' : '' };
 }
 
 // Doelwitten uit de openbare dagkaart (map.sql): dorpen buiten de eigen alliantie, bondgenoten en

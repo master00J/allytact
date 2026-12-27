@@ -21,8 +21,8 @@ function playersOf(world) {
 // Een rol die de bot aanmaakte en mag uitdelen: hij bestaat nog en geeft geen extra rechten. Anders zou iemand via Allytact
 // op de Discord-server meer kunnen dan de beheerders daar toestaan.
 export const rankRole=(c,inv,key)=>inv?.canRoles && inv.roles?.find(r=>r.id===c.ranks?.[key]?.id && !r.extra) || null;
-// Wat er nog moet gebeuren: [{uid, nick?, tribe?, give?, take?}] en {uid, leave:true} voor wie niet meer gekoppeld is.
-// give en take zijn rijen [soort, rol-ID].
+// Wat er nog moet gebeuren: [{uid, nick?, tribe?, give?, take?}], {uid, leave:true} voor wie niet meer gekoppeld is en
+// {uid, kick:true} voor wie de alliantie verliet en van de server mag (zie tidy). give en take zijn rijen [soort, rol-ID].
 export function peoplePlan(state,world,c,receipts,inv) {
   const nicks=c.nicks!==false && inv.canNick,tribes=c.tribes!==false && inv.canRoles,players=playersOf(world),jobs=[];
   const member=l=>{const m=state.docs.members?.[l?.memberId]?.data;return m?.approved?m:null;};
@@ -44,5 +44,7 @@ export function peoplePlan(state,world,c,receipts,inv) {
   if (inv.canRoles) for (const [k,r] of Object.entries(receipts)) {
     if (k.startsWith('who:') && !member(c.links?.[k.slice(4)])) jobs.push({uid:k.slice(4),leave:true,roles:[r.role,...Object.values(r.ranks || {})].filter(Boolean)});
   }
+  // Eerst de rollen weg: lukt verwijderen niet, dan ziet diegene de kanalen in elk geval niet meer.
+  if (inv.canKick) for (const uid of Object.keys(c.kicks || {})) if (uid!==inv.owner) jobs.push({uid,kick:true});
   return jobs;
 }

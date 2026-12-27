@@ -5,7 +5,7 @@ export { worldHost, parseMapSql } from './world.mjs';
 // Geen spelsessie, besturing of verzending naar Travian. Discord is apart en standaard uit.
 
 import { createDiscord } from './discord/service.mjs';
-import { applyOps, renewTasks, housekeep, log, newId, requireThat, validId } from './domain.mjs';
+import { applyOps, markLeavers, renewTasks, housekeep, log, newId, requireThat, validId } from './domain.mjs';
 import { LEADS, visible } from './public/policy.js';
 import { gameDay, mapChanges, rosterPlan } from './public/insights.js';
 import { seedDemo } from './demo.mjs';
@@ -171,9 +171,15 @@ function worldDay(ms = Date.now()) {
 
 function syncRoster() {
   const s = get('settings','alliance')?.data;
-  if (!s?.aid || !s.autoRoster || !world?.villages) return;
+  if (!s?.aid || !world?.villages) return;
   const leader = live('members').find(([,d]) => d.data.approved && d.data.role==='leider');
   if (!leader) return;
+  importRoster(s,leader);
+  try { if (markLeavers(db,world,{...leader[1].data,id:leader[0]})) persist(); }
+  catch (e) { console.warn('Vertrokken leden konden niet worden bijgewerkt:',e.message); }
+}
+function importRoster(s,leader) {
+  if (!s.autoRoster) return;
   const people = live('members').map(([id,d])=>({...d.data,id,_v:d.v}));
   const plan = rosterPlan(world.villages,s.aid,people).filter(row=>!db.skipRoster?.[row.uid]);
   if (!plan.length) return;

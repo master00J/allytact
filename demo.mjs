@@ -289,8 +289,8 @@ export function seedCoalition(state, world, lang = 'nl') {
   const nova = { id: 'demo-nova', world: 'demo', state: novaState };
   const as = (team, id) => viewer(team, { ...team.state.docs.members[id].data, id });
   const c = { id: 'demo-coalition', revision: 7, ...createCoalition(as(leg, 'lea'), T.name, now - 12 * day) };
-  act(c, as(leg, 'lea'), { action: 'invite' }, now - 9 * day - hour);
-  joinCoalition(c, as(nova, 'felix'), now - 9 * day);
+  const { key } = act(c, as(leg, 'lea'), { action: 'invite' }, now - 9 * day - hour);
+  joinCoalition(c, as(nova, 'felix'), key, now - 9 * day);
   act(c, as(leg, 'max'), { action: 'share', kind: 'op', ref: 'zon' }, now - 70 * min);
   act(c, as(nova, 'felix'), { action: 'post', channel: 'all', body: T.m1 }, now - 52 * min);
   act(c, as(nova, 'felix'), { action: 'share', kind: 'defense', ref: 'wall' }, now - 26 * min);

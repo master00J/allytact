@@ -26,7 +26,7 @@ export const RANK='ah:rol:',CHOICE=['defense','offense'];
 export const shareable=(topic,d)=>!!d && topic!=='report' && Object.hasOwn(TOPICS,topic)
   && (topic!=='tasks' || d.assignee==='iedereen') && (topic!=='goals' || d.metric==='donation')
   && (topic!=='ops' || !d.secret)
-  && (topic!=='members' || !d.approved && !d.managed && !d.admitted);
+  && (topic!=='members' || !d.approved && !d.managed && !d.admitted && !d.left);
 
 // Vaste kaarten: de uitleg in Start hier en de knop om een aanval te melden bij Verdediging.
 function fixedCards(v,c) {
@@ -128,6 +128,20 @@ export function* deliveries(base,c) {
     if (!shared && (a.status==='gesloten' || a.at<now-3600000)) continue;
     const payload=alarmCard(v,a),hash=signature(payload);
     if (!shared || old.hash!==hash) yield {key,channel:leaders,payload,hash,id:shared || undefined,expires:a.at+7*86400000};
+  }
+  // Wie de alliantie verliet, hoort de leiding één keer: bij de aanmeldingen, of anders in het kanaal van de leiding.
+  const desk=routes.members?.channel || leaders;
+  if (desk && c.reach?.has(desk)) {
+    const gone=new Map();
+    for (const m of v.list('members')) if (m.left?.at>now-2*86400000) gone.set(m.left.at,[...(gone.get(m.left.at) || []),m]);
+    for (const [at,list] of gone) {
+      const key='left:'+at,first=list[0],name=m=>clean(m.name,40),tag=m=>clean(m.left.tag,20),off=list.filter(m=>Object.values(c.kicks || {}).some(k=>k.memberId===m.id));
+      if (!receipts[key]) yield sendOnce(key,{channel:desk},message(list.length>1?v.L('left.many',{n:list.length}):v.L('left.title',{name:name(first)}),[
+        ...(list.length>1?[list.slice(0,30).map(m=>'**'+name(m)+'** → '+(tag(m) || v.L('left.alone'))).join('\n')]:[v.L(tag(first)?'left.to':'left.none',{tag:tag(first)})]),
+        v.L(list.some(m=>m.approved)?'left.open':'left.shut'),
+        ...(off.length?[v.L(c.canKick?'left.kick':'left.right',{names:off.slice(0,30).map(name).join(', ')})]:[])
+      ].join('\n\n'),[],0x747b83),at+3*86400000);
+    }
   }
   const calls=callouts(v,c);
   for (const [uid,link] of Object.entries(links)) {

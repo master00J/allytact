@@ -335,7 +335,7 @@ try {
   await submit();
   assert.equal(state.discord.translate,false);
   assert.deepEqual([state.discord.nicks,state.discord.tribes],[false,true]);
-  assert.match(await names.locator('a').getAttribute('href'),/permissions=402672656/);
+  assert.match(await names.locator('a').getAttribute('href'),/permissions=402672658/);
   if (process.env.SHOTS) await names.screenshot({path:process.env.SHOTS+'/names-right.png'});
   await how.waitFor({state:'detached'});
   // Met de rechten verdwijnt de link. Bij wie de botrol te laag staat, vertelt het dashboard wat te doen.
@@ -379,7 +379,7 @@ try {
   await page.check('[name=right-lead-kick]');
   assert.equal(await shown('#dc-lack'),true);
   const wanted = BigInt(new URL(await dialog.locator('#dc-lack a').getAttribute('href')).searchParams.get('permissions'));
-  assert.equal(wanted,402672656n | 2n);
+  assert.equal(wanted,402672658n);
   await page.click('#dlg-form button[type=submit]');
   await dialog.getByText('De bot heeft deze rechten nog niet').waitFor();
   assert.deepEqual(state.discord.outbox,[]);

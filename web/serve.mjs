@@ -19,8 +19,8 @@ export function serve(handler) {
         const invoke = handler || (await import('../api/[action].js')).default;
         return await invoke(req,res);
       }
-      // De uitnodigingslink /j/CODE opent de accountpagina, zoals de rewrite in vercel.json.
-      const target = pathname.startsWith('/j/') ? '/account/' : pathname;
+      // De uitnodigingslinks /j/CODE en /c/CODE openen de accountpagina, zoals de rewrites in vercel.json.
+      const target = /^\/[jc]\//.test(pathname) ? '/account/' : pathname;
       const file = path.join(root, target, target.endsWith('/') ? 'index.html' : '');
       if (!file.startsWith(root+path.sep)) throw new Error();
       const data = await readFile(file);

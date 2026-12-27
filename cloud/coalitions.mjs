@@ -3,9 +3,9 @@
 import { requireThat } from '../domain.mjs';
 import { accountMember } from './workspace.mjs';
 import { result, requireAccess, uuid } from './db.mjs';
-import { LIMITS, viewer, refsOf, stale, refresh, createCoalition, joinCoalition, act, viewFor } from './coalition.mjs';
+import { LIMITS, INVALID, viewer, refsOf, stale, refresh, createCoalition, joinCoalition, splitCode, inviteOf, act, viewFor } from './coalition.mjs';
 
-const COLUMNS = 'id,world,alliances,state,revision,invite_code,invite_until,created_at';
+const COLUMNS = 'id,world,alliances,state,revision,created_at';
 
 const load = (db, id) => result(db.from('coalitions').select(COLUMNS).eq('id', id).maybeSingle());
 
@@ -17,8 +17,7 @@ async function store(db, c) {
   }
   requireThat(Buffer.byteLength(JSON.stringify(c.state)) < 2000000,'De werkruimte is vol. Neem contact op met de beheerder.',413);
   const saved = await result(db.from('coalitions').update({
-    alliances: c.alliances, state: c.state, refs: refsOf(c.state),
-    invite_code: c.invite_code, invite_until: c.invite_until, revision: c.revision + 1
+    alliances: c.alliances, state: c.state, refs: refsOf(c.state), revision: c.revision + 1
   }).eq('id', c.id).eq('revision', c.revision).select('revision').maybeSingle());
   requireThat(saved, 'Iemand heeft net iets gewijzigd. Controleer de nieuwe gegevens en probeer opnieuw.', 409);
   c.revision = saved.revision;
@@ -62,6 +61,30 @@ async function count(db, teamId) {
   return (await result(db.from('coalitions').select('id').contains('alliances', [teamId]))).length;
 }
 
+async function invited(db, code) {
+  const link = splitCode(code), c = link && await load(db, link.id), invite = inviteOf(c, link?.key);
+  requireThat(invite, INVALID, 404);
+  return { c, invite };
+}
+
+// Voor de uitnodigingslink /c/CODE, ook zonder account. Wie de link heeft, ziet alleen welke coalitie en alliantie erachter zitten.
+export async function coalitionInvite(db, code) {
+  const { c, invite } = await invited(db, code), host = c.state.members[c.state.host] || {};
+  return { coalition: true, name: c.state.name, world: c.world, tag: host.tag || '', host: host.name || '', used: !!invite.by };
+}
+
+// Wat iemand met zo'n link kan, per eigen alliantie: 'in' (zit er al in), 'join' (mag aansluiten), 'ask' (alleen de leider of
+// diplomaat mag dat) of 'world' (een andere spelwereld).
+export async function coalitionTeams(db, userId, code) {
+  const { c } = await invited(db, code);
+  const teams = await result(db.from('alliances').select('id,world,name,tag,state').contains('accounts', [userId]));
+  return Object.fromEntries(teams.map(team => {
+    let v = null;
+    try { v = viewer(team, accountMember(team.state, userId)); } catch (e) { if (!e.status) throw e; }
+    return [team.id, !v?.approved ? 'ask' : c.alliances.includes(team.id) ? 'in' : team.world !== c.world ? 'world' : v.manage ? 'join' : 'ask'];
+  }));
+}
+
 export async function coalitionApi(db, team, userId, body, params) {
   requireAccess(team);
   const v = viewer(team, accountMember(team.state, userId));
@@ -77,14 +100,13 @@ export async function coalitionApi(db, team, userId, body, params) {
   }
   if (action === 'join') {
     requireThat(v.manage, 'Alleen de leider of diplomaat beheert coalities.', 403);
-    const code = String(body.code || '').trim().toUpperCase();
-    const invalid = 'De uitnodiging is ongeldig of verlopen.';
-    requireThat(/^[A-F0-9]{24}$/.test(code), invalid);
+    const link = splitCode(body.code);
+    requireThat(link, INVALID);
     requireThat(await count(db, team.id) < LIMITS.perAlliance, 'Je alliantie zit al in vijf coalities.', 409);
     for (let attempt = 0; ; attempt++) {
-      const c = await result(db.from('coalitions').select(COLUMNS).eq('invite_code', code).maybeSingle());
-      requireThat(c && Date.parse(c.invite_until) > Date.now(), invalid);
-      joinCoalition(c, v);
+      const c = await load(db, link.id);
+      requireThat(inviteOf(c, link.key), INVALID);
+      joinCoalition(c, v, link.key);
       try {
         await store(db, c);
         return { coalition: viewFor(c, v) };

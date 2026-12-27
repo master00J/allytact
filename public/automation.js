@@ -54,7 +54,8 @@ export function installAutomation({S,V,A,CHG,$,$$,store,esc,icon,N,list,doc,role
   function situation() {
     const ms = members(), aid = settings().aid, ids = new Set(ms.map(m=>Number(m.uid)).filter(Boolean));
     const own = (S.world?.changes || []).filter(c => ids.has(c.uid) || ids.has(c.otherUid) || (aid && (aid===c.aid || aid===c.otherAid)));
-    const moved = S.idx && aid ? ms.filter(m => m.uid && m.player && m.player.aid!==aid) : [];
+    const ours = [aid,...(settings().wings || [])];
+    const moved = S.idx && aid ? ms.filter(m => m.uid && m.player && !m.left && !ours.includes(m.player.aid)) : [];
     const missing = S.idx ? ms.filter(m => m.uid && !m.player) : [];
     const unlinked = S.idx && aid ? roster(aid) : [];
     const conflicts = list('claims').map(c=>({...c,player:S.idx?.byXY.get(c.x+'|'+c.y)?.player})).filter(c=>c.player);

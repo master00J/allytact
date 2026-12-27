@@ -72,7 +72,7 @@ const inventories=new Map([[GUILD,{guildName:'Wolves HQ',channels:[{id:ROOM,name
 let handler=null,translation=null,renameError=null,blockDm=false,roomSeq=750000000000000000n,roomLimit=Infinity,roomGate=null;
 const roomCalls=[],spoken={};
 // Bijnamen en volksrollen op de nagebootste server.
-const nicks={},worn={},tribeRoles=[],people=[],refuse={};
+const nicks={},worn={},tribeRoles=[],people=[],refuse={},kicked=[];
 const adapter=async({onInteraction,onStatus})=>{
   handler=onInteraction;
   onStatus({state:'online',botName:'Allytact',appId:APP});
@@ -119,6 +119,10 @@ const adapter=async({onInteraction,onStatus})=>{
       const has=worn[userId] ||= new Set();
       has[on?'add':'delete'](roleId);people.push((on?'rol ':'weg ')+userId);
     },
+    async kick(guildId,userId,why) {
+      if (refuse.kick?.[userId]) throw Object.assign(new Error('nee'),{code:refuse.kick[userId],status:403});
+      kicked.push([guildId,userId,why]);
+    },
     async names(langOf){for (const id of inventories.keys()) spoken[id]=langOf(id);},
     async send(guildId,channel,payload,opts={}) {
       if (!inventories.get(guildId)?.channels.some(c=>c.id===channel)) throw Object.assign(new Error('weg'),{code:10003});
@@ -159,7 +163,7 @@ try {
   await test('zonder app-ID is Discord online uit, en alleen de leider maakt een servercode',async()=>{
     await assert.rejects(discordApi(null,await store.load(A),leaderOf(A),null,{},{store,now}),{status:503});
     assert.equal((await dash(A,leaderOf(A))).state,'koppelen');
-    assert.match((await dash(A,leaderOf(A))).invite,/client_id=700000000000000001.*permissions=402672656/);
+    assert.match((await dash(A,leaderOf(A))).invite,/client_id=700000000000000001.*permissions=402672658/);
     assert.equal((await dash(A,memberOf(A))).invite,undefined);
     await assert.rejects(dash(A,memberOf(A),{action:'server'}),{status:403});
     await assert.rejects(dash(A,memberOf(A),{action:'code'}),/Koppel eerst/);
@@ -317,7 +321,7 @@ try {
     const bears=store.teams.get(B),bearLead=member(bears.state,bears.state.auth[leaderOf(B)].memberId);
     const [{id:ref}]=writeState(bears.state,bearLead,[{op:'set',col:'defense',data:{memberId:bearLead.id,vName:'Berenhol',x:4,y:4,arrival:now+7200000,attacker:'Raven',needDef:60000,vs:'inf',status:'open'}}],leaderOf(B)).results;
     const c={id:'33333333-3333-4333-8333-333333333333',revision:0,...createCoalition(as(B,leaderOf(B)),'Noordfront',now)};
-    joinCoalition(c,as(A,leaderOf(A)),now);
+    joinCoalition(c,as(A,leaderOf(A)),act(c,as(B,leaderOf(B)),{action:'invite'},now).key,now);
     const alert=act(c,as(B,leaderOf(B)),{action:'share',kind:'defense',ref},now+1000).id;
     store.coalitionRows.push(c);
     now+=21000;
@@ -414,6 +418,67 @@ try {
     await dash(A,lead,{action:'unlink'});world=null;now=clock;
     Object.assign(inv,{canNick:false,canRoles:false});
   });
+  await test('wie de alliantie verlaat, verliest de toegang en gaat van de Discord-server',async()=>{
+    const inv=inventories.get(GUILD),lead=leaderOf(A),clock=now,keep=copy(store.teams.get(A));
+    const state=()=>store.teams.get(A).state,doc=id=>state().docs.members[id].data;
+    const round=async()=>{await bot.tick();await bot.settled();await bot.tick();};
+    const names={611:'Baas',612:'Anna',613:'Bert',614:'Cleo',615:'Dora',616:'Emil'};
+    const day=async(moved={})=>{
+      now+=864e5;
+      world={fetchedAt:now,villages:Object.entries(names).map(([uid,name],i)=>[i,0,1,950+i,'Dorp',Number(uid),name,moved[uid] ?? 1,(moved[uid] ?? 1)===1?'WOL':moved[uid]?'FOE':'',300,1])};
+      await round();
+    };
+    const id={611:state().auth[lead].memberId};
+    await write(A,[{op:'merge',col:'members',id:id[611],data:{uid:611}},{op:'merge',col:'settings',id:'alliance',data:{aid:1,checklist:{},embassy:0,autoLeave:true,kickLeft:true}},
+      ...[612,613,614,615,616].map(uid=>({op:'set',col:'members',data:{name:names[uid],uid,tribe:1}}))]);
+    for (const [mid,r] of Object.entries(state().docs.members)) if (r.data?.uid>611) id[r.data.uid]=mid;
+    await dash(A,lead,{action:'lang',lang:'nl'});
+    const UIDS={612:'740000000000000612',613:'740000000000000613',614:ADMIN,615:'740000000000000615'};
+    await store.load(A).then(t=>{for (const [uid,u] of Object.entries(UIDS)) t.state.discord.links[u]={memberId:id[uid],name:names[uid],at:now};return store.save(t);});
+    await dash(A,lead,{...routes,action:'routes',channelsByTopic:{...routes.channelsByTopic,members:ROOM}});
+    Object.assign(inv,{owner:ADMIN,canKick:false});
+    await day();
+    assert.deepEqual([kicked,state().inside.uids],[[],[611,612,613,614,615,616]]);
+    // Zonder het recht: de toegang stopt, de leiding krijgt één bericht en het dashboard zegt wat er ontbreekt.
+    const count=()=>sent.filter(x=>/heeft de alliantie verlaten/.test(title(x.payload))).length;
+    await day({612:2});
+    assert.deepEqual([doc(id[612]).approved,doc(id[612]).left.tag,kicked],[false,'FOE',[]]);
+    assert.equal(count(),1);
+    const card=sent.findLast(x=>/heeft de alliantie verlaten/.test(title(x.payload)));
+    assert.match(title(card.payload),/^Anna /);
+    assert.match(text(card.payload),/nu bij FOE.*De toegang tot Allytact is gestopt.*Nog op deze Discord-server: Anna\. De bot mist het recht Leden verwijderen/s);
+    let s=await dash(A,lead);
+    assert.deepEqual([s.kickLeft,s.canKick,s.kicks],[true,false,[{name:'Anna',why:'right'}]]);
+    // Recht gegeven: de bot verwijdert dit lid, precies één keer.
+    inv.canKick=true;
+    await round();await round();
+    assert.deepEqual(kicked,[[GUILD,UIDS[612],'Allytact: niet meer in de alliantie']]);
+    assert.deepEqual([(await dash(A,lead)).kicks,state().discord.kicks,count()],[[],{},1]);
+    assert.ok(state().activity.some(r=>r.who==='Discord' && r.action==='van de Discord-server verwijderd' && r.label==='Anna'));
+    // De eigenaar van de server kan niemand verwijderen; iemand boven de bot evenmin. De rest gaat door.
+    refuse.kick={[UIDS[613]]:50013};
+    await day({612:2,613:2,614:0,615:0});
+    s=await dash(A,lead);
+    assert.deepEqual(kicked.map(k=>k[1]),[UIDS[612],UIDS[615]]);
+    assert.deepEqual(s.kicks.sort((a,b)=>a.name.localeCompare(b.name)),[{name:'Bert',why:'above'},{name:'Cleo',why:'owner'}]);
+    const many=sent.findLast(x=>/leden hebben de alliantie verlaten/.test(title(x.payload)));
+    assert.match(title(many.payload),/^3 leden/);
+    assert.match(text(many.payload),/\*\*Cleo\*\* → zonder alliantie/);
+    assert.doesNotMatch(text(many.payload),/(verwijder|server)[^\n]*Cleo/,'de eigenaar wordt niet aangekondigd');
+    // Weer toegelaten voordat het lukte: dan blijft Bert.
+    await write(A,[{op:'merge',col:'members',id:id[613],data:{approved:true}}]);
+    refuse.kick=null;now+=600001;await round();
+    assert.deepEqual([kicked.length,(await dash(A,lead)).kicks.map(k=>k.name)],[2,['Cleo']]);
+    // Zonder de instelling voor Discord blijft iemand op de server; de toegang stopt wel.
+    await write(A,[{op:'merge',col:'settings',id:'alliance',data:{kickLeft:false}}]);
+    await store.load(A).then(t=>{t.state.discord.links['740000000000000616']={memberId:id[616],name:'Emil',at:now};return store.save(t);});
+    await day({612:2,613:2,614:0,615:0,616:2});
+    assert.deepEqual([doc(id[616]).approved,kicked.length,(await dash(A,lead)).kickLeft],[false,2,false]);
+    // Terug naar hoe het was voor de volgende tests.
+    world=null;now=clock;delete inv.canKick;
+    store.teams.set(A,{...keep,revision:store.teams.get(A).revision+1});
+    await round();
+  });
   await test('alles volgt de taal van de server; een lid kan voor zichzelf een andere kiezen',async()=>{
     const lead=leaderOf(A),link=()=>store.teams.get(A).state.discord.links[UID2];
     await dash(A,lead,{action:'lang',lang:'en'});
@@ -482,7 +547,7 @@ try {
     assert.deepEqual([menu[0].type,menu[0].custom_id],[6,'ah:kanalen:rol']);
     assert.deepEqual([lead[0].type,lead[0].custom_id,lead[0].min_values,lead[0].default_values],[6,'ah:kanalen:leiding',0,undefined]);
     assert.match(text(reply),/Kanäle verwalten/);
-    assert.match(buttons[1].url,/permissions=402672656.*guild_id=710000000000000002/);
+    assert.match(buttons[1].url,/permissions=402672658.*guild_id=710000000000000002/);
     assert.match(text(await pick()),/fehlt das Recht Kanäle verwalten/);
     assert.equal(roomCalls.length,0);
     inventories.get(OTHER_GUILD).canCreate=true;

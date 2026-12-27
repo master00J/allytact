@@ -17,8 +17,11 @@ const note = () => t('account.signupLead',{days:plan.trialDays,price});
 let client, email, screen = 'login';
 // De alliantie van een geopende uitnodigingslink, of de reden waarom die link niet werkt.
 let invite = null, inviteProblem = '';
-const inviteTitle = () => t('account.inviteTitle',{name:escape(invite.name)+(invite.tag?' ['+escape(invite.tag)+']':'')});
+const inviteTitle = () => invite.coalition ? t('account.coalTitle',{name:escape(invite.name)}) : t('account.inviteTitle',{name:escape(invite.name)+(invite.tag?' ['+escape(invite.tag)+']':'')});
 const inviteWorld = () => `<p class="info">${t('account.world')}: ${escape(invite.world)}</p>`;
+// De eigen allianties met wat ze met een coalitielink kunnen, voor het scherm met die uitnodiging.
+let partners = [];
+const inviter = () => escape(invite.host)+(invite.tag?' ['+escape(invite.tag)+']':'');
 const inviteNote = () => inviteProblem ? '<p class="info">'+t(inviteProblem)+'</p>' : '';
 
 const privacyUrl = () => getLang() === 'en' ? '/privacy/' : `/${getLang()}/privacy/`;
@@ -35,6 +38,7 @@ onLang(() => {
   else if (screen === 'create') create();
   else if (screen === 'join') invitation();
   else if (screen === 'invited') invited();
+  else if (screen === 'coalition') coalition();
   else if (screen === 'code' && email) showCode();
   else if (screen === 'error') show(t('account.err.conn'),`<p>${t('account.retryP')}</p><a href="/account/" class="btn glass">${t('account.retry')}</a>`);
   else login();
@@ -52,7 +56,7 @@ function error(text) {
 function login() {
   screen = 'login';
   const title = invite ? inviteTitle() : signup ? t('account.startAlliance') : t('account.welcomeBack');
-  const description = invite ? t('account.inviteLogin') : signup ? note() : t('account.loginLead');
+  const description = invite ? invite.coalition ? t('account.coalLogin',{name:inviter()}) : t('account.inviteLogin') : signup ? note() : t('account.loginLead');
   const form = client ? `<form data-action="email">
     ${field('email',t('account.email'),t('account.emailPh'),'type="email" autocomplete="email"')}
     ${submit(t('account.sendCode'))}
@@ -113,9 +117,18 @@ async function home(first=false) {
   const user = (await client.session())?.user;
   if (!user) return login();
   screen = 'home';
-  let teams = await client.api('/api/teams');
   const bill = params.get('billing');
+  let teams = await client.api('/api/teams'+(invite?.coalition && !bill ? '?coalition='+encodeURIComponent(waitingInvite().code) : ''));
   let message = '';
+  // Een coalitielink: wie er al in zit, gaat meteen naar de coalitiepagina. Anders kiest de leider welke alliantie aansluit.
+  if (invite?.coalition && !bill) {
+    const inside = teams.filter(team=>team.coalition==='in'), ready = inside.find(team=>team.active);
+    if (!inside.length && !invite.used) { partners = teams; return coalition(); }
+    if (!inside.length) inviteProblem = 'account.coalUsed';
+    dropInvite();
+    invite = null;
+    if (ready) return location.replace('/app/?id='+ready.id+'#coalitie');
+  }
   // Kwam iemand hier via een uitnodigingslink, dan ontbreekt alleen nog de spelernaam. Wie al lid is, gaat meteen door.
   if (invite && !bill) {
     const known = teams.find(team=>team.id===invite.id);
@@ -164,7 +177,7 @@ function create() {
       ${field('name',t('account.allianceName'),'Legio Aurea','maxlength="40"')}
       ${field('tag',t('account.tagField'),'LEG','maxlength="8"')}
       ${field('playerName',t('account.playerName'),'Aurelia','minlength="2" maxlength="40"')}
-      ${field('world',t('account.world'),'ts8.x1.international.travian.com','autocapitalize="off" spellcheck="false" maxlength="155"')}
+      ${field('world',t('account.world'),'ts8.x1.international.travian.com','autocapitalize="off" spellcheck="false" maxlength="155"'+(invite?.coalition?' value="'+escape(invite.world)+'"':''))}
       <small>${t('account.worldHint')}</small>
       ${submit(t('account.startDays',{days:plan.trialDays}))}
     </form>${back()}`,t('account.newAlliance'));
@@ -188,13 +201,13 @@ function invitation() {
 
 // Zoekt op bij welke alliantie de link hoort. Een storing laat de link staan; een ongeldige link vervalt.
 async function loadInvite() {
-  const code = waitingInvite();
-  if (!code || signup || params.has('billing')) return;
-  const response = await fetch('/api/invite?code='+encodeURIComponent(code),{cache:'no-store'});
+  const link = waitingInvite();
+  if (!link || signup || params.has('billing')) return;
+  const response = await fetch('/api/invite?'+(link.kind==='c'?'coalition':'code')+'='+encodeURIComponent(link.code),{cache:'no-store'});
   if (response.ok) invite = await response.json();
   else if (response.status!==404) throw new Error();
-  if (invite?.active) return;
-  inviteProblem = invite ? 'account.inviteClosed' : 'account.inviteBad';
+  if (invite?.active || invite?.coalition) return;
+  inviteProblem = invite ? 'account.inviteClosed' : link.kind==='c' ? 'account.coalBad' : 'account.inviteBad';
   invite = null;
   dropInvite();
 }
@@ -207,6 +220,18 @@ function invited() {
       ${submit(t('account.joinSubmit'))}
     </form><button type="button" data-action="decline" class="link">${t('account.inviteSkip')}</button>`);
   root.querySelector('input').focus();
+}
+
+// De uitnodiging voor een coalitie: per eigen alliantie op die wereld aansluiten, of wat er nog moet gebeuren.
+function coalition() {
+  screen = 'coalition';
+  const here = partners.filter(team=>team.coalition!=='world');
+  show(inviteTitle(),`<p>${t('account.coalLead',{name:inviter()})}</p>${inviteWorld()}
+    ${here.map(team=>`<article><h3>${escape(team.name)} [${escape(team.tag)}]</h3>
+      ${!team.active?`<p>${t('account.coalPaused')}</p>`:team.coalition==='join'?button('partner',t('account.coalJoin',{tag:escape(team.tag)}),'gold',team.id):`<p>${t('account.coalAsk')}</p>`}</article>`).join('')}
+    ${here.some(team=>team.coalition==='ask')?button('copy',t('account.coalCopy'),'glass'):''}
+    ${here.length?'':`<p>${t('account.coalNone')}</p>${partners.some(team=>team.owner)?'':button('new',t('account.createAlliance'))}${button('invitation',t('account.join'),'glass secondary')}`}
+    <button type="button" data-action="decline" class="link">${t('account.coalSkip')}</button>`);
 }
 
 async function run(action,data={}) {
@@ -229,13 +254,24 @@ async function run(action,data={}) {
       await home();
     }
     if (action==='accept') {
-      const team = await client.api('/api/join',{...data,code:waitingInvite()});
+      const team = await client.api('/api/join',{...data,code:waitingInvite()?.code});
       dropInvite();
       location.assign('/app/?id='+team.id);
     }
+    if (action==='partner') {
+      await client.api('/api/coalition',{action:'join',code:waitingInvite()?.code},data.id);
+      dropInvite();
+      location.assign('/app/?id='+data.id+'#coalitie');
+    }
+    if (action==='copy') {
+      await navigator.clipboard.writeText(location.origin+'/c/'+waitingInvite().code).catch(()=>{ throw new Error(t('account.coalNoCopy')); });
+      root.querySelector('[data-action=copy]').textContent = t('invite.linkCopied');
+    }
     if (['create','join'].includes(action)) {
       const team = await client.api('/api/'+action,data);
-      location.assign('/app/?id='+team.id);
+      // Net een alliantie gemaakt voor een coalitie: terug naar die uitnodiging.
+      if (action==='create' && invite?.coalition) await home();
+      else location.assign('/app/?id='+team.id);
     }
     if (['checkout','portal'].includes(action)) {
       const {url} = await client.api('/api/'+action,{},data.id);

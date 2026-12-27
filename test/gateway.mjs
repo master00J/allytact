@@ -414,12 +414,12 @@ try {
     assert.throws(()=>plan(fresh4),/Rollen beheren/);
     g=join(BigInt(CLOUD_PERMISSIONS));
     g.roles.cache.get(botRole).rawPosition=5;
-    assert.deepEqual(all.inventory(gid).rights,['nicknames','channels']);
+    assert.deepEqual(all.inventory(gid).rights,['nicknames','channels','kick']);
     assert.throws(()=>plan({roleId:'new:member'}),/wie de nieuwe kanalen/,'een nieuwe rol moet ook gevraagd zijn');
     assert.throws(()=>plan({roleId,leadRole:'new:lead'}),/andere rol/);
     assert.throws(()=>plan({ranks:[{key:'admin'}],topics:[]}),/uit de lijst/);
     assert.throws(()=>plan({ranks:[{key:'own',name:' '}],topics:[]}),/een naam/);
-    assert.throws(()=>plan({ranks:[{key:'lead',rights:['kick']}],topics:[]}),/mist zelf een recht/);
+    assert.throws(()=>plan({ranks:[{key:'lead',rights:['messages']}],topics:[]}),/mist zelf een recht/);
     assert.deepEqual(plan({ranks:[{key:'member',rights:['channels']},{key:'member'},{key:'lead',rights:['channels','administrator']}],topics:[]}).ranks.map(r=>[r.key,r.rights]),
       [['member',[]],['lead',['channels']]],'gewone leden krijgen nooit extra rechten, en onbekende rechten bestaan niet');
     posts.length=0;
@@ -464,13 +464,13 @@ try {
 
     // Namen en volksrollen: alleen met de extra rechten uit de online uitnodiging.
     g=join(BigInt(BOT_PERMISSIONS));
-    assert.equal(BigInt(CLOUD_PERMISSIONS),BigInt(BOT_PERMISSIONS)|P.ManageNicknames|P.ManageRoles);
+    assert.equal(BigInt(CLOUD_PERMISSIONS),BigInt(BOT_PERMISSIONS)|P.ManageNicknames|P.ManageRoles|P.KickMembers);
     await assert.rejects(all.role(gid,tribeRole('nl',3)),{code:50013});
-    assert.deepEqual([all.inventory(gid).canNick,all.inventory(gid).canRoles],[false,false]);
+    assert.deepEqual([all.inventory(gid).canNick,all.inventory(gid).canRoles,all.inventory(gid).canKick],[false,false,false]);
     g=join(BigInt(CLOUD_PERMISSIONS));
     const have=(id,name,position,permissions=0n)=>g.roles._add({...role(id,name,permissions),position});
     g.roles.cache.get(botRole).rawPosition=5;
-    assert.deepEqual([all.inventory(gid).canNick,all.inventory(gid).canRoles,all.inventory(gid).owner],[true,true,boss]);
+    assert.deepEqual([all.inventory(gid).canNick,all.inventory(gid).canRoles,all.inventory(gid).canKick,all.inventory(gid).owner],[true,true,true,boss]);
     const wire=[];
     Object.assign(bot3.rest,{post:async(path,{body})=>{wire.push(['POST',path,body]);return {id:'888888888888888881'};},
       patch:async(path,{body})=>{wire.push(['PATCH',path,body]);return {};},put:async path=>{wire.push(['PUT',path]);},delete:async path=>{wire.push(['DELETE',path]);}});
@@ -493,6 +493,14 @@ try {
     await all.nick(gid,member,'Zilverwolf');await all.give(gid,member,'888888888888888884');await all.give(gid,member,'888888888888888884',false);
     assert.deepEqual(wire,[['PATCH',Routes.guildMember(gid,member),{nick:'Zilverwolf'}],['PUT',Routes.guildMemberRole(gid,member,'888888888888888884')],['DELETE',Routes.guildMemberRole(gid,member,'888888888888888884')]]);
     await assert.rejects(all.nick('999999999999999999',member,'x'),{code:10003});
+    // Wie de alliantie verliet, gaat van de server. Wie er al af is, telt als gelukt; een geweigerd recht niet.
+    const why=[];let answer=null;
+    bot3.rest.delete=async(path,opts)=>{why.push([path,opts]);if (answer) throw Object.assign(new Error('nee'),{code:answer});};
+    await all.kick(gid,member,'Allytact: niet meer in de alliantie');
+    assert.deepEqual(why,[[Routes.guildMember(gid,member),{reason:'Allytact: niet meer in de alliantie'}]]);
+    answer=10007;await all.kick(gid,member,'x');
+    answer=50013;await assert.rejects(all.kick(gid,member,'x'),{code:50013});
+    await assert.rejects(all.kick('999999999999999999',member,'x'),{code:10003});
     console.log('  ok  Travian-namen en volksrollen: alleen veilige rollen, geen dubbele en de eigen naam van een rol blijft');
 
     // Het keuzemenu voor een rol komt als gewone keuze bij de bot binnen.

@@ -5,6 +5,7 @@ import { provisionError } from './public/provision.js';
 import { JOB_AREAS, GARRISON_STATUS, HANDOVER_STATUS, HANDOVER_CHECKS, SHIFT_HOURS, PRIVATE, DM } from './public/policy.js';
 import { RESULTS, opFacts, strikeKey, tally, hitOf, foeId } from './public/season.js';
 import { archiveOf } from './public/archive.js';
+import { leavers } from './public/insights.js';
 
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('');
 export const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{2,40}$/.test(id) && !(id in Object.prototype);
@@ -19,8 +20,10 @@ const date = v => int(v, 1, 8640000000000000);
 const self = 'name uid tribe status activeHours sitter note villages ts away intro';
 const res = ['wood', 'clay', 'iron', 'crop'];
 const fields = {
-  members: self + ' role approved',
-  settings: 'name tag aid embassy tzOffset worldSpeed founded checklist autoRoster',
+  // left zet alleen de dagkaart (zie markLeavers); de leider kan het wissen.
+  members: self + ' role approved left',
+  // autoLeave: de toegang stopt vanzelf bij vertrek. kickLeft: de bot verwijdert zo iemand ook van de Discord-server.
+  settings: 'name tag aid wings embassy tzOffset worldSpeed founded checklist autoRoster autoLeave kickLeft',
   announcements: 'title body pinned', tasks: 'title assignee due note repeat',
   defense: 'memberId vName x y arrival attacker ax ay kind waves need note status needUnits needCrop needDef vs',
   defense_resp: 'callId memberId fromName fx fy unit speed ts boots standard artefact exact troops sendAt eta sent units crop defInf defCav u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 hero',
@@ -69,8 +72,8 @@ const fields = {
   dms: 'to body', dm_seen: 'peer upto'
 };
 const numbers = new Set(('upto until amount intro uid tribe ts boots standard artefact exact aid embassy tzOffset worldSpeed x y ax ay arrival waves needUnits needCrop needDef defInf defCav fx fy speed sendAt eta units crop tx ty landing offset wood clay iron current start end round infantry cavalry attack scouts hero u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 seen extra wall hour minute times every drill drillSend drillEta seats from levelGoal lossOwn lossFoe').split(' '));
-const flags = new Set(['approved', 'founded', 'autoRoster', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active', 'personal', 'placed', 'secret', 'ready']);
-const structures = new Set(['villages', 'checklist', 'options', 'rows', 'provision', 'players', 'commitment', 'duties', 'checks', 'pops']);
+const flags = new Set(['approved', 'founded', 'autoRoster', 'autoLeave', 'kickLeft', 'pinned', 'sent', 'received', 'closed', 'available', 'detail', 'active', 'personal', 'placed', 'secret', 'ready']);
+const structures = new Set(['villages', 'checklist', 'options', 'rows', 'provision', 'players', 'commitment', 'duties', 'checks', 'pops', 'left', 'wings']);
 const parents = { shift_in: ['shifts', 'shiftId', ''], garrison: ['supply', 'supplyId', 'gestopt'], handovers: ['artefacts', 'artefactId', ''], defense_resp: ['defense', 'callId', 'gesloten'], orders: ['defense', 'callId', 'gesloten'], ops_part: ['ops', 'opId', 'afgerond'], respledge: ['resreq', 'reqId', 'klaar'] };
 const topics = ['tasks', 'announcements', 'events', 'polls'];
 const clean = (col, obj) => {
@@ -258,6 +261,9 @@ export function applyOps(db, me, ops) {
     if (c === 'members') {
       if (!d) Object.assign(next,{role:'lid',approved:true,managed:true,joined:Date.now(),by:id,status:'actief'});
       if (next.managed) permit(next.role !== 'leider','Koppel eerst het apparaat van dit lid.');
+      permit(!patch.left || me.map === true);
+      // Een ander spelaccount, of opnieuw toegelaten: dan is het vertrek voorbij.
+      if (d?.left && !patch.left && (next.uid !== d.uid || !d.approved && next.approved)) delete next.left;
       text('name',40);
       if (next.uid && next.approved) unique(m => m.approved && Number(m.uid) === next.uid, 'Deze speler is al aan een ander lid gekoppeld.');
       if (next.uid && next.approved && draft.skipRoster?.[next.uid]) {
@@ -279,7 +285,11 @@ export function applyOps(db, me, ops) {
     if (c === 'settings') {
       text('name',40);
       requireThat([1,2,3,5,10].includes(next.worldSpeed) && int(next.tzOffset,-720,840), 'Ongeldige wereldsnelheid of tijdzone.');
-      requireThat(!next.autoRoster || int(next.aid,1),'Kies eerst je alliantie op de kaart.');
+      requireThat(!next.autoRoster && !next.autoLeave || int(next.aid,1),'Kies eerst je alliantie op de kaart.');
+      if (next.wings != null) {
+        requireThat(Array.isArray(next.wings) && next.wings.length <= 10 && next.wings.every(v => int(v,1)), 'Kies hoogstens tien vleugels van de dagkaart.');
+        next.wings = [...new Set(next.wings)].filter(v => v !== next.aid);
+      }
       const ck = next.checklist;
       requireThat(ck && typeof ck === 'object' && !Array.isArray(ck) && Object.values(ck).every(v => typeof v === 'boolean'), 'Ongeldige checklist.');
     }
@@ -759,11 +769,39 @@ export function applyOps(db, me, ops) {
       if (me.id === id && (!next || next.role !== me.role || next.approved !== me.approved)) permit(ops.length === 1);
     }
     const row = next || d;
-    const action = del ? 'verwijderd' : !d ? 'toegevoegd' : c === 'members' && d.approved !== row.approved ? (row.approved ? 'toegelaten' : 'gepauzeerd') : c === 'members' && d.role !== row.role ? 'rol → ' + ROLES[row.role] : 'bijgewerkt';
+    const action = del ? 'verwijderd' : !d ? 'toegevoegd' : c === 'members' && patch.left ? (row.approved ? 'niet meer in de alliantie' : 'niet meer in de alliantie, toegang gestopt') : c === 'members' && d.approved !== row.approved ? (row.approved ? 'toegelaten' : 'gepauzeerd') : c === 'members' && d.role !== row.role ? 'rol → ' + ROLES[row.role] : 'bijgewerkt';
     if (!row.personal) log(draft,me.name,c,action,row.secret ? '' : row.title || row.name || row.tag || row.vName || (c === 'messages' ? row.channel : c === 'sitters' ? get('members',row.memberId)?.data.name : c === 'claims' ? row.x+'|'+row.y : ''));
   }
   Object.assign(db,draft);
   return { rev: db.rev, results };
+}
+
+// Vergelijk de leden met de dagkaart. Wie de alliantie verliet, krijgt left. Laat de leider dat vanzelf doen (autoLeave), dan stopt
+// ook meteen de toegang; de gegevens blijven staan en de leider kan het lid weer toelaten. actor is een leider, owner de
+// eigenaar van een online alliantie: die houdt altijd toegang. Een oudere kaart dan de vorige telt niet.
+// Met dry=true alleen nagaan of er iets verandert.
+export function markLeavers(db, world, actor, owner = '', dry = false, now = Date.now()) {
+  const s = db.docs.settings?.alliance?.data;
+  if (!s?.aid || !world?.villages?.length || !(world.fetchedAt >= (db.inside?.map || 0))) return false;
+  const people = Object.entries(db.docs.members || {}).filter(([,r]) => r.data).map(([id,r]) => ({...r.data,id}));
+  const {of,uids,out,back,hold} = leavers(world,s,people,db.inside,owner);
+  if (!out.length && !back.length && db.inside?.of === of && db.inside.uids.join() === uids.join()) return false;
+  if (dry) return true;
+  const isLead = m => m.approved && !m.managed && m.role === 'leider';
+  let leaders = people.filter(isLead).length;
+  const ops = back.map(id => ({op:'merge',col:'members',id,data:{left:null}}));
+  for (const {id,aid,tag} of out) {
+    const lead = isLead(people.find(m => m.id === id)), stop = s.autoLeave && !hold && !(lead && leaders < 2);
+    if (stop && lead) leaders--;
+    ops.push({op:'merge',col:'members',id,data:{left:{at:now,aid,tag,...(hold ? {hold} : {})},...(stop ? {approved:false} : {})}});
+  }
+  // Elk lid apart: een oud profiel dat niet meer aan de regels voldoet, houdt de anderen niet tegen.
+  for (const op of ops) {
+    try { applyOps(db,{...actor,name:'Dagkaart',map:true},[op]); }
+    catch (e) { if (!e.status) throw e; }
+  }
+  db.inside = {of,map:world.fetchedAt,uids};
+  return true;
 }
 
 // Heropen op de eerste dag na de deadline in servertijd. Eén document per

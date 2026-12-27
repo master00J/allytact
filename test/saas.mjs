@@ -554,16 +554,26 @@ test('Coalitions: one-time invitations, same world, roles and leaders-only acces
   assert.equal(db.tables.coalitions[0].world,A.team.world);
   await assert.rejects(call(A,'lid',{id:coalition.id,action:'invite'}),{status:403},'members do not invite');
   const {code} = await call(A,'lead',{id:coalition.id,action:'invite'});
-  assert.match(code,/^[A-F0-9]{24}$/);
+  assert.equal(code.length,56);assert.ok(code.startsWith(coalition.id.replaceAll('-','')));
+  // Twee partners tegelijk uitnodigen kan: de tweede link laat de eerste staan.
+  const spare = await call(A,'lead',{id:coalition.id,action:'invite'});
+  assert.deepEqual(spare.coalition.invites.map(r=>r.code).sort(),[code,spare.code].sort());
   await assert.rejects(call(B,'lid',{action:'join',code}),{status:403});
-  const joined = await call(B,'diplomaat',{action:'join',code:code.toLowerCase()});
+  for (const bad of ['','x',code.slice(1),code.slice(0,55)+(code.endsWith('0')?'1':'0'),'0'.repeat(56)]) await assert.rejects(call(B,'lead',{action:'join',code:bad}),{status:400},bad);
+  const joined = await call(B,'diplomaat',{action:'join',code:'https://www.allytact.com/c/'+code.toUpperCase()+' '});
   assert.deepEqual(joined.coalition.members.map(m=>m.tag),['LEG','NOVA']);
   await assert.rejects(call(B,'lead',{id:coalition.id,action:'invite'}),{status:403},'only the host alliance invites');
-  await assert.rejects(call(D,'lead',{action:'join',code}),{status:400},'a code works once');
-  const far = await call(A,'lead',{id:coalition.id,action:'invite'});
-  await assert.rejects(call(C,'lead',{action:'join',code:far.code}),{status:409},'another game world');
-  db.tables.coalitions[0].invite_until = new Date(Date.now()-1000).toISOString();
-  await assert.rejects(call(D,'lead',{action:'join',code:far.code}),{status:400},'an expired code');
+  await assert.rejects(call(D,'lead',{action:'join',code}),{status:400},'a link works for one alliance');
+  await assert.rejects(call(C,'lead',{action:'join',code:spare.code}),{status:409},'another game world');
+  db.tables.coalitions[0].state.invites[spare.key].until = Date.now()-1000;
+  await assert.rejects(call(D,'lead',{action:'join',code:spare.code}),{status:400},'an expired link');
+  const pulled = await call(A,'lead',{id:coalition.id,action:'invite'});
+  assert.equal(db.tables.coalitions[0].state.invites[spare.key],undefined,'expired links are cleaned up');
+  assert.deepEqual((await call(A,'diplomaat',{id:coalition.id,action:'uninvite',target:pulled.key})).coalition.invites,[]);
+  await assert.rejects(call(D,'lead',{action:'join',code:pulled.code}),{status:400},'a revoked link');
+  for (let i=0;i<8;i++) await call(A,'lead',{id:coalition.id,action:'invite'});
+  await assert.rejects(call(A,'lead',{id:coalition.id,action:'invite'}),{status:409},'at most eight open links');
+  db.tables.coalitions[0].state.invites = {};
 
   // Chat: iedereen of alleen de leiding.
   await call(B,'lid',{id:coalition.id,action:'post',channel:'all',body:'  Hallo LEG!  '});
@@ -574,7 +584,7 @@ test('Coalitions: one-time invitations, same world, roles and leaders-only acces
   assert.equal(view.log.length,0);
   view = (await call(B,'aanvalsleider')).coalitions[0];
   assert.equal(view.messages.length,2);
-  assert.equal(view.invite,null,'only the host sees invitation codes');
+  assert.deepEqual(view.invites,[],'only the host sees invitation links');
   const mine = view.messages.find(m=>m.tag==='NOVA');
   await assert.rejects(call(A,'lead',{id:coalition.id,action:'unpost',target:mine.id}),{status:403},'partners cannot delete each other');
   await call(B,'lead',{id:coalition.id,action:'unpost',target:mine.id});
@@ -655,6 +665,36 @@ test('Shared defense calls and operations follow the owner alliance and carry pa
   // Een gesloten oproep kan niet meer gedeeld worden.
   const [{id:closed}] = writeState(A.team.state,owner,[{op:'set',col:'defense',data:{memberId:owner.id,x:8,y:-2,arrival,status:'gesloten'}}]).results;
   await assert.rejects(call(A,'lead',{id,action:'share',kind:'defense',ref:closed}),{status:400});
+});
+
+test('The coalition link shows who invites, and what each of your alliances can do with it', async()=>{
+  const { coalitionApi, coalitionInvite, coalitionTeams } = await import('../cloud/coalitions.mjs');
+  const vars = {SUPABASE_URL:'https://test.supabase.co',SUPABASE_ANON_KEY:'sb_publishable_public',SUPABASE_SERVICE_ROLE_KEY:'server-example'};
+  const db = memory();
+  const A = alliance('LEG'), B = alliance('NOVA'), C = alliance('FAR','ts9.x3.asia.travian.com');
+  // Iemand kan in meerdere allianties zitten, met in elke een andere rol.
+  const user = randomUUID();
+  for (const [side,role] of [[B,'lid'],[C,'lead']]) side.team.state.auth[user] = side.team.state.auth[side.users[role]];
+  db.tables.alliances = [A,B,C].map(s=>Object.assign(s.team,{name:'Alliantie',tag:'T',accounts:Object.keys(s.team.state.auth)}));
+  const call = (side,who,body,params) => coalitionApi(db,side.team,side.users[who],body,params);
+  const {coalition:{id}} = await call(A,'lead',{action:'create',name:'Noordfront'});
+  const {code} = await call(A,'lead',{id,action:'invite'});
+  const api = createApi({env:vars,connect:()=>db});
+  const res = {statusCode:200,setHeader(){},end(body){this.body=JSON.parse(body);}};
+  await api({url:'/api/invite?coalition='+code,method:'GET',headers:{}},res);
+  const about = {coalition:true,name:'Noordfront',world:A.team.world,tag:'LEG',host:'Alliantie LEG',used:false};
+  assert.deepEqual([res.statusCode,res.body],[200,about],'nothing else, also without an account');
+  for (const bad of ['-','A'.repeat(24),id,'0'.repeat(56)]) await assert.rejects(coalitionInvite(db,bad),{status:404},bad);
+  await assert.rejects(coalitionTeams(db,user,'-'),{status:404});
+  assert.deepEqual(await coalitionTeams(db,user,code),{[B.team.id]:'ask',[C.team.id]:'world'});
+  assert.deepEqual(await coalitionTeams(db,B.users.diplomaat,code),{[B.team.id]:'join'});
+  assert.deepEqual(await coalitionTeams(db,A.users.lid,code),{[A.team.id]:'in'},'members of the host alliance go straight in');
+  await call(B,'diplomaat',{action:'join',code});
+  // Daarna brengt dezelfde link ook de gewone leden van die alliantie naar hun coalitiepagina.
+  assert.equal((await coalitionInvite(db,code)).used,true);
+  assert.equal((await coalitionTeams(db,user,code))[B.team.id],'in');
+  B.team.state.docs.members[B.team.state.auth[B.users.lid].memberId].data.approved = false;
+  assert.equal((await coalitionTeams(db,B.users.lid,code))[B.team.id],'ask','a paused member gets nothing');
 });
 
 test('Leaving hands the coalition to the oldest partner and an empty coalition disappears', async()=>{

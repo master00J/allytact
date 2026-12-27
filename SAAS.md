@@ -107,6 +107,7 @@ Voor de externe controles moet de URL bereikbaar zijn. Een afgeschermde Vercel-p
 
 - Test alle drie de stappen met een nieuw adres. Controleer de code per e-mail, het aanmaken van de alliantie en de toegang tot de juiste spelwereld.
 - Nodig een tweede account uit met de link onder **Leden → Uitnodigen**. Controleer dat `/j/CODE` de accountpagina opent met de juiste alliantie, ook na het inloggen, en dat de leider eerst moet goedkeuren. `GET /api/invite?code=` werkt zonder account en geeft alleen naam, tag, spelwereld, het id en of het abonnement loopt. Koppel een geïmporteerd beheerprofiel met een persoonlijke code uit het spelersprofiel.
+- Nodig een partner uit met de link onder **Coalitie → Partner uitnodigen**. Controleer dat `/c/CODE` de accountpagina opent met de naam van de coalitie, en dat een leider of diplomaat daarna op de coalitiepagina uitkomt. De code bestaat uit het id van de coalitie en een geheime sleutel uit `state.invites`; de kolommen `invite_code` en `invite_until` worden niet meer gebruikt. `GET /api/invite?coalition=` werkt zonder account en geeft alleen de naam van de coalitie, de naam en tag van de hoofdalliantie, de spelwereld en of de link al gebruikt is.
 - Test in Stripe-sandbox een abonnement, een betaling, een mislukte verlenging en opzegging. Controleer webhooks op HTTP 200, de prijs op de factuur, de einddatum en het klantportaal. Zet pas daarna de productieprijs, live-sleutel en live-webhook in de productieomgeving.
 - Vul de juridische informatie aan met de bedrijfsnaam, contactgegevens, toepasselijke verkoopvoorwaarden, bewaartermijnen, privacyrechten en opzeggingsinformatie. [De privacypagina](web/privacy.html) beschrijft de technische gegevensstromen. Controleer btw, toestemmingen en de voorwaarden voor commercieel gebruik van de Travian-naam en kaartgegevens.
 - Stel back-ups en monitoring in. Spreek een procedure af voor verwijdering van accounts, eigendomsoverdracht en het bewaren of verwijderen van verlopen allianties. De applicatie verwijdert een werkruimte na de proefperiode niet automatisch.
@@ -124,7 +125,7 @@ Voer in de SQL Editor [de Discord-migratie](supabase/migrations/20261215120000_d
 1. Maak in de [Discord Developer Portal](https://discord.com/developers/applications) een applicatie **Allytact**. Gebruik een aparte applicatie voor tests.
 2. Open **Bot**. Maak een token via **Reset Token** en bewaar het in een wachtwoordmanager. Laat de drie Privileged Gateway Intents uit. Laat **Public Bot** aan, zodat leiders de bot aan hun eigen server kunnen toevoegen, en **Requires OAuth2 Code Grant** uit.
 3. Open **Installation**. Zet **Guild Install** aan; User Install is niet nodig. Laat het veld **Interactions Endpoint URL** onder General Information leeg: de bot ontvangt commando's via de [Discord Gateway](https://docs.discord.com/developers/events/gateway).
-4. Kopieer het **Application ID** onder General Information. Zet het in Vercel als `DISCORD_APP_ID` en deploy opnieuw. Daarna verschijnt het tabblad Discord in het online dashboard. Het dashboard maakt zelf de uitnodiging met de rechten Kanalen bekijken, Kanalen beheren, Berichten versturen, Links insluiten, Bijnamen beheren en Rollen beheren.
+4. Kopieer het **Application ID** onder General Information. Zet het in Vercel als `DISCORD_APP_ID` en deploy opnieuw. Daarna verschijnt het tabblad Discord in het online dashboard. Het dashboard maakt zelf de uitnodiging met de rechten Kanalen bekijken, Kanalen beheren, Berichten versturen, Links insluiten, Bijnamen beheren, Rollen beheren en Leden verwijderen.
 5. Zet tweestapsverificatie aan op het Discord-account dat eigenaar is van de applicatie. Servers die tweestapsverificatie eisen voor beheer, laten de bot anders [geen kanalen aanmaken](https://docs.discord.com/developers/topics/permissions).
 
 Discord laat een niet-geverifieerde bot op maximaal 100 servers toe. Vraag de verificatie aan in de Developer Portal zodra je richting die grens gaat.
@@ -211,6 +212,17 @@ Zodra een lid zijn Discord-account koppelt, krijgt het op de server zijn Travian
 - Discord staat de bot alleen toe leden te wijzigen van wie de hoogste rol onder de rol van de bot staat. Sleep de rol **Allytact** daarom boven de rollen van je leden. De eigenaar van een server kan door geen enkele bot worden hernoemd. Het dashboard noemt bij wie het niet lukte en waarom.
 - Volksrollen hebben geen rechten en heten zoals het volk in de taal van de bot. Bestaat er al een rol met die naam zonder extra rechten, dan gebruikt de bot die. Een rol met extra rechten deelt hij nooit uit.
 - De bot onthoudt wat hij instelde en wijzigt pas weer iets als de naam of het volk in Travian verandert. Kiest iemand daarna zelf een andere bijnaam, dan blijft die staan.
+
+### Vertrokken leden
+
+Elke dagkaart laat zien wie nog in de alliantie zit. Verlaat een gekoppeld lid haar, dan staat het op de website bij **Leden → Vertrokken leden** en krijgt de leiding één bericht in het kanaal Aanmeldingen, of anders in het leidingkanaal. De regels staan in `leavers` (`public/insights.js`) en `markLeavers` (`domain.mjs`). De website kijkt bij elke geopende dagkaart; de bot vergelijkt ook met de laatst opgehaalde kaart, maar haalt zelf niets op bij Travian.
+
+- **Standaard stopt er niets vanzelf.** De leider zet het aan via **Vertrokken leden → Instellen**, los voor de website en voor Discord. Wie al vertrokken was, staat daar in een lijst met vinkjes.
+- Als vertrokken telt alleen wie eerder in de alliantie stond en nu in een andere of in geen alliantie zit. Een speler die nog moet worden uitgenodigd, of die bewust van buiten is toegelaten, valt er dus buiten. Wie helemaal van de kaart verdween, wordt alleen gemeld.
+- Vleugels vul je in met hun tag. Wie daarheen gaat, geldt niet als vertrokken.
+- Bij twijfel houdt iedereen toegang en beslist de leider: als meer dan een vijfde van de leden (en meer dan drie) tegelijk weg is, als de alliantie niet meer op de kaart staat, of als de eigenaar er zelf niet meer in zit. De eigenaar verliest nooit toegang.
+- Het profiel en de gegevens blijven bewaard. **Weer toelaten** draait alles terug; daarna verwijdert dezelfde kaart dit lid niet opnieuw.
+- **Discord.** De bot verwijdert alleen leden met een gekoppeld Discord-account. Eerst gaan de rollen van Allytact weg, daarna het lid zelf. Dat vraagt het recht **Leden verwijderen**; een server die de bot al had, mist dat en krijgt op de pagina Discord een link om de uitnodiging opnieuw te openen. De eigenaar van de server en iemand met een rol boven die van de bot kan de bot niet verwijderen; het dashboard noemt hen. Een opdracht die niet lukt, vervalt na dertig dagen of zodra de leider iemand weer toelaat. Verbannen doet de bot nooit.
 
 ### Verdedigen en toelaten in Discord
 

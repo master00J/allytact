@@ -47,7 +47,8 @@ function inventoryOf(g,P,ChannelType) {
     return {
       guildName:g.name,
       canCreate:!!g.members.me?.permissions?.has(P.ManageChannels),
-      canNick:!!g.members.me?.permissions?.has(P.ManageNicknames),canRoles:!!g.members.me?.permissions?.has(P.ManageRoles),owner:g.ownerId || '',
+      canNick:!!g.members.me?.permissions?.has(P.ManageNicknames),canRoles:!!g.members.me?.permissions?.has(P.ManageRoles),
+      canKick:!!g.members.me?.permissions?.has(P.KickMembers),owner:g.ownerId || '',
       rights:Object.keys(RIGHTS).filter(k=>g.members.me?.permissions?.has(BigInt(permissionsFor([k])))),
       roles:[...g.roles.cache.values()].filter(r=>r.id!==g.id && !r.managed).map(r=>({id:r.id,name:r.name,mentionable:r.mentionable,...(extras(g,r.permissions?.bitfield)?{extra:true}:{})})),
       voice:[...g.channels.cache.values()].filter(c=>c.type===ChannelType.GuildVoice && c.permissionsFor(g.members.me)?.has(P.ViewChannel)).map(c=>({id:c.id,name:c.name})),
@@ -395,6 +396,11 @@ export async function connectAll({token,translate=false,onInteraction,onGuilds=(
     async nick(guildId,userId,nick) {
       if (closed || !guild(guildId)) throw gone(10003);
       await bot.rest.patch(Routes.guildMember(guildId,userId),{body:{nick},reason:'Allytact'});
+    },
+    // Verwijder iemand van de server. Wie er al niet meer op zit, is ook weg.
+    async kick(guildId,userId,why) {
+      if (closed || !guild(guildId)) throw gone(10003);
+      await bot.rest.delete(Routes.guildMember(guildId,userId),{reason:why}).catch(e=>{if (e?.code!==10007) throw e;});
     },
     async role(guildId,want) {
       if (closed || !guild(guildId)) throw gone(10003);

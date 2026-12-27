@@ -127,8 +127,8 @@ export const viewOf = (db,world,now=Date.now(),host='',lang='nl',views=new Map()
     claims:()=>claimOpen(claim(d)),
     goals:()=>d.metric==='donation' && donated(d)<d.target,
     announcements:()=>true,
-    // Wie nog nooit is toegelaten. Een gepauzeerd lid is geen nieuwe aanmelding.
-    members:()=>!d.approved && !d.managed && !d.admitted
+    // Wie nog nooit is toegelaten. Een gepauzeerd of vertrokken lid is geen nieuwe aanmelding.
+    members:()=>!d.approved && !d.managed && !d.admitted && !d.left
   })[col]?.();
   // Een geheime operatie komt in geen enkele lijst of telling. Wie een golf heeft, krijgt een privébericht.
   const open=col=>list(col).filter(r=>current(col,r) && !r.secret);

@@ -18,6 +18,10 @@
     {
       "source": "/j/(.*)",
       "destination": "/account/index.html"
+    },
+    {
+      "source": "/c/(.*)",
+      "destination": "/account/index.html"
     }
   ],
   "headers": [

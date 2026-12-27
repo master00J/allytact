@@ -200,10 +200,12 @@ try {
   await page.click('[data-act=coal-channel][data-id=leads]');
   await page.waitForFunction(()=>/SOL/.test(document.getElementById('coal-log').textContent));
   await page.click('[data-act=coal-invite]');
-  await page.waitForSelector('.coal-invite code');
-  assert.match(await page.innerText('.coal-invite code'),/^[A-F0-9]{24}$/);
-  // Weigert de browser het klembord, dan toont de site de code in een venster. Dat komt net na de code zelf.
-  await page.waitForFunction(()=>document.getElementById('dlg').open || /Code gekopieerd/.test(document.getElementById('toasts').textContent));
+  await page.waitForSelector('#dlg[open] #inv-link');
+  const partner = await page.inputValue('#inv-link');
+  assert.match(partner,/\/c\/\S+[a-f0-9]{24}$/);
+  assert.ok((await page.inputValue('#inv-text')).includes('[url='+partner+']Coalitie Noordfront[/url]'));
+  assert.match(await page.innerText('#dlg'),/Dit is de demo/);
+  assert.equal(await page.locator('.coal-link').count(),1,'an open invitation stays visible on the page');
   await page.keyboard.press('Escape');
   await page.waitForFunction(()=>!document.querySelector('dialog[open]'));
   await page.click('#tabs a[href="#verdediging"]');

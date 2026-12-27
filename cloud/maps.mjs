@@ -2,7 +2,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { gameDay, mapChanges, nameLinks, rosterPlan } from '../public/insights.js';
 import { LEADS } from '../public/policy.js';
 import { worldHost, retrieveMap, growth, recordHistory, worldHistory } from '../world.mjs';
-import { applyOps, requireThat } from '../domain.mjs';
+import { applyOps, markLeavers, requireThat } from '../domain.mjs';
 import { member, accountMember } from './workspace.mjs';
 import { result, requireAccess, saveTeam } from './db.mjs';
 
@@ -49,8 +49,8 @@ export async function getWorld(db,team,userId,refresh) {
   const world = await dayMap(db,team.world,s.tzOffset,refresh && LEADS.includes(me.role));
   if (!world.villages) return world;
   const people = ()=>Object.entries(state.docs.members).filter(([,d])=>!d.del).map(([id,d])=>({...d.data,id,_v:d.v}));
+  const leader = member(state,state.auth[team.owner_id].memberId);
   const apply = plan=>{
-    const leader = member(state,state.auth[team.owner_id].memberId);
     if (plan.length) applyOps(state,{...leader,name:'Dagkaart'},plan.map(r=>r.op));
     return plan.length>0;
   };
@@ -61,6 +61,9 @@ export async function getWorld(db,team,userId,refresh) {
     state.rosterAt = world.fetchedAt;
     dirty = true;
   }
+  if (markLeavers(state,world,leader,leader.id)) dirty = true;
   if (dirty) await saveTeam(db,team);
+  // Misschien zag deze kaart net dat dit lid zelf vertrokken is.
+  requireThat(member(state,me.id).approved,'Wacht op de goedkeuring van de leider.',403);
   return world;
 }

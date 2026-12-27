@@ -23,27 +23,27 @@ export function takeJoin(id) {
   return join.token;
 }
 
-// De uitnodigingslink van een alliantie: /j/CODE. Inloggen kan via de mail in een ander tabblad verdergaan, dus deze
-// code staat in localStorage, hooguit een dag. Zonder opslag blijft hij gelden zolang de pagina open is.
+// De uitnodigingslink van een alliantie (/j/CODE) of een coalitie (/c/CODE). Inloggen kan via de mail in een ander tabblad
+// verdergaan, dus deze code staat in localStorage, hooguit een dag. Zonder opslag blijft hij gelden zolang de pagina open is.
 const INVITE = 'allytact.invite', DAY = 86400000;
-let held = '';
+let held = null;
 export function keepInvite() {
-  const code = /^\/j\/([^/]*)/.exec(location.pathname)?.[1].slice(0,64);
-  if (code===undefined) return;
-  held = code || '-';
+  const [, kind, code] = /^\/([jc])\/([^/]*)/.exec(location.pathname) || [];
+  if (!kind) return;
+  held = {kind,code:code.slice(0,64) || '-',at:Date.now()};
   history.replaceState(null,'','/account/');
-  try { localStorage.setItem(INVITE,JSON.stringify({code:held,at:Date.now()})); } catch {}
+  try { localStorage.setItem(INVITE,JSON.stringify(held)); } catch {}
 }
 export function waitingInvite() {
   if (held) return held;
   try {
     const invite = JSON.parse(localStorage.getItem(INVITE));
-    if (invite && Date.now()-invite.at<DAY) return String(invite.code);
+    if (invite && Date.now()-invite.at<DAY) return {kind:invite.kind==='c' ? 'c' : 'j',code:String(invite.code)};
     localStorage.removeItem(INVITE);
   } catch {}
-  return '';
+  return null;
 }
 export function dropInvite() {
-  held = '';
+  held = null;
   try { localStorage.removeItem(INVITE); } catch {}
 }
